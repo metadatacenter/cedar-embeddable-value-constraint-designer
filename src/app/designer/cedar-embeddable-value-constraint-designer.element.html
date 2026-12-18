@@ -30,6 +30,13 @@
       <div class="vc-header-card__inputs">
         <div class="vc-header-row">
           <div class="vc-field-group vc-field-group--name">
+            @if (locked()) {
+            <span class="vc-field-label">{{ 'valueConstraint.name' | translate }}</span>
+            @if (draft().name.trim()) {
+            <h2 class="vc-title">{{ draft().name }}</h2>
+            } @else {
+            <h2 class="vc-title vc-title--untitled">{{ 'valueConstraint.readOnly.untitled' | translate }}</h2>
+            } } @else {
             <label class="vc-field-label" for="vc-name-input">{{ 'valueConstraint.name' | translate }}</label>
             <textarea
               id="vc-name-input"
@@ -39,7 +46,6 @@
               spellcheck="false"
               name="vcName"
               aria-required="true"
-              [disabled]="locked()"
               [value]="draft().name"
               [placeholder]="'valueConstraint.namePlaceholder' | translate"
               [attr.aria-invalid]="nameTouched() && !draft().name.trim() ? 'true' : null"
@@ -52,10 +58,14 @@
             <p class="ced-field-error" id="vc-name-error" role="alert">
               {{ 'valueConstraint.errors.nameRequired' | translate }}
             </p>
-            }
+            } }
           </div>
 
           <div class="vc-field-group vc-version-group">
+            @if (locked()) {
+            <span class="vc-field-label">{{ 'containerEditor.version' | translate }}</span>
+            <span class="vc-version-text">{{ draft().version || '0.0.1' }}</span>
+            } @else {
             <label class="vc-field-label" for="vc-version-input">{{ 'containerEditor.version' | translate }}</label>
             <div class="vc-version-value-row">
               <input
@@ -69,14 +79,19 @@
                 [attr.aria-label]="'containerEditor.version' | translate"
               />
             </div>
-            @if (publicationStatusLabel(draft().status ?? 'bibo:draft'); as status) {
-            <span class="publication-status" role="group" [attr.aria-label]="'common.publicationStatus' | translate"
+            } @if (publicationStatusLabel(draft().status ?? 'bibo:draft'); as status) {
+            <span
+              class="publication-status"
+              [class.vc-badge]="locked()"
+              role="group"
+              [attr.aria-label]="'common.publicationStatus' | translate"
               >{{ status | translate }}</span
             >
             }
           </div>
         </div>
 
+        @if (!locked()) {
         <div class="vc-field-group vc-description-group">
           <label class="vc-field-label" for="vc-description-input"
             >{{ 'valueConstraint.description' | translate }}</label
@@ -87,13 +102,15 @@
             autocomplete="off"
             spellcheck="false"
             name="vcDescription"
-            [disabled]="locked()"
             [value]="draft().description"
-            [placeholder]="locked() ? '' : ('valueConstraint.descriptionPlaceholder' | translate)"
+            [placeholder]="'valueConstraint.descriptionPlaceholder' | translate"
             class="vc-input vc-input--description"
             (input)="onDescriptionChange($any($event.target).value)"
           ></textarea>
         </div>
+        } @else if (draft().description.trim()) {
+        <p class="vc-description-group vc-description-text">{{ draft().description }}</p>
+        }
       </div>
     </div>
   </div>
@@ -139,7 +156,12 @@
     </nav>
 
     <div class="vc-panel" role="tabpanel">
-      @switch (activeTab()) { @case ('rules') {
+      @switch (activeTab()) { @case ('rules') { @if (locked()) {
+      <p class="vc-family-current">
+        <span class="vc-field-label">{{ 'valueConstraint.datatypeFamily' | translate }}</span>
+        <span class="vc-badge">{{ 'valueConstraint.families.' + draft().family | translate }}</span>
+      </p>
+      } @else {
       <div class="vc-family-bar" role="group" [attr.aria-label]="'valueConstraint.datatypeFamily' | translate">
         <div class="vc-family-options">
           @for (fam of families; track fam) {
@@ -148,7 +170,6 @@
             class="vc-family-btn"
             [class.active]="draft().family === fam"
             [attr.aria-pressed]="draft().family === fam"
-            [disabled]="locked()"
             (click)="requestFamilyChange(fam)"
           >
             {{ 'valueConstraint.families.' + fam | translate }}
@@ -156,8 +177,7 @@
           }
         </div>
       </div>
-
-      @switch (draft().family) { @case ('iri') {
+      } @if (draft().family === 'iri') {
       <cetp-term-picker
         class="vc-term-picker"
         [inline]="true"
@@ -168,9 +188,88 @@
         [constraintSet]="draft().controlledTermSet"
         (constraintsSelected)="onControlledTermsSelected($event)"
       />
-      } @case ('text') {
+      } @else if (locked()) {
+      <div class="vc-settings-box vc-readonly-rules">
+        @switch (draft().family) { @case ('text') { @if (setsOptionalRules()) {
+        <dl class="identity">
+          @if (draft().minLength !== null) {
+          <dt>{{ 'fieldSettings.text.minLength' | translate }}</dt>
+          <dd>{{ draft().minLength }}</dd>
+          } @if (draft().maxLength !== null) {
+          <dt>{{ 'fieldSettings.text.maxLength' | translate }}</dt>
+          <dd>{{ draft().maxLength }}</dd>
+          } @if (draft().regex.trim()) {
+          <dt>{{ 'fieldSettings.text.regex' | translate }}</dt>
+          <dd><code>{{ draft().regex }}</code></dd>
+          }
+        </dl>
+        } } @case ('numeric') {
+        <dl class="identity">
+          <dt>{{ 'valueConstraint.readOnly.datatype' | translate }}</dt>
+          <dd><code>{{ draft().datatype }}</code></dd>
+          @if (draft().minValue.trim()) {
+          <dt>{{ 'fieldSettings.numeric.min' | translate }}</dt>
+          <dd>{{ draft().minValue }}</dd>
+          } @if (draft().maxValue.trim()) {
+          <dt>{{ 'fieldSettings.numeric.max' | translate }}</dt>
+          <dd>{{ draft().maxValue }}</dd>
+          } @if (draft().decimalPlaces !== null) {
+          <dt>{{ 'fieldSettings.numeric.decimalPlaces' | translate }}</dt>
+          <dd>{{ draft().decimalPlaces }}</dd>
+          } @if (draft().unit.trim()) {
+          <dt>{{ 'fieldSettings.numeric.unit' | translate }}</dt>
+          <dd>{{ draft().unit }}</dd>
+          }
+        </dl>
+        } @case ('temporal') {
+        <dl class="identity">
+          <dt>{{ 'fieldSettings.temporal.type' | translate }}</dt>
+          <dd>{{ temporalKeys().type | translate }} ({{ temporalKeys().shape | translate }})</dd>
+          <dt>{{ 'fieldSettings.temporal.precision' | translate }}</dt>
+          <dd>{{ 'fieldSettings.temporal.granularity.' + draft().granularity | translate }}</dd>
+          @if (timezoneApplies()) {
+          <dt>{{ 'valueConstraint.readOnly.timezone' | translate }}</dt>
+          <dd>
+            {{ (draft().timezoneEnabled ? 'valueConstraint.readOnly.enabled' : 'valueConstraint.readOnly.disabled') |
+            translate }}
+          </dd>
+          }
+        </dl>
+        } @case ('duration') { @if (setsOptionalRules()) {
+        <dl class="identity">
+          @if (draft().coarsestGranularity; as coarsest) {
+          <dt>{{ 'fieldSettings.duration.coarsestGranularity' | translate }}</dt>
+          <dd>{{ 'fieldSettings.temporal.granularity.' + coarsest | translate }}</dd>
+          } @if (draft().finestGranularity; as finest) {
+          <dt>{{ 'fieldSettings.duration.finestGranularity' | translate }}</dt>
+          <dd>{{ 'fieldSettings.temporal.granularity.' + finest | translate }}</dd>
+          } @if (durationBounds().minValue; as bound) {
+          <dt>{{ 'fieldSettings.duration.minValue' | translate }}</dt>
+          <dd>
+            @if (bound.readable) { {{ bound.readable }} }
+            <code>{{ bound.literal }}</code>
+          </dd>
+          } @if (durationBounds().maxValue; as bound) {
+          <dt>{{ 'fieldSettings.duration.maxValue' | translate }}</dt>
+          <dd>
+            @if (bound.readable) { {{ bound.readable }} }
+            <code>{{ bound.literal }}</code>
+          </dd>
+          }
+        </dl>
+        } } @case ('boolean') {
+        <dl class="identity">
+          <dt>{{ 'valueConstraint.readOnly.datatype' | translate }}</dt>
+          <dd><code>{{ draft().datatype }}</code></dd>
+        </dl>
+        <p class="vc-boolean-note">{{ 'valueConstraint.booleanNote' | translate }}</p>
+        } } @if (!setsOptionalRules()) {
+        <p class="vc-muted">{{ 'valueConstraint.readOnly.noRules' | translate }}</p>
+        }
+      </div>
+      } @else { @switch (draft().family) { @case ('text') {
       <div class="vc-settings-box">
-        <fieldset class="vc-rule-grid" [disabled]="locked()">
+        <fieldset class="vc-rule-grid">
           <label>
             {{ 'fieldSettings.text.minLength' | translate }}
             <input
@@ -210,7 +309,7 @@
       </div>
       } @case ('numeric') {
       <div class="vc-settings-box">
-        <fieldset class="vc-rule-grid" [disabled]="locked()">
+        <fieldset class="vc-rule-grid">
           <label>
             {{ 'fieldSettings.numeric.datatype' | translate }}
             <select [value]="draft().datatype" (change)="onNumericDatatypeChange($any($event.target).value)">
@@ -272,7 +371,6 @@
           [type]="temporalDatatype()"
           [granularity]="draft().granularity"
           [timezoneEnabled]="!!draft().timezoneEnabled"
-          [locked]="locked()"
           (typeChange)="onTemporalDatatypeChange($event)"
           (granularityChange)="onTemporalGranularityChange($event)"
           (timezoneChange)="onTimezoneChange($event)"
@@ -280,7 +378,7 @@
       </div>
       } @case ('duration') {
       <div class="vc-settings-box">
-        <fieldset class="vc-rule-grid" [disabled]="locked()">
+        <fieldset class="vc-rule-grid">
           <label>
             {{ 'fieldSettings.duration.coarsestGranularity' | translate }}
             <select
@@ -308,7 +406,6 @@
         </fieldset>
         <cevcd-duration-input
           [label]="'fieldSettings.duration.minValue' | translate"
-          [locked]="locked()"
           [value]="draft().durationMin"
           [draft]="durationDrafts().minValue"
           (invalidDraft)="setDurationDraft('minValue', $event)"
@@ -316,7 +413,6 @@
         />
         <cevcd-duration-input
           [label]="'fieldSettings.duration.maxValue' | translate"
-          [locked]="locked()"
           [value]="draft().durationMax"
           [draft]="durationDrafts().maxValue"
           (invalidDraft)="setDurationDraft('maxValue', $event)"
@@ -325,22 +421,35 @@
       </div>
       } @case ('boolean') {
       <p class="vc-boolean-note">{{ 'valueConstraint.booleanNote' | translate }}</p>
-      } } } @case ('annotations') {
+      } } } } @case ('annotations') {
       <div class="vc-settings-box vc-annotations">
-        @for (ann of draft().annotations; track $index) {
+        @if (locked()) { @if (draft().annotations.length) {
+        <dl class="vc-annotation-list">
+          @for (ann of draft().annotations; track $index) {
+          <dt>{{ ann.name }}</dt>
+          <dd>
+            <span class="vc-badge"
+              >{{ (ann.kind === 'iri' ? 'valueConstraint.annotations.iri' : 'valueConstraint.annotations.literal') |
+              translate }}</span
+            >
+            <span class="vc-annotation-value">{{ ann.value }}</span>
+          </dd>
+          }
+        </dl>
+        } @else {
+        <p class="vc-muted">{{ 'valueConstraint.annotations.empty' | translate }}</p>
+        } } @else { @for (ann of draft().annotations; track $index) {
         <div class="vc-annotation-row">
           <input
             type="text"
             autocomplete="off"
             spellcheck="false"
-            [disabled]="locked()"
             [value]="ann.name"
             [placeholder]="'valueConstraint.annotations.keyPlaceholder' | translate"
             [attr.aria-label]="'valueConstraint.annotations.key' | translate"
             (input)="updateAnnotation($index, { name: $any($event.target).value })"
           />
           <select
-            [disabled]="locked()"
             [value]="ann.kind"
             [attr.aria-label]="'valueConstraint.annotations.kind' | translate"
             (change)="updateAnnotation($index, { kind: $any($event.target).value })"
@@ -352,21 +461,18 @@
             type="text"
             autocomplete="off"
             spellcheck="false"
-            [disabled]="locked()"
             [value]="ann.value"
             [placeholder]="'valueConstraint.annotations.valuePlaceholder' | translate"
             [attr.aria-label]="'valueConstraint.annotations.value' | translate"
             (input)="updateAnnotation($index, { value: $any($event.target).value })"
           />
-          @if (!locked()) {
           <button type="button" class="vc-btn" (click)="removeAnnotation($index)">
             {{ 'valueConstraint.annotations.remove' | translate }}
           </button>
-          }
         </div>
         } @empty {
         <p class="vc-muted">{{ 'valueConstraint.annotations.empty' | translate }}</p>
-        } @if (!locked()) {
+        }
         <div>
           <button type="button" class="vc-btn" (click)="addAnnotation()">
             {{ 'valueConstraint.annotations.add' | translate }}
@@ -385,8 +491,15 @@
           <dd>{{ draft().createdOn || ('valueConstraint.metadata.none' | translate) }}</dd>
           <dt>{{ 'valueConstraint.metadata.lastUpdatedOn' | translate }}</dt>
           <dd>{{ draft().lastUpdatedOn || ('valueConstraint.metadata.none' | translate) }}</dd>
+          @if (locked()) {
+          <dt>{{ 'valueConstraint.metadata.identifier' | translate }}</dt>
+          <dd>{{ draft().schemaIdentifier || ('valueConstraint.metadata.none' | translate) }}</dd>
+          <dt>{{ 'valueConstraint.metadata.language' | translate }}</dt>
+          <dd>{{ draft().language || ('valueConstraint.metadata.none' | translate) }}</dd>
+          }
         </dl>
-        <fieldset class="vc-rule-grid" [disabled]="locked()">
+        @if (!locked()) {
+        <fieldset class="vc-rule-grid">
           <label>
             {{ 'valueConstraint.metadata.identifier' | translate }}
             <input
@@ -409,6 +522,7 @@
             />
           </label>
         </fieldset>
+        }
       </div>
       } @case ('version') {
       <div class="vc-settings-box">

@@ -417,6 +417,46 @@
       "body": "Switching to {{family}} clears the rules entered for the current value constraint type.",
       "cancel": "Keep current type",
       "confirm": "Switch value constraint type"
+    },
+    "readOnly": {
+      "untitled": "Untitled value constraint",
+      "datatype": "Datatype",
+      "temporalShape": {
+        "date": "YYYY-MM-DD",
+        "time": "hh:mm:ss",
+        "dateTime": "YYYY-MM-DDThh:mm:ss"
+      },
+      "timezone": "Timezone",
+      "enabled": "Enabled",
+      "disabled": "Disabled",
+      "durationAmount": {
+        "year": {
+          "one": "{{count}} year",
+          "many": "{{count}} years"
+        },
+        "month": {
+          "one": "{{count}} month",
+          "many": "{{count}} months"
+        },
+        "day": {
+          "one": "{{count}} day",
+          "many": "{{count}} days"
+        },
+        "hour": {
+          "one": "{{count}} hour",
+          "many": "{{count}} hours"
+        },
+        "minute": {
+          "one": "{{count}} minute",
+          "many": "{{count}} minutes"
+        },
+        "second": {
+          "one": "{{count}} second",
+          "many": "{{count}} seconds"
+        }
+      },
+      "negativeDuration": "minus {{amount}}",
+      "noRules": "No optional rules are set."
     }
   }
 }

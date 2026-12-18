@@ -16,7 +16,13 @@ import {
   ViewEncapsulation,
 } from '@angular/core';
 import { TranslatePipe } from '@ngx-translate/core';
-import { JsonSourcePolicy, TemporalDefaultPolicy } from 'cedar-model-typescript-library';
+import {
+  DurationPolicy,
+  DurationRules,
+  durationComponentUnits,
+  JsonSourcePolicy,
+  TemporalDefaultPolicy,
+} from 'cedar-model-typescript-library';
 import {
   CevcdArtifactVerdict,
   CevcdConfig,
@@ -30,7 +36,7 @@ import {
 } from '../cevcd-public-api';
 import { CedarEmbeddableTermPicker } from '../cedar-embeddable-term-picker';
 import { FontRegistrar } from '../font-registrar/font-registrar';
-import { languageOf, Localizer, provideLocalization } from '../i18n/localization';
+import { countKey, languageOf, Localizer, provideLocalization } from '../i18n/localization';
 import { Icon } from '../icon';
 import type { ControlledTermSet } from '../search/constraint-set';
 import type { SearchKind } from '../search/search-types';
@@ -60,6 +66,22 @@ type VcTab = 'rules' | 'annotations' | 'metadata' | 'version';
 
 const FAMILIES: readonly ValueConstraintFamilyId[] = ['iri', 'text', 'numeric', 'temporal', 'duration', 'boolean'];
 const CONTROLLED_TERM_TYPES: readonly SearchKind[] = ['class', 'branch', 'ontology'];
+
+/** The translation keys of each temporal datatype's name and of the ISO 8601 shape its values take. */
+const TEMPORAL_KEYS: Readonly<Record<TemporalDatatype, { readonly type: string; readonly shape: string }>> = {
+  'xsd:date': { type: 'fieldTypes.date.label', shape: 'valueConstraint.readOnly.temporalShape.date' },
+  'xsd:time': { type: 'fieldTypes.time.label', shape: 'valueConstraint.readOnly.temporalShape.time' },
+  'xsd:dateTime': { type: 'fieldTypes.dateTime.label', shape: 'valueConstraint.readOnly.temporalShape.dateTime' },
+};
+
+/**
+ * A duration bound as read-only mode shows it: the ISO 8601 literal, and the same amount in words
+ * when the literal can be expressed exactly in the units the constraint permits.
+ */
+interface DurationBoundView {
+  readonly literal: string;
+  readonly readable: string | null;
+}
 
 @Component({
   selector: 'cevcd-designer',
@@ -111,6 +133,53 @@ export class CedarEmbeddableValueConstraintDesignerElementComponent {
   readonly temporalDatatype = computed<TemporalDatatype>(() => {
     const dt = this.draft().datatype;
     return dt === 'xsd:date' || dt === 'xsd:time' || dt === 'xsd:dateTime' ? dt : 'xsd:date';
+  });
+
+  readonly temporalKeys = computed(() => TEMPORAL_KEYS[this.temporalDatatype()]);
+
+  /** A timezone applies only to a time of day, so a date or a day-granular date and time has none. */
+  readonly timezoneApplies = computed(
+    () => this.temporalDatatype() !== 'xsd:date' && this.draft().granularity !== 'day',
+  );
+
+  /**
+   * Whether the draft sets any rule its family leaves optional. Read-only mode lists only the rules
+   * that are set, and says so when there are none. Temporal and Boolean constraints always state
+   * their whole rule, so they count as set.
+   */
+  readonly setsOptionalRules = computed(() => {
+    const current = this.draft();
+    switch (current.family) {
+      case 'text':
+        return current.minLength !== null || current.maxLength !== null || current.regex.trim() !== '';
+      case 'numeric':
+        return (
+          current.minValue.trim() !== '' ||
+          current.maxValue.trim() !== '' ||
+          current.decimalPlaces !== null ||
+          current.unit.trim() !== ''
+        );
+      case 'duration':
+        return (
+          current.coarsestGranularity !== null ||
+          current.finestGranularity !== null ||
+          current.durationMin !== null ||
+          current.durationMax !== null
+        );
+      default:
+        return true;
+    }
+  });
+
+  readonly durationBounds = computed(() => {
+    const current = this.draft();
+    const rules: DurationRules = {
+      coarsestGranularity: current.coarsestGranularity,
+      finestGranularity: current.finestGranularity,
+    };
+    const view = (literal: string | null): DurationBoundView | null =>
+      literal ? { literal, readable: this.readableDuration(literal, rules) } : null;
+    return { minValue: view(current.durationMin), maxValue: view(current.durationMax) };
   });
 
   readonly serializedExport = computed(() => {
@@ -363,6 +432,25 @@ export class CedarEmbeddableValueConstraintDesignerElementComponent {
 
   protected validationSummaryText(count: number): string {
     return this.localizer.plural('validation.summary', count);
+  }
+
+  /**
+   * A duration literal in words, such as "1 day, 12 hours", using the units `rules` permits. It is
+   * null when the literal cannot be expressed exactly in those units.
+   */
+  private readableDuration(literal: string, rules: DurationRules): string | null {
+    const decomposed = DurationPolicy.toComponents(literal, rules);
+    if (!decomposed) return null;
+    const amounts = durationComponentUnits.flatMap((unit) => {
+      const amount = decomposed.parts[unit];
+      if (amount === undefined) return [];
+      const key = countKey('valueConstraint.readOnly.durationAmount.' + unit, Number(amount));
+      return [this.localizer.t(key, { count: this.localizer.decimal(amount) })];
+    });
+    const words = amounts.join(', ');
+    return decomposed.negative
+      ? this.localizer.t('valueConstraint.readOnly.negativeDuration', { amount: words })
+      : words;
   }
 
   private patchDraft(changes: Partial<ValueConstraintDraft>): void {

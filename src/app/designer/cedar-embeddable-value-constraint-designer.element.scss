@@ -21,27 +21,11 @@
 }
 
 @include controls.focus-states;
+@include base.no-monospace;
 
 :host([inert]) :is(button, input, textarea, select, [role='button'], [role='tab']) {
   opacity: var(--cedar-control-disabled-opacity);
   cursor: default;
-}
-
-:host(.cevcd-read-only) :is(input, textarea, select):disabled {
-  opacity: 1;
-  color: var(--cedar-text-primary);
-  -webkit-text-fill-color: var(--cedar-text-primary);
-  cursor: default;
-}
-
-:host(.cevcd-read-only) button:disabled {
-  opacity: var(--cedar-control-disabled-opacity);
-  cursor: default;
-}
-
-:host(.cevcd-read-only) :is(input, textarea):disabled::placeholder {
-  color: var(--cedar-text-muted);
-  -webkit-text-fill-color: var(--cedar-text-muted);
 }
 
 input[aria-invalid='true'],
@@ -232,9 +216,6 @@ textarea[cevcdWrappingName] {
   &[aria-invalid='true']:not(:focus) {
     border-bottom-color: var(--cedar-status-error-text);
   }
-  &:placeholder-shown:disabled {
-    border-bottom-color: var(--cedar-border-rule);
-  }
 }
 
 .vc-input--fact {
@@ -259,6 +240,52 @@ textarea[cevcdWrappingName] {
   font-weight: var(--cedar-font-weight-regular);
   text-align: right;
   line-height: var(--cedar-control-line-height-authoring);
+}
+
+// In read-only mode the header is text. The title keeps the metrics of the name field it replaces,
+// so the card keeps its geometry when a host locks or unlocks it.
+.vc-title {
+  margin: 0;
+  font-size: var(--cedar-font-size);
+  font-weight: var(--cedar-font-weight-medium);
+  line-height: var(--cedar-control-line-height-default);
+  color: var(--cedar-text-title);
+  overflow-wrap: anywhere;
+}
+
+.vc-title--untitled {
+  font-weight: var(--cedar-font-weight-regular);
+  color: var(--cedar-text-muted);
+}
+
+.vc-description-text {
+  color: var(--cedar-text-muted);
+  line-height: var(--cedar-control-line-height-default);
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+}
+
+.vc-version-text {
+  font-weight: var(--cedar-font-weight-medium);
+  line-height: var(--cedar-control-line-height-default);
+  overflow-wrap: anywhere;
+}
+
+// A static label for the active value constraint type, the publication status or an annotation's
+// kind. Its tint and geometry follow the term picker's chips.
+.vc-badge {
+  display: inline-block;
+  @include spacing.apply(padding, compact-cell);
+  border-radius: var(--cedar-radius);
+  background: var(--cedar-surface-selected);
+  color: var(--cedar-text-title);
+  font-size: var(--cedar-font-size-small);
+  line-height: var(--cedar-control-line-height-authoring);
+  white-space: nowrap;
+}
+
+.vc-version-group .vc-badge {
+  align-self: flex-end;
 }
 
 @container (max-width: 400px) {
@@ -297,6 +324,14 @@ textarea[cevcdWrappingName] {
   flex-wrap: wrap;
   align-items: center;
   margin-bottom: var(--cedar-space-3);
+}
+
+.vc-family-current {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--cedar-space-2);
+  margin: 0 0 var(--cedar-space-3);
 }
 
 .vc-family-options {
@@ -375,10 +410,48 @@ textarea[cevcdWrappingName] {
 
 @include settings-panel.identity;
 
+// Read-only mode lists the rules that are set as labels and values, followed by any note. Code
+// keeps the shared font, so its outline sets a literal apart.
+.vc-readonly-rules {
+  display: flex;
+  flex-direction: column;
+  gap: var(--cedar-space-2);
+  code {
+    @include spacing.apply(padding, compact-cell);
+    border: 1px solid var(--cedar-border-rule);
+    border-radius: var(--cedar-radius);
+    background: var(--cedar-surface-raised);
+    font-size: inherit;
+    overflow-wrap: anywhere;
+  }
+}
+
 .vc-annotations {
   display: flex;
   flex-direction: column;
   gap: var(--cedar-space-2);
+}
+
+// Each annotation's property stands beside its kind and value, with the muted labels of
+// `.identity`. The property column takes what its longest property needs, up to half the width, so
+// a long IRI wraps rather than crowding the values.
+.vc-annotation-list {
+  display: grid;
+  grid-template-columns: fit-content(50%) minmax(0, 1fr);
+  align-items: baseline;
+  gap: var(--cedar-space-2) var(--cedar-space-3);
+  margin: 0;
+  dt {
+    color: var(--cedar-text-muted);
+    overflow-wrap: anywhere;
+  }
+  dd {
+    margin: 0;
+    overflow-wrap: anywhere;
+  }
+  .vc-badge {
+    margin-inline-end: var(--cedar-space-2);
+  }
 }
 
 .vc-annotation-row {

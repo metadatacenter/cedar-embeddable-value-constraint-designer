@@ -417,6 +417,46 @@
       "body": "A(z) {{family}} típusra való váltás törli az aktuális értékmegkötés-típushoz megadott szabályokat.",
       "cancel": "Jelenlegi típus megtartása",
       "confirm": "Típus váltása"
+    },
+    "readOnly": {
+      "untitled": "Névtelen értékmegkötés",
+      "datatype": "Adattípus",
+      "temporalShape": {
+        "date": "ÉÉÉÉ-HH-NN",
+        "time": "óó:pp:mm",
+        "dateTime": "ÉÉÉÉ-HH-NNTóó:pp:mm"
+      },
+      "timezone": "Időzóna",
+      "enabled": "Engedélyezve",
+      "disabled": "Letiltva",
+      "durationAmount": {
+        "year": {
+          "one": "{{count}} év",
+          "many": "{{count}} év"
+        },
+        "month": {
+          "one": "{{count}} hónap",
+          "many": "{{count}} hónap"
+        },
+        "day": {
+          "one": "{{count}} nap",
+          "many": "{{count}} nap"
+        },
+        "hour": {
+          "one": "{{count}} óra",
+          "many": "{{count}} óra"
+        },
+        "minute": {
+          "one": "{{count}} perc",
+          "many": "{{count}} perc"
+        },
+        "second": {
+          "one": "{{count}} másodperc",
+          "many": "{{count}} másodperc"
+        }
+      },
+      "negativeDuration": "mínusz {{amount}}",
+      "noRules": "Nincs beállított opcionális szabály."
     }
   }
 }

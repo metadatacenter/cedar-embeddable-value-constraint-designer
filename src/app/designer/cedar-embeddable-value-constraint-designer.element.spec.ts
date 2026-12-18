@@ -3,6 +3,7 @@ import { CedarEmbeddableValueConstraintDesignerElementComponent } from './cedar-
 import {
   newValueConstraintDraft,
   readValueConstraint,
+  ValueConstraintDraft,
   valueConstraintToJson,
   valueConstraintToYaml,
 } from './model/value-constraint-draft';
@@ -186,5 +187,323 @@ describe('CedarEmbeddableValueConstraintDesignerElementComponent', () => {
     const invalid = comp.validateArtifact({ '@type': 'https://example.org/NotAValueConstraint' });
     expect(invalid.structurallyValid).toBe(false);
     expect(invalid.canSave).toBe(false);
+  });
+
+  describe('read-only presentation', () => {
+    type Fixture = ReturnType<typeof createComponent>;
+
+    const root = (fixture: Fixture) => fixture.nativeElement.shadowRoot as ShadowRoot;
+    const text = (node: Element | null | undefined) => node?.textContent?.replace(/\s+/g, ' ').trim() ?? null;
+
+    /** Loads a published revision built from a fresh draft of `family` with `overrides` applied. */
+    const showPublished = (
+      fixture: Fixture,
+      family: ValueConstraintDraft['family'],
+      overrides: Partial<ValueConstraintDraft> = {},
+    ) => {
+      const draft: ValueConstraintDraft = {
+        ...newValueConstraintDraft(family),
+        id: 'https://repo.metadatacenter.org/value-constraints/22222222-2222-4222-8222-222222222222',
+        name: 'Published constraint',
+        version: '1.0.0',
+        status: 'bibo:published',
+        ...overrides,
+      };
+      fixture.componentInstance.loadArtifact(valueConstraintToJson(draft));
+      fixture.detectChanges();
+    };
+
+    /** The label and value of each entry in the read-only rule list, or null when there is none. */
+    const ruleEntries = (fixture: Fixture) => {
+      const list = root(fixture).querySelector('.vc-readonly-rules dl');
+      return list ? [...list.querySelectorAll('dt')].map((term) => [text(term), text(term.nextElementSibling)]) : null;
+    };
+    const ruleNote = (fixture: Fixture) =>
+      [...root(fixture).querySelectorAll('.vc-readonly-rules p')].map((paragraph) => text(paragraph));
+    const identityEntries = (fixture: Fixture) =>
+      [...root(fixture).querySelectorAll('.vc-panel dl.identity dt')].map((term) => [
+        text(term),
+        text(term.nextElementSibling),
+      ]);
+    const showTab = (fixture: Fixture, tab: 'rules' | 'annotations' | 'metadata' | 'version') => {
+      fixture.componentInstance.activeTab.set(tab);
+      fixture.detectChanges();
+    };
+
+    it('states the header as text and shows the active type as a badge instead of the switcher', () => {
+      const fixture = createComponent();
+      showPublished(fixture, 'text', { description: 'Codes assigned\nat intake.' });
+      const shadow = root(fixture);
+
+      expect(fixture.componentInstance.locked()).toBe(true);
+      expect(shadow.querySelectorAll('textarea, input, select, fieldset')).toHaveLength(0);
+      expect(text(shadow.querySelector('h2.vc-title'))).toBe('Published constraint');
+      expect(shadow.querySelector('p.vc-description-text')?.textContent).toBe('Codes assigned\nat intake.');
+      expect(text(shadow.querySelector('.vc-version-text'))).toBe('1.0.0');
+      const status = shadow.querySelector('.publication-status');
+      expect(status?.classList.contains('vc-badge')).toBe(true);
+      expect(text(status)).toBe('Published');
+
+      expect(shadow.querySelector('.vc-family-bar')).toBeNull();
+      expect(shadow.querySelectorAll('.vc-family-btn')).toHaveLength(0);
+      expect(text(shadow.querySelector('.vc-family-current .vc-badge'))).toBe('Text');
+
+      expect([...shadow.querySelectorAll('[role=tab]')].map(text)).toEqual([
+        'Constraint',
+        'Annotations',
+        'Metadata',
+        'Version',
+      ]);
+
+      showPublished(fixture, 'text', { description: '' });
+      expect(shadow.querySelector('.vc-description-text')).toBeNull();
+
+      // A stored artifact always has a name. Only a new draft that a host locks can lack one.
+      fixture.componentInstance.newArtifact('text');
+      fixture.componentInstance.readOnly = true;
+      fixture.detectChanges();
+      expect(text(shadow.querySelector('h2.vc-title--untitled'))).toBe('Untitled value constraint');
+    });
+
+    it('lists only the text rules that are set', () => {
+      const fixture = createComponent();
+      showPublished(fixture, 'text', { minLength: 3, regex: '^SP-[0-9]+$' });
+      expect(ruleEntries(fixture)).toEqual([
+        ['Minimum length', '3'],
+        ['Regular expression', '^SP-[0-9]+$'],
+      ]);
+      expect(text(root(fixture).querySelector('.vc-readonly-rules dd code'))).toBe('^SP-[0-9]+$');
+      expect(ruleNote(fixture)).toEqual([]);
+
+      showPublished(fixture, 'text');
+      expect(ruleEntries(fixture)).toBeNull();
+      expect(ruleNote(fixture)).toEqual(['No optional rules are set.']);
+    });
+
+    it('lists the exact numeric datatype and the numeric rules that are set', () => {
+      const fixture = createComponent();
+      showPublished(fixture, 'numeric', { minValue: '0', maxValue: '500', decimalPlaces: 1, unit: 'kg' });
+      expect(ruleEntries(fixture)).toEqual([
+        ['Datatype', 'xsd:decimal'],
+        ['Minimum value', '0'],
+        ['Maximum value', '500'],
+        ['Decimal places', '1'],
+        ['Unit of measure', 'kg'],
+      ]);
+      expect(text(root(fixture).querySelector('.vc-readonly-rules dd code'))).toBe('xsd:decimal');
+      expect(ruleNote(fixture)).toEqual([]);
+
+      showPublished(fixture, 'numeric', { datatype: 'xsd:int' });
+      expect(ruleEntries(fixture)).toEqual([['Datatype', 'xsd:int']]);
+      expect(ruleNote(fixture)).toEqual(['No optional rules are set.']);
+    });
+
+    it('names the temporal type with its ISO shape, its granularity, and a timezone only where one applies', () => {
+      const fixture = createComponent();
+      showPublished(fixture, 'temporal');
+      expect(ruleEntries(fixture)).toEqual([
+        ['Temporal type', 'Date (YYYY-MM-DD)'],
+        ['Granularity', 'Day'],
+      ]);
+      expect(ruleNote(fixture)).toEqual([]);
+
+      showPublished(fixture, 'temporal', { datatype: 'xsd:dateTime', granularity: 'minute', timezoneEnabled: true });
+      expect(ruleEntries(fixture)).toEqual([
+        ['Temporal type', 'Date and time (YYYY-MM-DDThh:mm:ss)'],
+        ['Granularity', 'Minute'],
+        ['Timezone', 'Enabled'],
+      ]);
+
+      showPublished(fixture, 'temporal', { datatype: 'xsd:time', granularity: 'second', timezoneEnabled: false });
+      expect(ruleEntries(fixture)).toEqual([
+        ['Temporal type', 'Time (hh:mm:ss)'],
+        ['Granularity', 'Second'],
+        ['Timezone', 'Disabled'],
+      ]);
+
+      showPublished(fixture, 'temporal', { datatype: 'xsd:dateTime', granularity: 'day', timezoneEnabled: null });
+      expect(ruleEntries(fixture)).toEqual([
+        ['Temporal type', 'Date and time (YYYY-MM-DDThh:mm:ss)'],
+        ['Granularity', 'Day'],
+      ]);
+    });
+
+    it('states duration bounds in words beside their ISO 8601 literals', () => {
+      const fixture = createComponent();
+      showPublished(fixture, 'duration', {
+        coarsestGranularity: 'day',
+        finestGranularity: 'hour',
+        durationMin: 'P1D',
+        durationMax: 'P1DT12H',
+      });
+      expect(ruleEntries(fixture)).toEqual([
+        ['Coarsest granularity', 'Day'],
+        ['Finest granularity', 'Hour'],
+        ['Minimum duration', '1 day P1D'],
+        ['Maximum duration', '1 day, 12 hours P1DT12H'],
+      ]);
+      expect([...root(fixture).querySelectorAll('.vc-readonly-rules dd code')].map(text)).toEqual(['P1D', 'P1DT12H']);
+
+      // Every digit of a fractional second survives, written as the active language writes decimals.
+      showPublished(fixture, 'duration', { durationMin: '-PT1.0005S' });
+      expect(ruleEntries(fixture)).toEqual([['Minimum duration', 'minus 1.0005 seconds -PT1.0005S']]);
+      fixture.componentInstance.language = 'hu';
+      fixture.detectChanges();
+      expect(ruleEntries(fixture)).toEqual([['Minimális időtartam', 'mínusz 1,0005 másodperc -PT1.0005S']]);
+      fixture.componentInstance.language = 'en';
+
+      showPublished(fixture, 'duration');
+      expect(ruleEntries(fixture)).toBeNull();
+      expect(ruleNote(fixture)).toEqual(['No optional rules are set.']);
+    });
+
+    it('falls back to the literal alone when a duration bound cannot be stated in the permitted units', () => {
+      const fixture = createComponent();
+      fixture.componentInstance.draft.set({
+        ...newValueConstraintDraft('duration'),
+        name: 'Stored window',
+        status: 'bibo:published',
+        finestGranularity: 'hour',
+        durationMin: 'PT30M',
+      });
+      fixture.detectChanges();
+      expect(ruleEntries(fixture)).toEqual([
+        ['Finest granularity', 'Hour'],
+        ['Minimum duration', 'PT30M'],
+      ]);
+      expect(text(root(fixture).querySelector('.vc-readonly-rules dd code'))).toBe('PT30M');
+    });
+
+    it('keeps the Boolean note beside the xsd:boolean datatype', () => {
+      const fixture = createComponent();
+      showPublished(fixture, 'boolean');
+      expect(ruleEntries(fixture)).toEqual([['Datatype', 'xsd:boolean']]);
+      expect(ruleNote(fixture)).toEqual([
+        'This value constraint permits Boolean (true or false) values. A default value can be configured at the field level.',
+      ]);
+    });
+
+    it('keeps the read-only constraint table for controlled terms', () => {
+      const fixture = createComponent();
+      showPublished(fixture, 'iri', {
+        controlledTermSet: {
+          constraints: [
+            {
+              sourceType: 'ontology',
+              ontologyId: 'DOID',
+              ontologyName: 'Human Disease Ontology',
+              sourceSystem: 'bioportal',
+              exclusions: ['http://purl.obolibrary.org/obo/DOID_4'],
+            },
+          ],
+          actions: [],
+        },
+      });
+      const shadow = root(fixture);
+      expect(text(shadow.querySelector('.vc-family-current .vc-badge'))).toBe('Controlled term');
+      expect(shadow.querySelector('.vc-readonly-rules')).toBeNull();
+      const picker = shadow.querySelector('cetp-term-picker');
+      expect(picker?.hasAttribute('cetp-read-only')).toBe(true);
+      const pickerRoot = picker?.shadowRoot as ShadowRoot;
+      expect(pickerRoot.querySelector('section.picker')).toBeNull();
+      const table = pickerRoot.querySelector('cetp-constraint-table');
+      expect(table?.querySelector('.constraint-row-actions')).toBeNull();
+      expect(table?.textContent).toContain('Human Disease Ontology');
+    });
+
+    it('shows annotations, metadata and version as static entries', () => {
+      const fixture = createComponent();
+      showPublished(fixture, 'boolean', {
+        schemaIdentifier: 'consent-flag',
+        language: 'en',
+        annotations: [
+          { name: 'http://www.w3.org/2000/01/rdf-schema#comment', kind: 'literal', value: 'Yes or no' },
+          { name: 'http://www.w3.org/2000/01/rdf-schema#seeAlso', kind: 'iri', value: 'https://example.org/consent' },
+        ],
+      });
+      const shadow = root(fixture);
+
+      showTab(fixture, 'annotations');
+      expect(shadow.querySelectorAll('.vc-annotations :is(input, select, button)')).toHaveLength(0);
+      expect(
+        [...shadow.querySelectorAll('.vc-annotation-list dt')].map((term) => [
+          text(term),
+          text(term.nextElementSibling?.querySelector('.vc-badge')),
+          text(term.nextElementSibling?.querySelector('.vc-annotation-value')),
+        ]),
+      ).toEqual([
+        ['http://www.w3.org/2000/01/rdf-schema#comment', 'Literal text', 'Yes or no'],
+        ['http://www.w3.org/2000/01/rdf-schema#seeAlso', 'IRI reference', 'https://example.org/consent'],
+      ]);
+
+      showTab(fixture, 'metadata');
+      expect(shadow.querySelector('.vc-metadata-panel fieldset')).toBeNull();
+      expect(identityEntries(fixture)).toEqual(
+        expect.arrayContaining([
+          ['Schema identifier', 'consent-flag'],
+          ['Language', 'en'],
+        ]),
+      );
+
+      showTab(fixture, 'version');
+      expect(identityEntries(fixture)).toEqual([
+        ['Version', '1.0.0'],
+        ['Publication status', 'Published'],
+      ]);
+
+      showPublished(fixture, 'boolean');
+      showTab(fixture, 'annotations');
+      expect(shadow.querySelector('.vc-annotation-list')).toBeNull();
+      expect(text(shadow.querySelector('.vc-annotations .vc-muted'))).toBe('No annotations recorded.');
+      showTab(fixture, 'metadata');
+      expect(identityEntries(fixture)).toEqual(
+        expect.arrayContaining([
+          ['Schema identifier', 'None'],
+          ['Language', 'None'],
+        ]),
+      );
+    });
+
+    it('follows the readOnly property and leaves the editor unchanged when unlocked', () => {
+      const fixture = createComponent();
+      const comp = fixture.componentInstance;
+      comp.newArtifact('numeric');
+      comp.onNameChange('Body weight');
+      fixture.detectChanges();
+      const shadow = root(fixture);
+
+      const readOnlySurfaces = '.vc-title, .vc-family-current, .vc-readonly-rules, .vc-annotation-list, .vc-badge';
+      expect(shadow.querySelectorAll(readOnlySurfaces)).toHaveLength(0);
+      expect(shadow.querySelector('#vc-name-input')).not.toBeNull();
+      expect(shadow.querySelectorAll('.vc-family-btn')).toHaveLength(6);
+
+      comp.readOnly = true;
+      fixture.detectChanges();
+      expect(comp.locked()).toBe(true);
+      expect(comp.canSave).toBe(false);
+      expect(shadow.querySelector('#vc-name-input')).toBeNull();
+      expect(text(shadow.querySelector('h2.vc-title'))).toBe('Body weight');
+      expect(text(shadow.querySelector('.publication-status'))).toBe('Draft');
+      expect(ruleEntries(fixture)).toEqual([['Datatype', 'xsd:decimal']]);
+
+      comp.readOnly = false;
+      fixture.detectChanges();
+      expect(shadow.querySelectorAll(readOnlySurfaces)).toHaveLength(0);
+      expect((shadow.querySelector('#vc-name-input') as HTMLTextAreaElement).value).toBe('Body weight');
+      expect(shadow.querySelectorAll('.vc-family-btn')).toHaveLength(6);
+    });
+
+    it('keeps the muted inspection summary for host findings', () => {
+      const fixture = createComponent();
+      showPublished(fixture, 'text', { minLength: 2 });
+      fixture.componentInstance.validationFindings = [
+        { location: '/minLength', message: 'The stored minimum is below the policy.', severity: 'warning' },
+      ];
+      fixture.detectChanges();
+      const summary = root(fixture).querySelector('details.validation-summary');
+      expect(summary?.classList.contains('validation-summary--readonly')).toBe(true);
+      expect(text(summary?.querySelector('summary'))).toBe('Validation issues (1)');
+      expect(text(summary?.querySelector('li'))).toContain('The stored minimum is below the policy.');
+    });
   });
 });
