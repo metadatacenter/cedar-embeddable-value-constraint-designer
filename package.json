@@ -1,7 +1,7 @@
 {
   "name": "cedar-embeddable-value-constraint-designer",
   "description": "CEDAR Embeddable Value Constraint Designer (CEVCD) and sibling Term Picker (CETP), reusable Web Components for authoring CEDAR value constraints.",
-  "version": "1.0.0-dev.20261217.0000000",
+  "version": "1.0.0-dev.20261217.73feb16",
   "engines": {
     "node": "^24.15.0"
   },
