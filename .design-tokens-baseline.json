@@ -1,0 +1,28 @@
+{
+  "schema": 1,
+  "findings": {
+    "05531533e511bddb9881": {
+      "file": "src/app/cedar-embeddable-term-picker.scss",
+      "rule": "geometry",
+      "property": "min-height",
+      "value": "1.6rem",
+      "count": 1
+    },
+    "89b7e362c9e43f24dd67": {
+      "file": "src/app/cedar-embeddable-term-picker.scss",
+      "rule": "spacing",
+      "property": "padding",
+      "value": "0 1px",
+      "count": 1
+    },
+    "cd82c6dee3786d63a935": {
+      "file": "src/app/cedar-embeddable-term-picker.scss",
+      "rule": "geometry",
+      "property": "z-index",
+      "value": "1",
+      "count": 1
+    }
+  },
+  "exceptions": {},
+  "policy": 4
+}

@@ -1,0 +1,1621 @@
+@use '@org.metadatacenter/cedar-design-tokens/base';
+@use '@org.metadatacenter/cedar-design-tokens/spacing';
+@use '@org.metadatacenter/cedar-design-tokens/motion';
+@use '@org.metadatacenter/cedar-design-tokens/icon-contract';
+@use '@org.metadatacenter/cedar-design-tokens/controls';
+@use '@org.metadatacenter/cedar-design-tokens/authoring';
+@use '@org.metadatacenter/cedar-design-tokens/custom-properties';
+@use '@org.metadatacenter/cedar-design-tokens/patterns';
+@use './shared/scrolls';
+// CEDAR's design values, from the package that holds them for every component that
+// draws CEDAR. `node_modules` is on the Sass load path for this — angular.json says
+// so — because Sass resolves no package path on its own.
+@use '@org.metadatacenter/cedar-design-tokens/tokens' as tokens;
+
+// The host contract.
+//
+// These ten custom properties are what an embedder may set, and the list is short on purpose. The
+// picker reads each through a private property of its own, with CEDAR's value as the fallback, so a
+// value set on the element or inherited from any ancestor is the one used. Declaring the public
+// names on `:host` set them on the element itself, which overrode a theme an ancestor declared.
+//
+// What is deliberately not here is everything that would let a host break the component while
+// appearing to theme it — row padding, chip radius, the geometry of a control, the meaning of a
+// colour. The picker marks an obsolete term in the warning colour and a pinned version in the
+// tinted surface; a host that could re-point those individually could make an obsolete term look
+// ordinary. CEE reached the same rule from the other direction: its Material internals are not host
+// API. Adding a property here is a change to a public contract, not a tweak.
+:host {
+  --_cetp-color-primary: var(--cetp-color-primary, var(--cedar-color-primary, #{tokens.$color-primary}));
+  --_cetp-color-on-primary: var(--cetp-color-on-primary, var(--cedar-color-on-primary, #{tokens.$color-on-primary}));
+  --_cetp-color-heading: var(--cetp-color-heading, var(--cedar-text-title, #{tokens.$text-title}));
+  --_cetp-color-text: var(--cetp-color-text, var(--cedar-text-primary, #{tokens.$text-primary}));
+  --_cetp-color-muted: var(--cetp-color-muted, var(--cedar-text-muted, #{tokens.$text-muted}));
+  --_cetp-color-surface: var(--cetp-color-surface, var(--cedar-surface-subtle, #{tokens.$surface-subtle}));
+  --_cetp-color-border: var(--cetp-color-border, var(--cedar-border-rule, #{tokens.$border-rule}));
+  --_cetp-color-warning: var(--cetp-color-warning, var(--cedar-status-warning-text, #{tokens.$status-warning-text}));
+  --_cetp-font-family: var(--cetp-font-family, var(--cedar-font-family, #{tokens.$font-family}));
+  --_cetp-font-size: var(--cetp-font-size, var(--cedar-font-size, #{tokens.$font-size}));
+
+  // Derived, not settable. The type scale is CEDAR's — 14 for the body, 12 for what supports it,
+  // 18 for a section heading — and it moves with the base a host sets rather than being pinned
+  // beside it, so `--cetp-font-size: 16px` reads as a larger component and not a broken one.
+  --_cetp-font-size-small: calc(var(--_cetp-font-size) + #{tokens.$font-size-small - tokens.$font-size});
+  --_cetp-font-size-large: calc(var(--_cetp-font-size) + #{tokens.$font-size-large - tokens.$font-size});
+
+  // Each surface follows the host brand, while preserving its own semantic role.
+  // These equal blends are independently owned; none is an alias for selection.
+  --_cetp-selection-surface: #{patterns.selection-tint(var(--_cetp-color-primary))};
+  --_cetp-search-match-surface: #{patterns.search-match-tint(var(--_cetp-color-primary))};
+  --_cetp-action-hover-surface: #{patterns.action-hover-tint(var(--_cetp-color-primary))};
+  --_cetp-release-panel-surface: #{patterns.term-picker-release-panel-tint(var(--_cetp-color-primary))};
+
+  display: block;
+  container-type: inline-size;
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  font-family: var(--_cetp-font-family);
+  font-size: var(--_cetp-font-size);
+  line-height: normal;
+  color: var(--_cetp-color-text);
+}
+
+// Declare shared CEDAR roles on direct shadow children rather than `:host` so an ancestor's
+// `--cedar-*` custom properties inherit into `--_cetp-*` above without creating a CSS cycle.
+:host > * {
+  @include custom-properties.declare;
+  --cedar-color-primary: var(--_cetp-color-primary);
+  --cedar-color-on-primary: var(--_cetp-color-on-primary);
+  --cedar-text-title: var(--_cetp-color-heading);
+  --cedar-text-primary: var(--_cetp-color-text);
+  --cedar-text-muted: var(--_cetp-color-muted);
+  --cedar-surface-subtle: var(--_cetp-color-surface);
+  --cedar-border-rule: var(--_cetp-color-border);
+  --cedar-status-warning-text: var(--_cetp-color-warning);
+  --cedar-font-family: var(--_cetp-font-family);
+  --cedar-font-size: var(--_cetp-font-size);
+  --cedar-font-size-small: var(--_cetp-font-size-small);
+  --cedar-font-size-large: var(--_cetp-font-size-large);
+}
+
+// The table mode as a column, so a host that gives it a fixed height, as the designer's dialog does,
+// gets a picker whose results take the room the table, the search and the footer leave. The dialog
+// then stays one size whatever an answer holds. In a host of no fixed height the column is as tall
+// as its content, as before.
+:host([cetp-table-mode]) {
+  display: flex;
+  flex-direction: column;
+}
+
+:host([cetp-table-mode]) .picker {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 auto;
+  min-height: 0;
+  // On short hosts the search, details and minimum results height may not fit.
+  // Scroll that content within its allocation instead of painting behind Done.
+  @include scrolls.scrolls;
+}
+
+// At least five rows however tall the table above grows. It holds up to 38vh of its own.
+:host([cetp-table-mode]) .results {
+  flex: 1 1 auto;
+  min-height: calc(5 * var(--cedar-control-height-default));
+  // Nested grid overflow belongs to this scrollport. Without containment it can
+  // enlarge the outer picker's scroll range, leaving blank space above the footer.
+  contain: layout;
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: inherit;
+}
+
+@include base.no-monospace;
+
+.picker {
+  position: relative;
+  border: 0;
+  border-bottom: 1px solid var(--_cetp-color-border);
+  padding: tokens.$space-3;
+  background: tokens.$surface-raised;
+}
+
+// The two halves hang from the top, so their captions sit on one line. Aligned at the bottom, the
+// selection's caption rode above the search's by however tall its own contents happened to be.
+.bar {
+  display: flex;
+  gap: var(--cedar-space-3);
+  align-items: start;
+}
+
+// Both search fields clear with the registry's close glyph, not the browser's blue cross.
+input[type='search'] {
+  @include controls.search-clear-indicator;
+}
+
+.search {
+  display: flex;
+  flex-direction: column;
+  gap: var(--cedar-space-1);
+  // Half the bar rather than all of it: the other half says what has been found. Both halves keep
+  // their width whether or not anything is selected, so marking a row does not move the input.
+  flex: 1 1 50%;
+  min-width: 0;
+
+  input::placeholder {
+    color: var(--_cetp-color-muted);
+    opacity: 1;
+  }
+}
+
+.chosen {
+  // Holding the space, saying nothing. `visibility` rather than a conditional, so the bar is the
+  // same height before and after a first selection.
+  &.awaiting {
+    visibility: hidden;
+  }
+
+  display: flex;
+  flex-direction: column;
+  gap: var(--cedar-space-1);
+  flex: 1 1 50%;
+  min-width: 0;
+  // Clear of the corner the dismiss now occupies.
+  padding-right: var(--cedar-space-6);
+
+  .phrase,
+  .about,
+  .selection-release,
+  .meaning,
+  .iri {
+    margin: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  // Every line starts at the same place. The acronym carries a left margin in a result row, where it
+  // follows a label; here it opens the line, and the indent read as the source being a note on the
+  // term above rather than half of the constraint.
+  .who,
+  .selection-release > .from {
+    margin-left: 0;
+  }
+
+  // One line, with the whole of it on hover, and the line held whether or not there is one to show.
+  // A definition is prose: left to wrap it would set the bar's height from its longest sentence, and
+  // left to appear only when present it would move everything below it as the selection changed.
+  .meaning {
+    font-size: var(--_cetp-font-size-small);
+    color: var(--_cetp-color-muted);
+    @include patterns.relative-text-line($size: small, $single: true);
+    padding-bottom: var(--cedar-space-1);
+  }
+
+  // The IRI itself. The namespace gives way and the local name does not: an ellipsis at the end of
+  // the line would eat the only part of an IRI that identifies the term.
+  .iri {
+    display: flex;
+    // Tall enough for what is in it, and the same box as the line below.
+    font-size: var(--_cetp-font-size-small);
+    @include patterns.relative-text-line($size: small, $single: true);
+
+    code {
+      color: var(--_cetp-color-muted);
+    }
+
+    .ns {
+      min-width: 0;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    // Held whole while the namespace is elided, and drawn no differently: an IRI is one string rather
+    // than a phrase with a stressed half.
+    .local {
+      flex: 0 0 auto;
+    }
+  }
+
+  // Sits on the input's baseline opposite it, rather than floating clear of its own caption.
+  .phrase {
+    padding: var(--cedar-space-2) 0 0;
+  }
+
+  .about {
+    @include spacing.apply(padding, compact-break);
+  }
+
+  // Why the selection cannot be recorded. Quiet, at the size of the rest of the bar's detail: it
+  // states a condition of the release the author chose, not a mistake they made, and the sentence
+  // it carries comes from the store.
+  .blocked {
+    @include spacing.apply(padding, compact-break);
+    font-size: var(--_cetp-font-size-small);
+    color: var(--_cetp-color-muted);
+  }
+
+  strong {
+    color: var(--_cetp-color-heading);
+    font-weight: var(--cedar-font-weight-medium);
+  }
+}
+
+// The search's caption and the selection's heading head the two halves of the bar, in the heading
+// that "Constraints" carries above them. Workspace's dialogs head each section the same way.
+.label {
+  @include patterns.section-heading;
+}
+
+input {
+  min-height: tokens.$control-height-default;
+  padding: tokens.$space-2;
+  border: 1px solid tokens.$control-border-default;
+  border-radius: tokens.$radius;
+  font: inherit;
+  color: inherit;
+  min-width: 0;
+
+  &:focus {
+    @include controls.focus-ring(var(--_cetp-color-primary));
+  }
+}
+
+// One focus ring for everything focusable, in the picker's own primary colour.
+@include controls.focus-states(var(--_cetp-color-primary));
+
+button {
+  font: inherit;
+  font-size: var(--_cetp-font-size-small);
+  // Sized so a row carrying buttons is the same height as a row without: the ontology rows stood a
+  // third taller than the folded term rows, which is the vertical creep this component keeps
+  // attracting.
+  padding: var(--cedar-space-1) var(--cedar-space-2);
+  border: 1px solid var(--_cetp-color-primary);
+  border-radius: tokens.$radius;
+  background: var(--_cetp-color-primary);
+  --cedar-icon-color: var(--_cetp-color-on-primary);
+  color: var(--_cetp-color-on-primary);
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.narrowing {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--cedar-space-2);
+  margin-top: var(--cedar-space-2);
+}
+
+// The narrowing filter, drawn by the recipes Workspace's listing filters take. Each recipe draws
+// every state itself, which matters here: an ordinary button in this component is a filled one.
+.filter-chip {
+  @include controls.filter-chip;
+
+  &.active {
+    @include controls.filter-chip-active;
+  }
+
+  > button {
+    @include controls.filter-chip-segment;
+  }
+
+  > .clear {
+    @include controls.filter-chip-clear;
+  }
+
+  // A long choice gives way to an ellipsis rather than widening the strip. The chip's title holds
+  // all of it.
+  .value {
+    min-width: 0;
+    max-width: 24rem;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+}
+
+// The strip reads "Searching only NCIT" where a host fixed the sources, at the body size Workspace
+// gives the help under a heading.
+.narrowing > .meta.inline {
+  font-size: var(--_cetp-font-size);
+}
+
+// A constraint the search is held within: its kind, as the constraint table tags it, then what it
+// names, then its source and any release it pins, quieter than the name.
+.chip.within {
+  .kind {
+    text-transform: lowercase;
+  }
+
+  .source {
+    color: var(--_cetp-color-muted);
+  }
+}
+
+// The panel the chip opens, in the top layer. `placeNarrowing` hangs it under the chip by its top, or
+// stands it on the chip by its bottom, and gives it the room that side has. Its width is fixed rather
+// than fitted, so a finder that drops the longest name does not narrow it.
+.filter-popover {
+  @include patterns.filter-popover(var(--_cetp-popover-available, 70vh));
+  position: fixed;
+  inset: var(--_cetp-popover-top, auto) auto var(--_cetp-popover-bottom, auto) var(--_cetp-popover-left, auto);
+  margin: 0;
+  width: min(32rem, calc(100vw - 2 * var(--cedar-space-4)));
+  height: fit-content;
+  // The menu surface sets its labels in the theme colour. These rows are the picker's own, in its
+  // text colour, as they were before the panel floated.
+  color: var(--_cetp-color-text);
+}
+
+// The finder above the list it filters, at the size of the search it narrows.
+.finder {
+  display: flex;
+  padding: var(--cedar-space-2) var(--cedar-space-3);
+
+  input {
+    flex: 1 1 auto;
+    min-width: 0;
+    height: tokens.$control-height-default;
+    padding: 0 var(--cedar-space-2);
+    border: 1px solid tokens.$control-border-default;
+    border-radius: tokens.$radius;
+    background: tokens.$surface-raised;
+    color: inherit;
+
+    // The muted text role, at full strength. The browser's own grey is not a CEDAR colour.
+    &::placeholder {
+      color: var(--_cetp-color-muted);
+      opacity: 1;
+    }
+  }
+}
+
+.narrowing-sort {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--cedar-space-1);
+  padding: 0 var(--cedar-space-3) var(--cedar-space-1);
+
+  button {
+    min-height: spacing.$target-size-minimum;
+    padding: 0 var(--cedar-space-2);
+    border: 1px solid transparent;
+    border-radius: tokens.$radius;
+    background: transparent;
+    color: var(--_cetp-color-muted);
+    font: inherit;
+    font-size: var(--_cetp-font-size-small);
+    cursor: pointer;
+
+    &:hover {
+      color: var(--_cetp-color-text);
+      background: var(--_cetp-color-surface);
+    }
+
+    &[aria-pressed='true'] {
+      color: var(--_cetp-color-text);
+      font-weight: var(--cedar-font-weight-medium);
+      background: var(--_cetp-color-surface);
+      border-color: tokens.$control-border-default;
+    }
+  }
+}
+
+// Naming the column, once, above the list. The release panel heads its columns the same way, and
+// for the same reason: a row of bare figures beside a name explains nothing.
+.candidates-head {
+  display: flex;
+  align-items: baseline;
+  gap: var(--cedar-space-2);
+  margin: var(--cedar-space-1) 0 0;
+  padding: 0 var(--cedar-space-3);
+  font-size: var(--_cetp-font-size-small);
+  color: var(--_cetp-color-muted);
+
+  .grow {
+    flex: 1 1 auto;
+  }
+}
+
+// One a line rather than in columns. Side by side, the eye had to read across as well as down to
+// find a name, and the second column was cut off by the panel's own width more often than not.
+//
+// Every row is one control tall, and the rows the finder hides are held by empty ones, so the list
+// stays the height of the ranking it holds, up to ten rows. It shrinks only where the panel has no
+// more room.
+.candidates {
+  flex: 0 1 auto;
+  min-height: 0;
+  max-height: calc(10 * var(--cedar-control-height-default) + 2 * var(--cedar-space-1));
+  @include scrolls.scrolls;
+  padding: var(--cedar-space-1) 0;
+
+  // A message in place of the rows takes the height of one.
+  .empty {
+    box-sizing: border-box;
+    min-height: var(--cedar-control-height-default);
+    margin: 0;
+    @include spacing.apply(padding, compact-cell);
+  }
+}
+
+// An empty row holding the place of one the finder hides: one line of the candidates' text in the
+// menu's insets, so it is exactly as tall as a candidate.
+.reserved-row {
+  @include patterns.menu-item;
+  display: block;
+  font-size: var(--_cetp-font-size-small);
+  visibility: hidden;
+}
+
+.candidate {
+  @include patterns.menu-item;
+  display: flex;
+  align-items: center;
+  gap: var(--cedar-space-2);
+  color: inherit;
+  // The rows keep the size they had as buttons, with the menu's height and insets.
+  font-size: var(--_cetp-font-size-small);
+  white-space: nowrap;
+  cursor: pointer;
+  content-visibility: auto;
+  contain-intrinsic-size: auto var(--cedar-control-height-default);
+
+  &.on {
+    background: var(--_cetp-selection-surface);
+    font-weight: var(--cedar-font-weight-medium);
+  }
+
+  .meta.inline {
+    margin-left: auto;
+  }
+
+  input[type='checkbox'] {
+    @include controls.native-choice;
+    flex: none;
+    width: var(--cedar-icon-size-small);
+    height: var(--cedar-icon-size-small);
+    min-height: 0;
+    margin: 0;
+    padding: 0;
+  }
+}
+
+.filter-popover footer {
+  @include patterns.filter-popover-footer;
+
+  > button {
+    @include controls.plain-action;
+  }
+
+  > .primary {
+    @include controls.primary-action;
+  }
+
+  .grow {
+    flex: 1;
+  }
+}
+
+.tabs {
+  @include patterns.tabs;
+  align-items: center;
+  margin-top: var(--cedar-space-3);
+}
+
+.tab {
+  @include patterns.tab;
+}
+
+.badge {
+  margin-left: var(--cedar-space-1);
+  font-size: var(--_cetp-font-size-small);
+  color: var(--_cetp-color-muted);
+}
+
+.working {
+  margin: 0;
+  padding: var(--cedar-space-1) var(--cedar-space-1) 0;
+  font-size: var(--_cetp-font-size-small);
+  color: var(--_cetp-color-muted);
+
+  // Holding the line, saying nothing, so the list below does not move when a search starts.
+  &.idle {
+    visibility: hidden;
+  }
+}
+
+// One set of columns for every row of a tab, so the counts, the versions and the release counts line
+// up down the list instead of each row packing its own trailing cells against the right edge. The
+// rows are their own boxes — they tint when marked and rule off from each other — so they take the
+// columns through `subgrid` rather than by dissolving into the grid with `display: contents`.
+//
+// The first column is never narrower than the row's padding and room for a letter and the
+// ellipsis, so a row's name always shows its start. The release gives way to make that room and ends
+// in an ellipsis, and its title holds the whole. The count and the release count keep their widths.
+.results {
+  display: grid;
+  align-content: start;
+  // Scrollable history panels must contribute their bounded content height even
+  // when the results exceed the host and their rows are shared through subgrids.
+  grid-auto-rows: minmax(max-content, auto);
+  grid-template-columns: minmax(calc(1.5em + var(--cedar-space-2)), 1fr) max-content minmax(0, max-content) max-content;
+  column-gap: var(--cedar-space-3);
+
+  // The list scrolls and grows as it is scrolled, rather than paging. A common query matches ten
+  // thousand distinct labels; page numbers over a count that stops at a cap said "400+" and asked
+  // an author to navigate a list nobody knows the length of.
+  max-height: 60vh;
+  @include scrolls.scrolls;
+}
+
+// What the bottom of the list is doing: fetching, finished, or neither. The list's last line,
+// across all of its columns.
+.tail {
+  grid-column: 1 / -1;
+  margin: 0;
+  padding: var(--cedar-space-1) var(--cedar-space-1) 0;
+  min-height: 1.6rem;
+  color: var(--_cetp-color-muted);
+  font-size: var(--_cetp-font-size-small);
+  text-align: center;
+}
+
+.row {
+  grid-column: 1 / -1;
+  display: grid;
+  grid-template-columns: subgrid;
+  align-items: center;
+  padding: var(--cedar-space-1) var(--cedar-space-1);
+  border-bottom: 1px solid var(--_cetp-color-border);
+
+  &.group {
+    display: block;
+    padding: 0;
+
+    &:not(.open) {
+      content-visibility: auto;
+      contain-intrinsic-size: auto 2.25rem;
+    }
+  }
+}
+
+// A row an author can choose. Clicking marks it, and the mark is the whole affordance: with the
+// buttons gone there is nothing else on the row to say it answers to a click, so the tint has to
+// be visible at a glance and the cursor has to change before one.
+.pick {
+  cursor: pointer;
+
+  &:hover {
+    background: var(--_cetp-color-surface);
+  }
+
+  // The tint, about 1.2:1 against the list, is too faint to mark the row alone, so a marked row is
+  // also framed in the theme colour, as the picked tree term and the current release are. The frame
+  // is a shadow, so the focus ring, an outline, still shows with it.
+  &.marked,
+  &.marked:hover {
+    background: var(--_cetp-selection-surface);
+    @include patterns.selected-frame;
+  }
+
+  // The row draws the focus ring while its name has focus, since a click anywhere on the row does
+  // what the name does.
+  &:has(> .opens:focus-visible) {
+    @include controls.focus-ring(var(--_cetp-color-primary));
+  }
+}
+
+// The list of results and each result in it. Both take the columns of the grid around them, so a
+// row, its history and its detail line up with the rest of the list. They draw boxes rather than
+// taking `display: contents`, whose subtree the shared surface walk does not visit.
+.hits,
+.hit {
+  grid-column: 1 / -1;
+  display: grid;
+  grid-template-columns: subgrid;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+// The results grid shares a table host's spare height among its rows. A list held directly in it
+// spans as many of those rows as its results set out, which the template counts, so each row,
+// history and detail keeps its own share.
+.results > .hits,
+.results > .hits > .hit {
+  grid-template-rows: subgrid;
+  grid-row: span var(--_cetp-grid-rows);
+}
+
+// A row's name, as the button that opens its detail. It draws nothing of its own. The row keeps the
+// tint, the hover and the focus ring, so the whole row reads as one control.
+.opens {
+  padding: 0;
+  border: none;
+  border-radius: 0;
+  background: transparent;
+  color: inherit;
+  // The opener is a primary glyph on the row's ground, not one on a filled button.
+  --cedar-icon-color: var(--_cetp-color-primary);
+  font-size: inherit;
+  text-align: left;
+
+  &:focus-visible {
+    outline: none;
+  }
+}
+
+// Dismissal. A glyph rather than a word: it is the one control on the bar that answers nothing, and
+// spelling it out gave it the weight of a choice next to the field it sits beside.
+// In the panel's corner, not in the bar's flow. The bar is as tall as the search field and the
+// phrase beside it, and a control that answers nothing was being centred against them — floating in
+// the middle of the panel with a hand's width of space beneath it.
+.dismiss {
+  position: absolute;
+  top: 0.35rem;
+  right: 0.35rem;
+  background: transparent;
+  border: none;
+  border-radius: tokens.$radius;
+  color: var(--_cetp-color-muted);
+  // As for the tree's twist: an unfilled button names its icon colour, or the icon stays white.
+  --cedar-icon-color: var(--_cetp-color-muted);
+  font-size: var(--_cetp-font-size);
+  line-height: var(--cedar-line-height-tight);
+  padding: var(--cedar-space-1) var(--cedar-space-1);
+
+  &:hover {
+    color: var(--_cetp-color-heading);
+    background: var(--_cetp-color-surface);
+  }
+}
+
+// How many releases the ontology has, next to the one on the row. Shown only where an author can
+// reach the others, so it reads as an invitation rather than as a fact about the corpus — and it
+// is the way in, because stepping one release at a time never says which release you reached.
+// Laid out as a row so the caret sits on the count's centre line rather than on its baseline,
+// where a glyph with no ascender hangs low against the digits beside it.
+.of {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--cedar-space-1);
+  background: transparent;
+  border: none;
+  border-radius: tokens.$radius;
+  color: var(--_cetp-color-primary);
+  // As for the tree's twist: an unfilled button names its icon colour, or the caret stays white.
+  --cedar-icon-color: var(--_cetp-color-primary);
+  font-size: var(--_cetp-font-size-small);
+  white-space: nowrap;
+  padding: 0 var(--cedar-space-1);
+  text-align: left;
+
+  &:hover {
+    background: var(--_cetp-color-surface);
+  }
+}
+
+// The count is a target, so it stands as tall as the smallest target may be. Its text and caret
+// keep their sizes. The empty cell of a row with no history to open has no height.
+button.of {
+  min-height: spacing.$target-size-minimum;
+}
+
+// The caret carries the affordance. Without it the count reads as another muted figure beside the
+// version, and an author has no reason to click the one thing on the row that opens.
+.caret {
+  font-size: var(--cedar-font-size-large);
+  line-height: var(--cedar-line-height-tight);
+}
+
+// Where the term sits, drawn as the ontology draws it, and walkable from there. The indent is the
+// structure; the spine is the chain the search landed on, and everything else is what an author
+// opened to see beside it.
+// On the panel's own ground rather than the panel's tint, so the ontology's shape reads as a thing
+// in its own right instead of as more of the detail block it sits in — the release list above it is
+// tinted, and two tinted blocks running together were hard to tell apart.
+.tree {
+  list-style: none;
+  margin: 0 0 var(--cedar-space-1);
+  padding: var(--cedar-space-1) var(--cedar-space-1);
+  max-height: 14rem;
+  background: tokens.$surface-raised;
+  border: 1px solid var(--_cetp-color-border);
+  border-radius: tokens.$radius;
+  @include scrolls.scrolls;
+}
+
+.node {
+  @include spacing.apply(padding-left, term-picker-tree-inset);
+  display: flex;
+  align-items: baseline;
+  gap: var(--cedar-space-1);
+  color: var(--_cetp-color-muted);
+  white-space: nowrap;
+  content-visibility: auto;
+  contain-intrinsic-size: auto 1.5rem;
+
+  &.spine {
+    color: var(--_cetp-color-text);
+  }
+
+  &.self > .term {
+    color: var(--_cetp-color-heading);
+    font-weight: var(--cedar-font-weight-medium);
+  }
+
+  // The term the bar is describing, tinted and framed in the theme colour. A bar down its edge read
+  // as another level of indent rather than as emphasis, and the tint, about 1.2:1 against the tree,
+  // is too faint to mark the term on its own.
+  &.picked > .term {
+    background: var(--_cetp-selection-surface);
+    @include patterns.selected-frame;
+    color: var(--_cetp-color-heading);
+  }
+
+  > .twist {
+    flex: 0 0 tokens.$icon-size-small;
+    background: transparent;
+    border: none;
+    border-radius: tokens.$radius;
+    padding: 0;
+    color: var(--_cetp-color-primary);
+    // The base button sets its icons white for its primary fill, and the icon contract reads this
+    // property rather than the colour, so an unfilled button names its icon colour here as well.
+    --cedar-icon-color: var(--_cetp-color-primary);
+    font-size: var(--_cetp-font-size-small);
+    text-align: center;
+  }
+
+  // Not `.label`: the search field's caption owns that class and uppercases it.
+  > .term {
+    flex: 0 1 auto;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    background: transparent;
+    border: none;
+    border-radius: tokens.$radius;
+    @include spacing.apply(padding, inline-mark);
+    color: inherit;
+    font-size: inherit;
+    text-align: left;
+
+    &:hover {
+      background: var(--_cetp-action-hover-surface);
+    }
+  }
+}
+
+// A hierarchy's twist and term are each a target, so each stands as tall as the smallest target may
+// be, and the rows are that far apart. The glyph and the label keep their sizes, on the row's centre
+// line. A leaf's empty twist keeps the width, so terms at one depth start at one place. Held to the
+// hierarchy, because the property detail's tree takes the same class names.
+.detail .node {
+  > .twist {
+    @include patterns.icon-button(small);
+    align-self: center;
+  }
+
+  > .term {
+    min-height: spacing.$target-size-minimum;
+  }
+}
+
+// What the marked row is offering, under the row itself. A definition list rather than a table:
+// the fields are few, they are labelled, and half of them are absent on any given term.
+.detail {
+  grid-column: 1 / -1;
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  align-items: baseline;
+  @include spacing.apply(gap, search-hit-gap);
+  // Tight against whatever it follows. Below the release list these were stacking — that margin,
+  // this one and this padding — into a finger's width of nothing above the tree.
+  margin: 0 0 var(--cedar-space-1) 0;
+  padding: 0 var(--cedar-space-2) var(--cedar-space-1);
+  background: var(--_cetp-color-surface);
+  border-radius: tokens.$radius;
+  font-size: var(--_cetp-font-size-small);
+
+  dt {
+    color: var(--_cetp-color-muted);
+    text-align: right;
+  }
+
+  dd {
+    margin: 0;
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+
+  // The tree has no term to define, so it takes the whole width rather than sitting in the value
+  // column with an empty label beside it.
+  .wide {
+    grid-column: 1 / -1;
+  }
+
+  // The IRI is the value a template records, so it is shown whole, in the heading colour that sets
+  // it apart from the prose.
+  .iri {
+    color: var(--_cetp-color-heading);
+  }
+}
+
+// The full history, under the row that opened it. Scrolls rather than growing: DOID has fifteen
+// releases and nothing bounds the number an ontology can accumulate.
+.history {
+  grid-column: 1 / -1;
+  background: var(--_cetp-color-surface);
+  border-radius: tokens.$radius;
+  @include spacing.apply(margin, compact-status);
+  max-height: 11rem;
+  // A scroll container contributes no automatic minimum to a subgrid track. Give the
+  // history its content height (bounded above) so following ontology rows cannot cover it.
+  height: max-content;
+  margin-bottom: 0;
+
+  // A visible track, rather than one that appears once an author is already scrolling. It is the
+  // second thing saying the list is longer than the box, after the row cut off at the bottom edge.
+  @include scrolls.scrolls;
+}
+
+.releases-count {
+  margin: 0;
+  padding: var(--cedar-space-1) var(--cedar-space-2);
+  color: var(--_cetp-color-muted);
+  font-size: var(--_cetp-font-size-small);
+}
+
+.releases-head,
+.history .release {
+  grid-template-columns: minmax(0, 1fr) 8em 7.5em 7.5em 4em;
+  .provider {
+    overflow-wrap: anywhere;
+  }
+}
+
+.releases-head {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  display: grid;
+  align-items: center;
+  gap: var(--cedar-space-3);
+  margin: 0;
+  padding: var(--cedar-space-1) var(--cedar-space-2);
+  background: var(--_cetp-color-surface);
+  border-bottom: 1px solid var(--_cetp-color-border);
+  color: var(--_cetp-color-muted);
+  font-size: var(--_cetp-font-size-small);
+}
+
+.releases {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+// Version, date and hash in fixed columns: what an author compares is one release against the
+// release above it, and a ragged column makes that a reading exercise.
+.release {
+  display: grid;
+  align-items: center;
+  gap: var(--cedar-space-3);
+  width: 100%;
+  background: transparent;
+  border: none;
+  border-radius: 0;
+  color: inherit;
+  text-align: left;
+  padding: var(--cedar-space-1) var(--cedar-space-2);
+  font-size: var(--_cetp-font-size-small);
+
+  &:hover {
+    background: var(--_cetp-color-surface);
+  }
+
+  // The release the row is reading: the pinned one, or the current one where nothing is pinned.
+  // It is marked because a list of releases where none is picked out reads as a list an author has
+  // yet to choose from, and the one they are already on is the fact the panel exists to state. The
+  // tint, about 1.2:1 against the list, is too faint to carry the mark alone, so the release is also
+  // framed in the theme colour, as the picked tree term is.
+  &.on,
+  &.on:hover {
+    background: var(--_cetp-selection-surface);
+    @include patterns.selected-frame;
+    color: var(--_cetp-color-heading);
+  }
+
+  .declared {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .date,
+  .tag {
+    color: var(--_cetp-color-muted);
+  }
+
+  .hash {
+    color: var(--_cetp-color-muted);
+  }
+}
+
+// A release in the history is a target, so it stands as tall as the smallest target may be. Held to
+// the history, because the property detail's releases take the same class name.
+.history .release {
+  min-height: spacing.$target-size-minimum;
+}
+
+.rowhead {
+  display: flex;
+  align-items: center;
+  gap: var(--cedar-space-2);
+  width: 100%;
+  background: transparent;
+  border: none;
+  border-radius: 0;
+  color: inherit;
+  text-align: left;
+  // Room before the twist. At 0.2rem a group's label began three pixels from the panel edge.
+  padding: var(--cedar-space-1) var(--cedar-space-2);
+  font-size: var(--_cetp-font-size);
+}
+
+.twist {
+  color: var(--_cetp-color-muted);
+  width: tokens.$icon-size-small;
+}
+
+.grow {
+  flex: 1;
+  min-width: 0;
+  display: block;
+}
+
+.title {
+  font-size: var(--_cetp-font-size);
+  font-weight: var(--cedar-font-weight-medium);
+
+  &.obsolete {
+    color: var(--_cetp-color-muted);
+  }
+}
+
+.who {
+  margin-left: var(--cedar-space-1);
+  font-size: var(--_cetp-font-size-small);
+  color: var(--_cetp-color-heading);
+}
+
+// A "·"-prefixed note, standing after whatever it qualifies. Angular strips the whitespace between
+// two elements, so without a margin the separator hugs the word before it — "BioAssay Ontology·
+// BioPortal". The one exception carries no separator and needs no room.
+.dim:not(.ellipsis) {
+  margin-left: var(--cedar-space-1);
+}
+
+.dim {
+  color: var(--_cetp-color-muted);
+}
+
+// The compact group heading. Shorter than a row, but starting where one does: at 0.2rem its twist
+// sat three pixels from the panel edge, and the tint behind a selected row began there too.
+.oneline {
+  padding: var(--cedar-space-1) var(--cedar-space-2);
+}
+
+.ellipsis {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+// A child row names its ontology and says where in that ontology the term sits. One ellipsis over
+// the pair cut from the right, which took the parent — and the parent is the whole reason the row
+// is distinguishable: ACESO merges three vocabularies and labels a class "Disease" in each. So the
+// two are laid out as a row of their own and the ontology name gives way first, its acronym having
+// already identified it.
+//
+// The row is never narrower than its opener, its acronym, the start of the ontology name and the
+// start of what tells the row from its twins. Squeezed to no width, either showed nothing, and a
+// title on it could not be hovered. Each part that gives way starts from its whole
+// width but adds only its least to the row's least width.
+.child .grow {
+  display: flex;
+  align-items: baseline;
+  min-width: min-content;
+
+  // The acronym keeps its whole width while the row has room for it. Past that point it gives way
+  // to an ellipsis, though 2.5em of it always shows, and its title holds the whole.
+  .who {
+    flex: 0 0 auto;
+    max-width: max(2.5em, var(--_cetp-acronym-room));
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .dim,
+  .under {
+    width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  // The name gives way first and by far: it is the part the acronym beside it already identified,
+  // and the parent is the part that tells two rows of one ontology apart.
+  .dim {
+    flex: 0 8 max-content;
+  }
+
+  // Room for the separator, a letter or two and the ellipsis. The title holds the rest.
+  .name {
+    min-width: 2.5em;
+  }
+
+  // What tells the row from its twins, a parent or an identifier, keeps the same room. The acronym
+  // and the later columns give way to make it.
+  .under {
+    flex: 0 1 max-content;
+    min-width: 2.5em;
+  }
+}
+
+// The parent alone, which only a narrow row shows.
+.under .bare-parent {
+  display: none;
+}
+
+// Every result row is one line: title and acronym on the left, the facts that distinguish it on
+// the right. A number is a number — sizing the descendant count at heading scale made a branch row
+// three times the height of an ontology row to carry no more meaning.
+.meta.inline {
+  display: inline;
+  white-space: nowrap;
+  margin-top: 0;
+}
+
+mark {
+  background: var(--_cetp-search-match-surface);
+  color: inherit;
+  padding: 0 1px;
+}
+
+.meta {
+  display: block;
+  font-size: var(--_cetp-font-size-small);
+  color: var(--_cetp-color-muted);
+  @include spacing.apply(margin-top, compact);
+}
+
+// A term's other names. Outlined and muted, not tinted: the tint is what marks a selection
+// throughout the picker, and a row of tinted names read as eight things an author had chosen.
+//
+// Not `.tag`: the release list marks its current release with one, and an outline meant for a name
+// drew a thin grey line across every release that is not the latest, and across the header.
+.alias {
+  display: inline-block;
+  border: 1px solid var(--_cetp-color-border);
+  color: var(--_cetp-color-muted);
+  font-size: var(--_cetp-font-size-small);
+  @include spacing.apply(padding, compact-cell);
+  border-radius: tokens.$radius;
+  margin-right: var(--cedar-space-1);
+}
+
+.chip {
+  display: inline-block;
+  background: var(--_cetp-selection-surface);
+  color: var(--_cetp-color-heading);
+  font-size: var(--_cetp-font-size-small);
+  @include spacing.apply(padding, compact-cell);
+  border-radius: tokens.$radius;
+  margin-right: var(--cedar-space-1);
+
+  &.match {
+    background: var(--_cetp-search-match-surface);
+  }
+
+  &.warn {
+    background: tokens.$status-warning-surface;
+    --cedar-icon-color: var(--_cetp-color-warning);
+    color: var(--_cetp-color-warning);
+  }
+
+  // A chip that annotates the words immediately before it, rather than one of a strip of chips
+  // standing on its own. The tint is pale enough that its own left padding reads as a gap between
+  // the term and the annotation, so this one carries the least padding that still keeps its text
+  // off the edge.
+  &.attached {
+    padding-left: var(--cedar-space-1);
+    padding-right: var(--cedar-space-1);
+  }
+}
+
+.children {
+  background: var(--_cetp-color-surface);
+  @include spacing.apply(padding, nested-search-hit);
+}
+
+// The children of one group get the same treatment among themselves. They cannot take the outer
+// columns — a group row spans them all and the children sit inside it — so they declare their own,
+// which is enough: what an author compares is one ontology against another within a term.
+//
+// The first column is never narrower than the least width of a row's name. The second gives way to
+// make that room, whether it holds a branch's descendant count, a term's release or a property's
+// kind. The third holds a branch's release or a term's release count. Its least width is the least
+// of what it holds, so the release gives way too and the count keeps its width. The fourth keeps its
+// width.
+.children {
+  display: grid;
+  grid-template-columns: minmax(auto, 1fr) minmax(0, max-content) minmax(auto, max-content) max-content;
+  column-gap: var(--cedar-space-3);
+}
+
+// A child row's frame is the fixed room around and between its cells: the picker's padding, the
+// list's inset, the row's padding, three column gaps, the opener, and the margins that set the
+// acronym and the source name apart.
+$child-row-frame: 2 * tokens.$space-3 + (tokens.$space-6 + tokens.$space-2) + 2 * tokens.$space-2 + 3 *
+  tokens.$space-3 + (tokens.$icon-size-small + tokens.$space-1) + 2 * tokens.$space-1;
+
+// A release count's button holds its padding, a gap and the caret. Its words, "of" and two digits,
+// take about 2.3em more.
+$release-count-frame: 3 * tokens.$space-1 + tokens.$icon-size-small;
+
+// A child row's acronym may be as wide as the host less what the rest of the row takes when each
+// part that gives way is at its least. That is the row's frame, 2.5em of the source name, and the
+// least of each later column: 2.5em of a release, a count or a kind, and a whole release count. An
+// acronym within this width shows whole and leaves the row's layout unchanged, so the limit shortens
+// an acronym only where the row has no other room to give.
+.children {
+  --_cetp-row-least: calc(#{$child-row-frame} + 2.5 * var(--_cetp-font-size));
+  --_cetp-column-least: calc(2.5 * var(--_cetp-font-size-small));
+  --_cetp-release-count: calc(#{$release-count-frame} + 2.3 * var(--_cetp-font-size-small));
+}
+
+// A term row's later columns hold its release and its release count.
+.children.terms {
+  --_cetp-acronym-room: calc(100cqi - var(--_cetp-row-least) - var(--_cetp-column-least) - var(--_cetp-release-count));
+}
+
+// A branch row's later columns hold its descendant count, its release and its release count.
+.children.branches {
+  --_cetp-acronym-room: calc(
+    100cqi - var(--_cetp-row-least) - 2 * var(--_cetp-column-least) - var(--_cetp-release-count)
+  );
+}
+
+// A property row's later column holds its kind.
+.children.properties {
+  --_cetp-acronym-room: calc(100cqi - var(--_cetp-row-least) - var(--_cetp-column-least));
+}
+
+// A twin row's least width also holds a margin and 2.5em of what tells it from its twins. Where the
+// group shows a release count, the acronym leaves that room too, so the release is not squeezed to
+// nothing. Where it shows none, the room kept for one already holds it, and the
+// acronym keeps its width.
+.children.has-releases .child .grow.has-under .who {
+  max-width: max(2.5em, var(--_cetp-acronym-room) - #{tokens.$space-1} - 2.5 * var(--_cetp-font-size-small));
+}
+
+// A pin naming an extraction a later one corrected. Marked rather than alarming: the pin resolves,
+// and an author may well have meant that exact reading.
+.stale {
+  --cedar-icon-color: var(--_cetp-color-warning);
+  color: var(--_cetp-color-warning);
+  font-style: italic;
+}
+
+// That a row opens onto something. In the primary colour and at the head of the row, under the
+// twist of the group heading it sits below, so the two read as the same sign at the same depth —
+// these rows had nothing at all.
+.opener {
+  color: var(--_cetp-color-primary);
+  font-size: var(--_cetp-font-size-small);
+  flex: 0 0 auto;
+  padding-right: var(--cedar-space-1);
+  // Rotate the same square shared icon without shifting the text column.
+  display: inline-block;
+  transition: transform tokens.$motion-duration-fast tokens.$motion-ease-standard;
+
+  &.open {
+    transform: rotate(90deg);
+  }
+}
+
+// Which repository the copy came from. Muted and last of the names, because it qualifies the
+// ontology rather than identifying it, and it gives way before the acronym does.
+.child .grow .from {
+  flex: 0 4 max-content;
+  width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+// The counts run right against their column, so "terms" and "descendants" line up down the list
+// rather than starting wherever the number before them happens to end.
+.row > .meta.inline,
+.child > .meta.inline {
+  text-align: right;
+}
+
+// A column that gives way to a row's name ends in an ellipsis, and its title holds the whole.
+.child > .meta.inline,
+.child > .version,
+.row > .version {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.child {
+  grid-column: 1 / -1;
+  display: grid;
+  grid-template-columns: subgrid;
+  align-items: center;
+  // Room before the first glyph, matching the group head above it. At zero a child's tint and its
+  // opening mark began hard against the panel edge.
+  padding: var(--cedar-space-1) var(--cedar-space-2);
+  border-bottom: 1px solid var(--_cetp-color-border);
+
+  // The fold's last row, unless a history or a detail it opened follows it.
+  .hit:last-child > &:last-child {
+    border-bottom: none;
+  }
+}
+
+// Stepping back through releases. Muted until an author steps off latest, at which point the row is
+// carrying a decision and says so.
+// Free-text versionInfo can be prose; bound its column without shortening ordinary release labels.
+.version {
+  max-width: 24ch;
+  font-size: var(--_cetp-font-size-small);
+  color: var(--_cetp-color-muted);
+  text-align: right;
+  white-space: nowrap;
+
+  &.pinned {
+    background: var(--_cetp-selection-surface);
+    color: var(--_cetp-color-heading);
+    border-radius: tokens.$radius;
+    padding: 0 var(--cedar-space-1);
+    font-weight: var(--cedar-font-weight-medium);
+  }
+}
+
+// The shared warning notice, for a source that was not searched or a search that failed.
+.notice {
+  @include patterns.notice(warning, $inset: var(--cedar-space-3), $boxed: true);
+  margin-top: var(--cedar-space-3);
+}
+
+.empty {
+  color: var(--_cetp-color-muted);
+  font-size: var(--_cetp-font-size-small);
+  padding: var(--cedar-space-4) var(--cedar-space-1);
+}
+
+/* The commit, reachable by keyboard: a marked row opens its detail, and the detail carries the
+   control that writes the constraint. A double click still commits for a mouse, which is quicker
+   for someone who can already see what they are choosing. */
+.use {
+  @include controls.secondary-action;
+  @include controls.primary-action;
+  display: block;
+  width: fit-content;
+  margin: var(--cedar-space-2) 0 var(--cedar-space-1);
+  border-color: transparent;
+  font-size: var(--_cetp-font-size);
+}
+
+// Cancel and Done take the shared control height and type size. Done is the filled primary.
+.actions {
+  @include patterns.dialog-actions;
+  position: sticky;
+  bottom: 0;
+  z-index: var(--cedar-layer-sticky);
+  padding: var(--cedar-space-3);
+  border-top: 1px solid var(--_cetp-color-border);
+  background: tokens.$surface-raised;
+
+  button {
+    @include controls.secondary-action;
+    white-space: nowrap;
+  }
+
+  .primary {
+    @include controls.primary-action;
+    border-color: transparent;
+  }
+}
+
+.use:focus-visible {
+  @include controls.focus-ring(var(--_cetp-color-primary));
+}
+
+.sr-only {
+  @include patterns.visually-hidden;
+}
+
+.picker.set-mode {
+  padding: var(--cedar-space-2) var(--cedar-space-3);
+  // The footer's rule closes the picker.
+  border-bottom: 0;
+  .bar {
+    align-items: flex-end;
+    row-gap: var(--cedar-space-2);
+  }
+  .search,
+  .bar > .narrowing {
+    flex: 1 1 0;
+    min-width: 0;
+  }
+  .bar > .narrowing {
+    margin-top: 0;
+  }
+  // The chip border sits outside its two button segments.
+  .filter-chip {
+    box-sizing: border-box;
+    min-height: var(--cedar-control-height-default);
+    > button {
+      min-height: spacing.$target-size-minimum;
+    }
+  }
+  .tabs {
+    margin-top: var(--cedar-space-1);
+  }
+  .tail:empty {
+    display: none;
+  }
+  .empty {
+    margin: 0;
+    @include spacing.apply(padding, search-chip);
+  }
+}
+
+.picker.set-mode {
+  .tree {
+    max-height: 8rem;
+  }
+  .detail {
+    padding-bottom: 0;
+  }
+  .use {
+    margin: var(--cedar-space-1) 0;
+  }
+}
+
+.selection-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--cedar-space-2);
+  grid-column: 1 / -1;
+}
+
+.selection-detail {
+  display: contents;
+}
+.set-mode .selection-detail {
+  display: grid;
+  grid-column: 1 / -1;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--cedar-space-2);
+  background: var(--_cetp-color-surface);
+  .detail {
+    grid-column: 1;
+    margin: 0;
+  }
+  .use {
+    grid-column: 2;
+    grid-row: 1;
+    margin: 0 var(--cedar-space-1) 0 0;
+  }
+}
+
+.set-mode .selection-detail:has(.hierarchy-choice) {
+  display: block;
+}
+.set-mode .hierarchy-choice {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--cedar-space-2);
+  > div {
+    min-width: 0;
+  }
+  .tree {
+    margin: 0;
+  }
+  .use {
+    grid-column: 2;
+    grid-row: 1;
+    margin: 0;
+  }
+}
+.set-mode > .blocked {
+  margin: var(--cedar-space-1) 0 0;
+  font-size: var(--_cetp-font-size-small);
+  color: var(--_cetp-color-muted);
+}
+
+.selection-error {
+  --cedar-icon-color: #{tokens.$status-error-text};
+  color: tokens.$status-error-text;
+  margin: 0;
+  padding: var(--cedar-space-1) var(--cedar-space-4);
+}
+
+.scope-selector {
+  display: block;
+  padding: var(--cedar-space-2) var(--cedar-space-3);
+  border-bottom: 1px solid var(--_cetp-color-border);
+}
+
+.selection-release > .release-part + .release-part::before {
+  content: ' · ';
+  white-space: pre;
+  font-style: normal;
+}
+
+.phrase strong {
+  font-weight: var(--cedar-font-weight-medium);
+}
+
+// Embedded width, rather than the browser width, decides when the two panes stack.
+@container (max-width: 480px) {
+  .bar {
+    flex-direction: column;
+  }
+  .search,
+  .chosen,
+  .bar > .narrowing {
+    width: 100%;
+    flex-basis: auto;
+  }
+  .chosen.awaiting {
+    display: none;
+  }
+  .picker.set-mode {
+    .search,
+    .bar > .narrowing {
+      flex: 0 0 auto;
+      width: 100%;
+    }
+  }
+  // Twins share the word before a parent's name, so a narrow row shows the name alone and the
+  // ellipsis cuts the name instead. The whole text stays in the row's accessible text and in its
+  // title. The separator is drawn apart from the name, so the title holds all the text the row
+  // shows, and is silent, since the hidden text already says it.
+  .under .full-parent {
+    @include patterns.visually-hidden;
+  }
+  .under .bare-parent {
+    display: inline;
+  }
+  .under.bare::before {
+    content: '· ' / '';
+  }
+  // A tighter gap keeps the tabs on one row while few of them carry a count. A count on every
+  // tab still wraps the row at phone width, at any gap.
+  .tabs {
+    flex-wrap: wrap;
+    column-gap: var(--cedar-space-3);
+  }
+}
+
+// On narrow hosts keep each value in the same column as its heading.
+@container (max-width: 640px) {
+  .releases-head,
+  .history .release {
+    grid-template-columns: minmax(0, 1fr) 7.5em;
+    gap: 0 var(--cedar-space-3);
+    .tag:empty {
+      display: none;
+    }
+  }
+}
+
+@include motion.reduced-motion;
+
+@include base.no-textarea-resize;
+
+@include icon-contract.styles;
+
+// Names and release identities remain readable instead of losing their distinguishing text.
+.result-name {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+@container (max-width: 480px) {
+  .children:is(.terms, .branches) .child {
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: var(--cedar-space-1) var(--cedar-space-2);
+
+    > .grow {
+      grid-column: 1 / -1;
+      display: block;
+      min-width: 0;
+      white-space: normal;
+      overflow-wrap: anywhere;
+      overflow: visible;
+
+      .who,
+      .dim,
+      .under {
+        width: auto;
+        min-width: 0;
+        max-width: none;
+        overflow: visible;
+        white-space: normal;
+      }
+    }
+    > .meta.inline,
+    > .version {
+      grid-column: 1;
+      white-space: normal;
+      overflow-wrap: anywhere;
+      overflow: visible;
+      text-align: left;
+    }
+    > .of {
+      grid-column: 2;
+      grid-row: 2;
+    }
+  }
+  .children.branches .child > .of {
+    grid-row: 3;
+  }
+  .ontology-result {
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: var(--cedar-space-1) var(--cedar-space-2);
+    > .opens {
+      grid-column: 1 / -1;
+    }
+    > .meta.inline {
+      text-align: left;
+    }
+    > .version {
+      grid-column: 1;
+      text-align: left;
+    }
+    > .of {
+      grid-column: 2;
+      grid-row: 2 / span 2;
+    }
+  }
+}
+
+// A forced palette drops shadows and repaints backgrounds, which took every selection frame, the
+// match highlight and the search field's clear glyph with it. The selected rows are framed with an
+// outline in the system highlight colour, the highlight keeps its own system colours, and the glyph
+// is painted in the button text colour.
+@media (forced-colors: active) {
+  .pick.marked,
+  .node.picked > .term,
+  .release.on,
+  .candidate.on {
+    @include patterns.selected-outline(Highlight);
+  }
+
+  mark {
+    forced-color-adjust: none;
+    background: Mark;
+    color: MarkText;
+  }
+
+  input[type='search']::-webkit-search-cancel-button {
+    forced-color-adjust: none;
+    background: ButtonText;
+  }
+}

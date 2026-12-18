@@ -1,0 +1,422 @@
+import { describe, expect, it } from 'vitest';
+import type { ControlledTermSet } from './constraint-set';
+import { integratedSearchRequest, integratedSearchResponse, searchableConstraints } from './integrated-search';
+import { at } from '../../testing/at';
+
+const DOID = 'http://purl.obolibrary.org/obo/';
+
+/** One of each kind a field can be constrained by, the way the designer holds them. */
+const field: ControlledTermSet = {
+  constraints: [
+    {
+      sourceType: 'ontology-branch',
+      branchRootId: `${DOID}DOID_4`,
+      branchRootName: 'disease',
+      sourceId: 'DOID',
+      source: 'Human Disease Ontology (DOID)',
+      ontologyName: 'Human Disease Ontology',
+      searchDepth: 0,
+      version: { id: 'hash-2025', declaredVersion: '2025-12-23' },
+    },
+    {
+      sourceType: 'ontology-term',
+      sourceId: 'http://ncit/C2926',
+      sourceName: 'Lung Carcinoma',
+      ontologyId: 'NCIT',
+    },
+    { sourceType: 'ontology', ontologyId: 'HP', ontologyName: 'Human Phenotype Ontology', sourceSystem: 'bioportal' },
+    { sourceType: 'value-set', sourceId: 'http://vs/sex', sourceName: 'Sex', ontologyId: 'CEDARVS', numTerms: 3 },
+    {
+      sourceType: 'ontology-property',
+      sourceId: 'http://ro/part_of',
+      sourceName: 'part of',
+      ontologyId: 'RO',
+      propertyKind: 'object',
+    },
+  ],
+  actions: [
+    {
+      action: 'delete',
+      termUri: `${DOID}DOID_2841`,
+      sourceUri: `${DOID}DOID_4`,
+      source: 'DOID',
+      type: 'OntologyClass',
+    },
+  ],
+};
+
+describe('searching within a field', () => {
+  it('sends each constraint as the server takes it, and leaves a property out', () => {
+    const body = integratedSearchRequest('asthma', field, 20, 20);
+    expect(body).toEqual({
+      inputText: 'asthma',
+      valueConstraints: {
+        branches: [
+          {
+            uri: `${DOID}DOID_4`,
+            acronym: 'DOID',
+            source: 'Human Disease Ontology (DOID)',
+            name: 'disease',
+            maxDepth: 0,
+            version: { id: 'hash-2025', declaredVersion: '2025-12-23' },
+          },
+        ],
+        classes: [{ uri: 'http://ncit/C2926', prefLabel: 'Lung Carcinoma', type: 'OntologyClass', source: 'NCIT' }],
+        ontologies: [{ acronym: 'HP', name: 'Human Phenotype Ontology', sourceSystem: 'bioportal' }],
+        valueSets: [{ uri: 'http://vs/sex', vsCollection: 'CEDARVS', name: 'Sex', numTerms: 3 }],
+        actions: [
+          {
+            action: 'delete',
+            termUri: `${DOID}DOID_2841`,
+            type: 'OntologyClass',
+            source: 'DOID',
+            sourceUri: `${DOID}DOID_4`,
+          },
+        ],
+      },
+      limit: 20,
+      offset: 20,
+    });
+    expect(searchableConstraints(field)).toHaveLength(4);
+  });
+
+  it('leaves a branch depth to the server when the field records none', () => {
+    const branch = at(field.constraints, 0);
+    if (branch.sourceType !== 'ontology-branch') throw new Error('the fixture leads with its branch');
+    const { searchDepth: _depth, ...withoutDepth } = branch;
+    const body = integratedSearchRequest('x', { constraints: [withoutDepth], actions: [] }, 20, 0);
+    expect(body.valueConstraints.branches[0]).not.toHaveProperty('maxDepth');
+  });
+
+  it('forwards per-source exclusions on ontologies and value sets when present', () => {
+    const body = integratedSearchRequest(
+      'a',
+      {
+        constraints: [
+          { sourceType: 'ontology', ontologyId: 'DOID', exclusions: [`${DOID}DOID_4`] },
+          {
+            sourceType: 'value-set',
+            sourceId: 'http://vs/sex',
+            ontologyId: 'CEDARVS',
+            exclusions: ['http://vs/other'],
+          },
+        ],
+        actions: [],
+      },
+      10,
+      0,
+    );
+    expect(body.valueConstraints.ontologies).toEqual([{ acronym: 'DOID', exclusions: [`${DOID}DOID_4`] }]);
+    expect(body.valueConstraints.valueSets).toEqual([
+      { uri: 'http://vs/sex', vsCollection: 'CEDARVS', exclusions: ['http://vs/other'] },
+    ]);
+  });
+
+  it('reads the answer as terms, keeping each one the picker can use', () => {
+    const answer = integratedSearchResponse(
+      {
+        totalCount: 3,
+        collection: [
+          {
+            '@id': `${DOID}DOID_0080810`,
+            id: 'DOID_0080810',
+            type: 'OntologyClass',
+            prefLabel: 'acute asthma',
+            definition: 'An asthma with sudden onset.',
+            source: 'https://data.bioontology.org/ontologies/DOID',
+          },
+          {
+            '@id': 'http://vs/female',
+            type: 'Value',
+            prefLabel: 'Female',
+            source: 'https://data.bioontology.org/ontologies/CEDARVS',
+          },
+          // An IRI with a space is that term's defect, not the page's.
+          {
+            '@id': 'http://example.org/Respiratory System',
+            type: 'OntologyClass',
+            prefLabel: 'Respiratory',
+            source: 'X',
+          },
+        ],
+      },
+      'a',
+      field,
+      20,
+      0,
+    );
+    expect(answer?.results.class?.totalCount).toBe(3);
+    expect(answer?.results.class?.collection).toEqual([
+      {
+        type: 'class',
+        sourceSystem: 'bioportal',
+        sourceAcronym: 'DOID',
+        termIri: `${DOID}DOID_0080810`,
+        termType: 'class',
+        termLabel: 'acute asthma',
+        obsolete: false,
+        hasChildren: false,
+        descendantCount: 0,
+        definition: 'An asthma with sudden onset.',
+      },
+      {
+        type: 'class',
+        sourceSystem: 'bioportal',
+        sourceAcronym: 'CEDARVS',
+        termIri: 'http://vs/female',
+        termType: 'value',
+        termLabel: 'Female',
+        obsolete: false,
+        hasChildren: false,
+        descendantCount: 0,
+      },
+    ]);
+    expect(answer?.sources.map((source) => [source.sourceAcronym, source.sourceName])).toEqual([
+      ['DOID', 'Human Disease Ontology'],
+      ['CEDARVS', undefined],
+    ]);
+  });
+
+  it('reads the page from the window the server answered', () => {
+    const answer = integratedSearchResponse(
+      { totalCount: 45, request: { limit: 20, offset: 40 }, currentOffset: 40, collection: [] },
+      'a',
+      field,
+      20,
+      0,
+    );
+    expect(answer?.results.class).toMatchObject({ totalCount: 45, page: 3, pageSize: 20 });
+  });
+
+  it('is not an answer without a count and a collection', () => {
+    expect(integratedSearchResponse({ collection: [] }, 'a', field, 20, 0)).toBeNull();
+    expect(integratedSearchResponse({ totalCount: 0 }, 'a', field, 20, 0)).toBeNull();
+    expect(integratedSearchResponse(null, 'a', field, 20, 0)).toBeNull();
+  });
+});
+
+describe('stating a constraint as the integrated search takes it', () => {
+  const request = (constraints: ControlledTermSet['constraints'], actions: ControlledTermSet['actions'] = []) =>
+    integratedSearchRequest('q', { constraints, actions }, 20, 0).valueConstraints;
+
+  it('carries the identity, system and release every kind shares, and leaves out what is empty', () => {
+    const links = { landingPage: 'https://example.org/hp' };
+    expect(
+      request([
+        {
+          sourceType: 'ontology',
+          ontologyId: 'HP',
+          uri: 'https://data.bioontology.org/ontologies/HP',
+          numTerms: 0,
+          links,
+          iri: 'http://purl.obolibrary.org/obo/hp',
+          sourceSystem: 'bioportal',
+          version: { id: 'hp-hash', effectiveDate: '2026-01-01' },
+        },
+        {
+          sourceType: 'ontology',
+          ontologyId: 'MESH',
+          ontologyName: '',
+          uri: '',
+          iri: '',
+          sourceSystem: '',
+          numTerms: null,
+        },
+      ]).ontologies,
+    ).toEqual([
+      {
+        acronym: 'HP',
+        uri: 'https://data.bioontology.org/ontologies/HP',
+        numTerms: 0,
+        links,
+        iri: 'http://purl.obolibrary.org/obo/hp',
+        sourceSystem: 'bioportal',
+        version: { id: 'hp-hash', effectiveDate: '2026-01-01' },
+      },
+      { acronym: 'MESH' },
+    ]);
+  });
+
+  it('sends a release by its content hash, with only the labels it has', () => {
+    const [entry] = request([
+      { sourceType: 'ontology', ontologyId: 'HP', version: { id: 'h', effectiveDate: '', declaredVersion: '1.0' } },
+    ]).ontologies;
+    expect(entry).toEqual({ acronym: 'HP', version: { id: 'h', declaredVersion: '1.0' } });
+  });
+
+  it('leaves out a constraint the server could not search within', () => {
+    const empty = request([
+      { sourceType: 'ontology', ontologyId: '' },
+      { sourceType: 'ontology-branch', branchRootId: '', sourceId: 'DOID' },
+      { sourceType: 'ontology-branch', branchRootId: 'urn:root' },
+      { sourceType: 'ontology-term', sourceId: 'urn:term' },
+      { sourceType: 'ontology-term', sourceId: '', ontologyId: 'NCIT' },
+      { sourceType: 'value-set', sourceId: 'urn:set' },
+      { sourceType: 'value-set', sourceId: '', ontologyId: 'CEDARVS' },
+    ]);
+    expect(empty).toEqual({ ontologies: [], branches: [], classes: [], valueSets: [], actions: [] });
+    expect(
+      searchableConstraints({
+        constraints: [
+          { sourceType: 'ontology', ontologyId: '' },
+          { sourceType: 'ontology', ontologyId: 'HP' },
+        ],
+        actions: [],
+      }),
+    ).toEqual([{ sourceType: 'ontology', ontologyId: 'HP' }]);
+    expect(searchableConstraints(undefined)).toEqual([]);
+  });
+
+  it("names a branch's source by its acronym where the field records no source text", () => {
+    const [branch] = request([{ sourceType: 'ontology-branch', branchRootId: 'urn:root', source: 'DOID' }]).branches;
+    expect(branch).toEqual({ uri: 'urn:root', acronym: 'DOID', source: 'DOID' });
+    const [named] = request([{ sourceType: 'ontology-branch', branchRootId: 'urn:root', sourceId: 'DOID' }]).branches;
+    expect(named).toEqual({ uri: 'urn:root', acronym: 'DOID', source: 'DOID' });
+  });
+
+  it("labels a class by its source's name, then its label, then its IRI", () => {
+    const classes = request([
+      { sourceType: 'ontology-term', sourceId: 'urn:a', sourceName: 'Name', label: 'Label', ontologyId: 'X' },
+      { sourceType: 'ontology-term', sourceId: 'urn:b', label: 'Label', source: 'Y', termType: 'Value' },
+      { sourceType: 'ontology-term', sourceId: 'urn:c', ontologyId: 'X' },
+    ]).classes;
+    expect(classes).toEqual([
+      { uri: 'urn:a', prefLabel: 'Name', type: 'OntologyClass', label: 'Label', source: 'X' },
+      { uri: 'urn:b', prefLabel: 'Label', type: 'Value', label: 'Label', source: 'Y' },
+      { uri: 'urn:c', prefLabel: 'urn:c', type: 'OntologyClass', source: 'X' },
+    ]);
+  });
+
+  it('sends a value set without a name or count it does not have', () => {
+    expect(
+      request([{ sourceType: 'value-set', sourceId: 'urn:set', ontologyId: 'CEDARVS', numTerms: null }]).valueSets,
+    ).toEqual([{ uri: 'urn:set', vsCollection: 'CEDARVS' }]);
+  });
+
+  it('sends a move with its position, and an action without a source IRI without one', () => {
+    expect(
+      request(
+        [],
+        [
+          { action: 'move', termUri: 'urn:t', sourceUri: 'urn:s', source: 'DOID', type: 'Value', to: 0 },
+          { action: 'delete', termUri: 'urn:t', sourceUri: '', source: 'DOID', type: 'OntologyClass' },
+        ],
+      ).actions,
+    ).toEqual([
+      { action: 'move', termUri: 'urn:t', type: 'Value', source: 'DOID', sourceUri: 'urn:s', to: 0 },
+      { action: 'delete', termUri: 'urn:t', type: 'OntologyClass', source: 'DOID' },
+    ]);
+  });
+
+  it('prefers ontologyId over a legacy display string in source for class constraints', () => {
+    const request = integratedSearchRequest(
+      'melanoma',
+      {
+        constraints: [
+          {
+            sourceType: 'ontology-term',
+            sourceId: 'http://purl.obolibrary.org/obo/DOID_1909',
+            sourceName: 'melanoma',
+            ontologyId: 'DOID',
+            source: 'Human Disease Ontology (DOID)',
+          },
+        ],
+        actions: [],
+      },
+      25,
+      0,
+    );
+    expect(request.valueConstraints.classes).toEqual([
+      {
+        uri: 'http://purl.obolibrary.org/obo/DOID_1909',
+        prefLabel: 'melanoma',
+        type: 'OntologyClass',
+        source: 'DOID',
+      },
+    ]);
+  });
+});
+
+describe('reading the integrated search answer', () => {
+  const term = (fields: Record<string, unknown>) => ({
+    '@id': 'http://example.org/t',
+    prefLabel: 'term',
+    source: 'https://data.bioontology.org/ontologies/DOID',
+    ...fields,
+  });
+  const read = (body: Record<string, unknown>, set: ControlledTermSet = field) =>
+    integratedSearchResponse({ totalCount: 1, collection: [], ...body }, 'q', set, 20, 40);
+
+  it('leaves out a term with no label or no source, and keeps the rest', () => {
+    const answer = read({
+      collection: [
+        term({ prefLabel: '' }),
+        term({ source: '' }),
+        term({ source: '/' }),
+        term({ prefLabel: 7 }),
+        'not a term',
+        term({ '@id': 'http://example.org/kept', definition: '' }),
+      ],
+    });
+    expect(answer?.results.class?.collection.map((hit) => [hit.sourceAcronym, hit.type])).toEqual([['DOID', 'class']]);
+    expect(answer?.results.class?.collection[0]).not.toHaveProperty('definition');
+    // The page is counted as the server sent it, so the terms left out do not end the list.
+    expect(answer?.results.class?.receivedCount).toBe(6);
+  });
+
+  it('names a term from a source no constraint names as BioPortal, with no name for its source', () => {
+    const answer = read({ collection: [term({ source: 'https://data.bioontology.org/ontologies/MONDO' })] });
+    expect(answer?.results.class?.collection[0]).toMatchObject({ sourceAcronym: 'MONDO', sourceSystem: 'bioportal' });
+    expect(answer?.sources).toEqual([
+      { sourceSystem: 'bioportal', sourceAcronym: 'MONDO', served: 'local', pinnable: false },
+    ]);
+  });
+
+  it('leaves out a term whose source is not an address', () => {
+    expect(read({ collection: [term({ source: 7 }), term({ source: null })] })?.results.class?.collection).toEqual([]);
+  });
+
+  it('takes the acronym from the end of the source address, whatever its trailing slash', () => {
+    const answer = read({ collection: [term({ source: 'https://data.bioontology.org/ontologies/HP/' })] });
+    expect(answer?.results.class?.collection[0]?.sourceAcronym).toBe('HP');
+  });
+
+  it("names a term's system after the constraint it was found within", () => {
+    const set: ControlledTermSet = {
+      constraints: [{ sourceType: 'ontology', ontologyId: 'DOID', sourceSystem: 'ols', ontologyName: 'Disease' }],
+      actions: [],
+    };
+    const answer = read({ collection: [term({}), term({ '@id': 'http://example.org/u' })] }, set);
+    expect(answer?.results.class?.collection.map((hit) => hit.sourceSystem)).toEqual(['ols', 'ols']);
+    expect(answer?.sources).toEqual([
+      { sourceSystem: 'ols', sourceAcronym: 'DOID', sourceName: 'Disease', served: 'local', pinnable: false },
+    ]);
+  });
+
+  it('says the count is a floor where the server says it read only part of a source', () => {
+    expect(read({ totalCount: 1000, countCapped: true })?.results.class).toMatchObject({
+      totalCount: 1000,
+      countCapped: true,
+    });
+    for (const countCapped of [false, null, 'true', 1])
+      expect(read({ countCapped })?.results.class?.countCapped).toBe(false);
+  });
+
+  it('falls back to the window it asked for when the server states none', () => {
+    expect(read({})?.results.class).toMatchObject({ page: 3, pageSize: 20, countCapped: false });
+    expect(read({ request: { limit: 0 }, currentOffset: -1 })?.results.class).toMatchObject({
+      page: 3,
+      pageSize: 20,
+    });
+    expect(read({ request: { limit: 10 }, currentOffset: 0 })?.results.class).toMatchObject({ page: 1, pageSize: 10 });
+    expect(read({ request: { limit: 7 }, currentOffset: 13 })?.results.class).toMatchObject({ page: 2, pageSize: 7 });
+  });
+
+  it('is not an answer with a count no server states', () => {
+    for (const totalCount of [-1, 1.5, '3', Number.MAX_SAFE_INTEGER + 1])
+      expect(integratedSearchResponse({ totalCount, collection: [] }, 'q', field, 20, 0)).toBeNull();
+    expect(integratedSearchResponse({ totalCount: 0, collection: {} }, 'q', field, 20, 0)).toBeNull();
+    expect(integratedSearchResponse([], 'q', field, 20, 0)).toBeNull();
+    expect(integratedSearchResponse({ totalCount: 0, collection: [] }, 'q', field, 20, 0)?.query).toBe('q');
+  });
+});

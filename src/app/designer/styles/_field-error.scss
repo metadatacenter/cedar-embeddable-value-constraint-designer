@@ -1,0 +1,7 @@
+@use '@org.metadatacenter/cedar-design-tokens/patterns';
+
+.ced-field-error {
+  @include patterns.field-error;
+  --cedar-icon-color: var(--cedar-control-error, var(--cedar-status-error-text));
+  color: var(--cedar-control-error, var(--cedar-status-error-text));
+}

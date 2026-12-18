@@ -1,0 +1,215 @@
+<section class="constraint-set" [attr.aria-label]="'table.label' | translate">
+  <h2>{{ 'table.heading' | translate }}</h2>
+  <table class="constraint-table">
+    <thead>
+      <tr>
+        <th scope="col">{{ 'table.term' | translate }}</th>
+        <th scope="col">{{ 'table.sourceAndRelease' | translate }}</th>
+        @if (!readOnly()) {
+        <th scope="col"><span class="sr-only">{{ 'table.remove' | translate }}</span></th>
+        }
+      </tr>
+    </thead>
+    <tbody>
+      @for (c of set().constraints; track rowKey(c); let i = $index) { @let key = rowKey(c); @let expanded =
+      expandedRows().has(key);
+      <tr>
+        <td>
+          <button
+            type="button"
+            #toggle
+            class="constraint-toggle"
+            (keydown.escape)="collapse($event, key, toggle)"
+            [attr.aria-expanded]="expanded"
+            [attr.aria-controls]="'constraint-details-' + key"
+            (click)="toggleDetails(key)"
+          >
+            <cetp-icon name="chevron-down" size="small" aria-hidden="true" />
+            <span class="constraint-kind">{{ localizer.t(constraintKind(c)) }}</span>
+            <span class="constraint-label">{{ constraintLabel(c) }}</span>
+          </button>
+        </td>
+        <td>
+          <div class="source-release">
+            {{ constraintAcronym(c) }}<small>
+              · {{ sourceSystemLabel(c.sourceSystem) }} · @if (c.version?.id) { {{ c.version.declaredVersion ||
+              c.version.effectiveDate || localizer.t('common.pinned') }} } @else {
+              <em>{{ localizer.t('common.latest') }}</em> } @if (versions()[i]?.id; as hash) { ·
+              <code class="hash" [title]="hash">{{ shortHash(hash) }}</code> } @if (exclusionsOf(c).length; as
+              excludedCount) { · {{ localizer.plural('table.excludedCount', excludedCount) }} }
+            </small>
+          </div>
+        </td>
+        @if (!readOnly()) {
+        <td class="constraint-row-actions">
+          <button
+            type="button"
+            (click)="removeConstraint(i)"
+            [attr.aria-label]="localizer.t('table.removeConstraint', { number: i + 1 })"
+            [title]="localizer.t('table.removeConstraintTitle')"
+          >
+            <cetp-icon name="delete" />
+          </button>
+        </td>
+        }
+      </tr>
+      <tr
+        (keydown.escape)="collapse($event, key, toggle)"
+        class="constraint-details"
+        [hidden]="!expanded"
+        [id]="'constraint-details-' + key"
+      >
+        <td [attr.colspan]="readOnly() ? 2 : 3">
+          <div class="details-content">
+            @if (expanded) {
+            <dl
+              [cetpMetadata]="c.sourceType === 'ontology-term' || c.sourceType === 'ontology-branch' ? constraintUri(c) : ''"
+              [acronym]="constraintAcronym(c)"
+              [system]="c.sourceSystem"
+              [releaseId]="c.version?.id || versions()[i]?.id"
+              [endpoint]="endpoint()"
+              #metadata="cetpMetadata"
+            >
+              @let resolved = metadata.result(); @let release = resolved?.version;
+
+              <dt>{{ localizer.t('table.ontology') }}</dt>
+              <dd>{{ constraintSourceName(c) || localizer.t('table.notRecorded') }}</dd>
+              <dt>{{ localizer.t('table.sourceSystem') }}</dt>
+              <dd>{{ sourceSystemLabel(c.sourceSystem) }}</dd>
+              <dt>{{ localizer.t('history.release') }}</dt>
+              <dd>
+                @if (c.version?.id) { {{ c.version?.declaredVersion || release?.declaredVersion ||
+                localizer.t('table.notRecorded') }} } @else {
+                <em>{{ localizer.t('common.latest') }}</em>
+                @if (versions()[i]?.declaredVersion || release?.declaredVersion; as label) { · {{ label }} } }
+              </dd>
+              <dt>{{ localizer.t('history.effectiveDate') }}</dt>
+              <dd>
+                {{ (versions()[i]?.effectiveDate || release?.effectiveDate)?.slice(0, 10) ||
+                localizer.t('table.notRecorded') }}
+              </dd>
+              <dt>{{ localizer.t('table.identifier') }}</dt>
+              <dd>{{ constraintUri(c) || localizer.t('table.notRecorded') }}</dd>
+              @if (resolved?.hit; as hit) { @if (hit.names?.length) {
+              <dt>{{ localizer.t('table.aliases') }}</dt>
+              <dd>
+                @for (name of hit.names; track $index) { @if (!$first) { · }<bdi [attr.lang]="name.language || null"
+                  >{{ name.label }}</bdi
+                >@if (name.language) { ({{ name.language }}) } }
+              </dd>
+              } @if (hit.definition?.trim(); as definition) {
+              <dt>{{ localizer.t('table.definition') }}</dt>
+              <dd>{{ definition }}</dd>
+              } @if (hit.parents?.length) {
+              <dt>{{ localizer.t('table.parents') }}</dt>
+              <dd>
+                @for (parent of hit.parents; track parent.termIri) { @if (!$first) { · }<bdi [title]="parent.termIri"
+                  >{{ parent.termLabel || parent.termIri }}</bdi
+                >
+                }
+              </dd>
+              } @if (hit.descendantCount >= 0) {
+              <dt>{{ localizer.t('table.descendants') }}</dt>
+              <dd>{{ localizer.number(hit.descendantCount) }}</dd>
+              } } @if (c.sourceType === 'ontology-branch') {
+              <dt class="depth-caption">
+                @if (readOnly()) { {{ localizer.t('table.maximumDepth') }} } @else {
+                <label [attr.for]="'branch-depth-' + i">{{ localizer.t('table.maximumDepth') }}</label>
+                }
+              </dt>
+              <dd class="depth-editor">
+                @if (readOnly()) { {{ c.searchDepth ?? 0 }} } @else {
+                <input
+                  [id]="'branch-depth-' + i"
+                  spellcheck="false"
+                  type="number"
+                  min="0"
+                  step="1"
+                  [value]="c.searchDepth"
+                  [attr.aria-invalid]="invalidDepths().has(i) ? 'true' : null"
+                  [attr.aria-describedby]="'depth-hint-' + i + (errorRow() === i && errorId() ? ' ' + errorId() : '')"
+                  (change)="changeDepth(i, $event)"
+                />
+                <p class="depth-hint" [id]="'depth-hint-' + i">{{ localizer.t('table.depthHint') }}</p>
+                }
+              </dd>
+              } @if (c.sourceType === 'ontology' || c.sourceType === 'value-set') {
+              <dt>{{ localizer.t('table.exclusions') }}</dt>
+              <dd class="exclusions-editor">
+                @let exclusions = exclusionsOf(c); @if (exclusions.length) {
+                <ul class="exclusion-list">
+                  @for (iri of exclusions; track iri) {
+                  <li class="exclusion-chip">
+                    <code class="exclusion-iri" [title]="iri">{{ iri }}</code>
+                    @if (!readOnly()) {
+                    <button
+                      type="button"
+                      class="exclusion-remove"
+                      (click)="removeExclusion(i, key, iri)"
+                      [attr.aria-label]="localizer.t('table.removeExclusion', { iri })"
+                      [title]="localizer.t('table.removeExclusionTitle')"
+                    >
+                      <cetp-icon name="close" size="small" />
+                    </button>
+                    }
+                  </li>
+                  }
+                </ul>
+                } @else if (readOnly()) {
+                <span>{{ localizer.t('table.noExclusions') }}</span>
+                } @if (!readOnly()) {
+                <div class="exclusion-add">
+                  <input
+                    #exclusionInput
+                    type="url"
+                    autocomplete="off"
+                    spellcheck="false"
+                    [attr.aria-label]="localizer.t('table.exclusionInputLabel')"
+                    [placeholder]="localizer.t('table.exclusionPlaceholder')"
+                    (input)="clearExclusionError(key)"
+                    (keydown.enter)="addExclusion(i, key, exclusionInput); $event.preventDefault()"
+                  />
+                  <button type="button" (click)="addExclusion(i, key, exclusionInput)">
+                    {{ localizer.t('table.addExclusion') }}
+                  </button>
+                </div>
+                @if (exclusionErrorKey().get(key); as errKey) {
+                <p class="exclusion-error" role="alert">{{ localizer.t(errKey) }}</p>
+                } }
+              </dd>
+              }
+            </dl>
+            }
+          </div>
+        </td>
+      </tr>
+      } @empty {
+      <tr>
+        <td [attr.colspan]="readOnly() ? 2 : 3" class="constraint-empty">
+          {{ (readOnly() ? 'table.emptyReadOnly' : 'table.empty') | translate }}
+        </td>
+      </tr>
+      }
+    </tbody>
+  </table>
+  @if (set().actions.length) {
+  <details class="saved-actions">
+    <summary>{{ localizer.plural('table.savedActions', set().actions.length) }}</summary>
+    @for (action of set().actions; track $index) {
+    <!-- The action is the model's own keyword, an English word shown as the set stores it. -->
+    <p>
+      <span lang="en">{{ action.action }}</span> · {{ action.termUri }}@if (action.to !== undefined) { · {{
+      localizer.t('table.position', { position: action.to }) }} } @if (!readOnly()) {
+      <button
+        type="button"
+        (click)="removeAction($index)"
+        [attr.aria-label]="localizer.t('table.removeAction', { number: $index + 1 })"
+      >
+        <cetp-icon name="delete" />
+      </button>
+      }
+    </p>
+    }
+  </details>
+  }
+</section>

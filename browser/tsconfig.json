@@ -1,0 +1,24 @@
+/*
+  The browser suite's program, so `npm run typecheck` reads the tests that drive the built picker
+  as well as the sources, and the type-aware lint rules can read them too.
+*/
+{
+  "compilerOptions": {
+    "target": "ES2022",
+    "module": "preserve",
+    "moduleResolution": "bundler",
+    "lib": ["ES2022", "dom"],
+    "types": ["node"],
+    "strict": true,
+    "noImplicitOverride": true,
+    "noImplicitReturns": true,
+    "noFallthroughCasesInSwitch": true,
+    "noUnusedLocals": true,
+    "noUnusedParameters": true,
+    "isolatedModules": true,
+    "allowJs": true,
+    "checkJs": false,
+    "noEmit": true
+  },
+  "include": ["*.ts", "tests/**/*.ts", "tests/**/*.mts"]
+}

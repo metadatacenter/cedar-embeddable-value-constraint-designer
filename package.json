@@ -1,0 +1,85 @@
+{
+  "name": "cedar-embeddable-value-constraint-designer",
+  "description": "CEDAR Embeddable Value Constraint Designer (CEVCD) and sibling Term Picker (CETP), reusable Web Components for authoring CEDAR value constraints.",
+  "version": "1.0.0-dev.20261217.0000000",
+  "engines": {
+    "node": "^24.15.0"
+  },
+  "scripts": {
+    "ng": "ng",
+    "start": "ng serve",
+    "build": "ng build",
+    "build:production": "node scripts/build.mjs && node scripts/build-integration.mjs",
+    "test": "ng test && npm run test:i18n",
+    "test:i18n": "mkdir -p test-reports && node --test --test-reporter=spec --test-reporter=junit --test-reporter-destination=stdout --test-reporter-destination=test-reports/TEST-node-652873da-$$.xml scripts/i18n-guard.test.mjs scripts/count-messages.test.mjs",
+    "test:watch": "ng test --watch",
+    "lint": "ng lint",
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
+    "typecheck": "tsc -p tsconfig.eslint.json --noEmit && tsc -p browser/tsconfig.json",
+    "audit:prod": "npm audit --omit=dev --audit-level=high",
+    "test:ci": "npm run lint && npm run format:check && npm run typecheck && npm test && npm run test:unicode && npm run test:packaging && npm run build:production && npm run bundle && npm run check:size && npm run test:browser:prebuilt && npm run package:npm",
+    "test:browser": "npm run build:production && npm --prefix browser test",
+    "test:browser:prebuilt": "npm run check:fresh && npm --prefix browser test",
+    "types:public": "node -e \"require('node:fs').rmSync('dist-types',{recursive:true,force:true})\" && tsc -p tsconfig.public-api.json",
+    "bundle": "node scripts/make-bundle.mjs",
+    "check:size": "node scripts/check-bundle-size.mjs",
+    "check:fresh": "node scripts/check-bundle-fresh.mjs",
+    "package:npm": "npm run types:public && node scripts/stage-npm-package.mjs && npm run check:npm-package",
+    "check:npm-package": "node scripts/check-npm-package.mjs",
+    "test:packaging": "mkdir -p test-reports && node --test --test-reporter=spec --test-reporter=junit --test-reporter-destination=stdout --test-reporter-destination=test-reports/TEST-node-c9820f68-$$.xml scripts/make-bundle.test.mjs scripts/npm-package.test.mjs scripts/check-bundle-fresh.test.mjs scripts/entry-point.test.mjs scripts/model-runtime.test.mjs scripts/build-integration.test.mjs scripts/stage-npm-package.test.mjs",
+    "dist": "npm run build:production && npm run bundle && npm run check:size && npm run package:npm",
+    "test:visual": "npm run check:fresh && bash browser/run-visual.sh",
+    "test:unicode": "npm --prefix browser run test:unicode"
+  },
+  "dependencies": {
+    "@angular/common": "^22.3.0",
+    "@angular/compiler": "^22.3.0",
+    "@angular/core": "^22.3.0",
+    "@angular/elements": "^22.3.0",
+    "@angular/platform-browser": "^22.3.0",
+    "@ngx-translate/core": "~18.1.0",
+    "cedar-model-typescript-library": "npm:@org.metadatacenter/cedar-model-typescript-library@1.0.39-dev.20261217.453f98c",
+    "rxjs": "~7.8.0",
+    "tslib": "^2.8.1"
+  },
+  "devDependencies": {
+    "@angular/build": "22.3.1",
+    "@angular/cli": "22.3.1",
+    "@angular/compiler-cli": "^22.3.0",
+    "@eslint/js": "^10.0.1",
+    "@org.metadatacenter/cedar-design-tokens": "0.1.0-dev.20261217.d9c6460c",
+    "@types/node": "^24.9.2",
+    "angular-eslint": "^22.8.0",
+    "chokidar": "^6.0.0",
+    "esbuild": "^0.28.2",
+    "eslint": "^10.15.0",
+    "eslint-config-prettier": "^10.1.8",
+    "eslint-plugin-prettier": "^5.5.6",
+    "globals": "^17.12.0",
+    "jsdom": "^31.0.1",
+    "prettier": "^3.10.1",
+    "typescript": "~6.0.2",
+    "typescript-eslint": "^8.74.0",
+    "vitest": "^5.1.2"
+  },
+  "license": "BSD-2-Clause",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/metadatacenter/cedar-embeddable-value-constraint-designer.git"
+  },
+  "bugs": {
+    "url": "https://github.com/metadatacenter/cedar-embeddable-value-constraint-designer/issues"
+  },
+  "homepage": "https://github.com/metadatacenter/cedar-embeddable-value-constraint-designer#readme",
+  "allowScripts": {
+    "@parcel/watcher@2.6.0": true,
+    "esbuild@0.28.2": true,
+    "fsevents@2.3.3": true,
+    "lmdb@3.5.9": true,
+    "msgpackr-extract@3.0.6": true
+  },
+  "overrides": {
+    "minimatch@>=7 <11.0.10": "11.0.10"
+  }
+}

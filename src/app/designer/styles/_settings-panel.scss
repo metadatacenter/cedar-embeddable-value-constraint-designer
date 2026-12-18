@@ -1,0 +1,18 @@
+// Labels in the muted text beside their values, in two columns.
+@mixin identity {
+  .identity {
+    display: grid;
+    grid-template-columns: max-content minmax(0, 1fr);
+    gap: var(--cedar-space-1) var(--cedar-space-3);
+    margin: 0;
+    font-size: var(--cedar-font-size);
+  }
+  .identity dt {
+    color: var(--cedar-text-muted);
+    font-style: normal;
+  }
+  .identity dd {
+    margin: 0;
+    overflow-wrap: anywhere;
+  }
+}

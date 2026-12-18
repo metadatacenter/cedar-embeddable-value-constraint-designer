@@ -1,0 +1,95 @@
+/**
+ * A ceiling on what an embedder downloads.
+ *
+ * The gate is on the shipped file rather than on Angular's intermediate output,
+ * because the shipped file is what the limit is actually about. Both a raw and a
+ * gzip figure, because a CDN serves the compressed one and a file: URL serves the
+ * raw one, and the two do not move together.
+ *
+ * Baseline on 2026-08-29: 395,685 raw and 201,618 gzip-9 bytes, at Angular 22.
+ * The limits leave headroom deliberately. Raising one is a decision to be taken
+ * on evidence and recorded here, not a step in making a build pass.
+ *
+ * `angular.json`'s `initial` budget gates the same bytes: Angular sums main.js and
+ * polyfills.js, which is exactly what make-bundle.mjs concatenates. It therefore carries
+ * RAW_LIMIT below as its `maximumError` and no warning band, so the two cannot disagree
+ * about the same artifact. Move both together, or neither. Angular cannot gate the gzip
+ * figure, which stays this script's alone. The `host-fonts` configuration carries
+ * HOST_FONTS_RAW_LIMIT as its own `initial` budget by the same rule.
+ */
+import { gzipSync } from 'node:zlib';
+import { readFileSync } from 'node:fs';
+import { basename, join } from 'node:path';
+import { ROOT } from './build-output.mjs';
+import { BUNDLES, HOST_FONTS_OUT, OUT, readManifest, sha256 } from './make-bundle.mjs';
+
+// 2026-12-17: CEVCD initial unified bundle combining `<cedar-embeddable-value-constraint-designer>`
+// and sibling `<cedar-embeddable-term-picker>` with cedar-model-typescript-library value-constraint
+// JSON/YAML readers and writers (without SchemaArtifactValidator).
+// Measured baseline: 1,015,050 raw (335,547 gzip-9) standalone; 892,410 raw (243,315 gzip-9) host-fonts.
+const RAW_LIMIT = 1_040_000;
+const GZIP_LIMIT = 355_000;
+
+const HOST_FONTS_RAW_LIMIT = 918_000;
+const HOST_FONTS_GZIP_LIMIT = 262_000;
+
+const LIMITS = {
+  [OUT]: { raw: RAW_LIMIT, gzip: GZIP_LIMIT },
+  [HOST_FONTS_OUT]: { raw: HOST_FONTS_RAW_LIMIT, gzip: HOST_FONTS_GZIP_LIMIT },
+};
+
+const format = (bytes) => `${bytes.toLocaleString('en-US')} bytes`;
+
+const angular = JSON.parse(readFileSync(join(ROOT, 'angular.json'), 'utf8'));
+const configurations = angular.projects['cedar-embeddable-value-constraint-designer'].architect.build.configurations;
+const initialBudget = (name) =>
+  Number(configurations[name].budgets.find((budget) => budget.type === 'initial')?.maximumError);
+
+let failed = false;
+
+for (const [name, expected] of [
+  ['production', RAW_LIMIT],
+  ['host-fonts', HOST_FONTS_RAW_LIMIT],
+]) {
+  const configured = initialBudget(name);
+  if (configured !== expected) {
+    console.error(
+      `  angular.json ${name} initial budget (${format(configured)}) disagrees with check-bundle-size.mjs (${format(expected)}).`,
+    );
+    failed = true;
+  }
+}
+
+for (const { out, manifest: manifestPath } of BUNDLES) {
+  console.log(`  ${basename(out)}`);
+  const bundle = readFileSync(out);
+  const manifest = readManifest(manifestPath);
+
+  if (bundle.length !== manifest.bytes) {
+    console.error(`  bundle is ${format(bundle.length)} but its manifest says ${format(manifest.bytes)}.`);
+    console.error('  Run: npm run bundle');
+    process.exit(1);
+  }
+  if (sha256(bundle) !== manifest.sha256) {
+    console.error(`  bundle digest differs from ${basename(manifestPath)}.`);
+    console.error('  Run: npm run bundle');
+    process.exit(1);
+  }
+
+  const gzip = gzipSync(bundle, { level: 9 }).length;
+
+  for (const [label, actual, limit] of [
+    ['raw', bundle.length, LIMITS[out].raw],
+    ['gzip-9', gzip, LIMITS[out].gzip],
+  ]) {
+    const headroom = limit - actual;
+    if (headroom < 0) {
+      console.error(`  ${label}: ${format(actual)} exceeds its ${format(limit)} ceiling by ${format(-headroom)}.`);
+      failed = true;
+    } else {
+      console.log(`  ${label}: ${format(actual)}, ${format(headroom)} under the ceiling.`);
+    }
+  }
+}
+
+process.exit(failed ? 1 : 0);

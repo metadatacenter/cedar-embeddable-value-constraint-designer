@@ -1,0 +1,8 @@
+@use '@org.metadatacenter/cedar-design-tokens/patterns';
+
+// A box that scrolls, and says so before it is scrolled. The shared inset scrollbar keeps a wide
+// hit area with a thin thumb and guards standard scrollbar properties for Chromium 121+.
+@mixin scrolls {
+  overflow-y: auto;
+  @include patterns.scrollbar($style: inset);
+}

@@ -1,0 +1,422 @@
+{
+  "common": {
+    "latest": "legújabb",
+    "select": "Kiválasztás",
+    "reading": "beolvasás…",
+    "pinned": "rögzített",
+    "publicationStatus": "Közzétételi állapot",
+    "status": {
+      "published": "Közzétett",
+      "draft": "Vázlat"
+    }
+  },
+  "scope": {
+    "label": "Keresett szótár és kiadás"
+  },
+  "stepper": {
+    "versionTitle": "Verzió: {{version}}",
+    "showAllReleases": {
+      "one": "{{acronym}}: az összes kiadás megjelenítése ({{count}})",
+      "many": "{{acronym}}: az összes kiadás megjelenítése ({{count}})"
+    },
+    "of": "/ {{count}}",
+    "releasesOf": {
+      "one": "kiadás ({{acronym}})",
+      "many": "kiadás ({{acronym}})"
+    }
+  },
+  "tree": {
+    "collapse": "{{label}} bezárása",
+    "expand": "{{label}} kinyitása",
+    "useHint": "{{iri}} — dupla kattintással kiválasztható",
+    "shownOf": "{{total}} közül {{shown}}",
+    "unreadable": "a hierarchia nem olvasható be: {{reason}}"
+  },
+  "detail": {
+    "ontologyIri": "Ontológia IRI",
+    "valueSetIri": "Értékkészlet IRI",
+    "hierarchy": "Hierarchia",
+    "matched": "Egyezés",
+    "alsoCalled": "Más néven",
+    "moreNames": "és még {{count}}",
+    "deprecated": "Elavult",
+    "replacedBy": "helyettesítője: {{term}}",
+    "noReplacement": "a forrás nem nevez meg helyettesítőt",
+    "useThisTerm": "Fogalom használata"
+  },
+  "history": {
+    "count": {
+      "one": "{{count}} kiadás",
+      "many": "{{count}} kiadás, a legújabb elöl"
+    },
+    "release": "Kiadás",
+    "source": "Forrás",
+    "effectiveDate": "Hatálybalépés dátuma",
+    "contentHash": "Tartalmi hash",
+    "noDeclaredVersion": "nincs megadott verzió",
+    "reading": "Kiadások beolvasása…",
+    "failed": "A kiadásokat nem sikerült beolvasni. {{reason}} Zárja be, majd nyissa meg újra a listát az újbóli próbálkozáshoz.",
+    "none": "A terminológiai szerver nem sorolja fel a(z) {{acronym}} egyetlen kiadását sem."
+  },
+  "bar": {
+    "findTerms": "Fogalmak keresése",
+    "findConstraints": "Fogalmak, ágak vagy ontológiák keresése",
+    "placeholderDefaultTerm": "Alapértelmezett fogalom keresése",
+    "placeholderTerms": "Fogalom keresése",
+    "placeholderConstraints": "Fogalmak, ágak vagy ontológiák keresése",
+    "close": "Bezárás választás nélkül"
+  },
+  "selection": {
+    "heading": {
+      "term": "Kiválasztott fogalom",
+      "branch": "Kiválasztott ág",
+      "ontology": "Kiválasztott ontológia",
+      "valueSet": "Kiválasztott értékkészlet",
+      "property": "Kiválasztott tulajdonság"
+    },
+    "supersededTitle": "Ugyanezen forrásbájtoknak létezik egy későbbi beolvasása. Ez a rögzítés továbbra is feloldható.",
+    "superseded": "felülírt",
+    "details": {
+      "term": "Fogalom részletei",
+      "branch": "Ág részletei",
+      "ontology": "Ontológia részletei",
+      "valueSet": "Értékkészlet részletei",
+      "property": "Tulajdonság részletei"
+    }
+  },
+  "narrowing": {
+    "searchingOnly": "Keresés csak ezekben:",
+    "searchingWithin": "Keresés csak ezeken belül:",
+    "narrowTo": "Keresés szűkítése:",
+    "allOntologies": "Összes ontológia",
+    "chip": "Ontológiák",
+    "chipNarrowed": {
+      "one": "ontológia",
+      "many": "ontológiák"
+    },
+    "clearChip": "Szűrő törlése: ontológiák",
+    "panelLabel": "Keresés szűkítése ontológiákra",
+    "finderPlaceholder": "Ontológianév vagy rövidítés",
+    "finderLabel": "Ontológia keresése a szűkítéshez",
+    "matchingTerms": "„{{query}}” keresésnek megfelelő fogalmak",
+    "sortLabel": "Ontológiák rendezése",
+    "sortMatches": "Legtöbb találat",
+    "sortRecommended": "Ajánlott",
+    "sortAlpha": "Ábécé",
+    "noneByThatName": "A listában nincs ilyen nevű ontológia.",
+    "looking": "Keresés…",
+    "noneHoldsMatch": "Egyik ontológia sem tartalmaz a keresésnek megfelelő fogalmat.",
+    "findByName": "Írjon be legalább két karaktert az ontológia nevéből vagy rövidítéséből.",
+    "clearAll": "Összes törlése",
+    "cancel": "Mégse",
+    "apply": "Alkalmaz"
+  },
+  "tabs": {
+    "class": "Fogalmak",
+    "branch": "Ágak",
+    "ontology": "Ontológiák",
+    "valueSet": "Értékkészletek",
+    "property": "Tulajdonságok",
+    "label": "Találattípusok"
+  },
+  "status": {
+    "searching": "keresés…",
+    "results": "Találatok: {{counts}}.",
+    "readingMore": "további találatok beolvasása…",
+    "noMore": "nincs több találat",
+    "unavailable": "{{acronym}}: a keresés nem terjedt ki erre a forrásra — {{reason}}. A fogalmai ezért hiányoznak a találatok közül, nem azért, mert a szótárban nem szerepelnek."
+  },
+  "counts": {
+    "descendants": {
+      "one": "{{count}} leszármazott",
+      "many": "{{count}} leszármazott"
+    },
+    "ontologies": {
+      "one": "{{count}} ontológia",
+      "many": "{{count}} ontológia"
+    },
+    "inOntologies": {
+      "one": "{{count}} ontológiában",
+      "many": "{{count}} ontológiában"
+    },
+    "branchesInOntologies": {
+      "one": {
+        "one": "{{branches}} ág {{count}} ontológiában",
+        "many": "{{branches}} ág {{count}} ontológiában"
+      },
+      "many": {
+        "one": "{{branches}} ág {{count}} ontológiában",
+        "many": "{{branches}} ág {{count}} ontológiában"
+      }
+    },
+    "terms": {
+      "one": "{{count}} fogalom",
+      "many": "{{count}} fogalom"
+    },
+    "values": {
+      "one": "{{count}} érték",
+      "many": "{{count}} érték"
+    }
+  },
+  "results": {
+    "obsolete": "elavult",
+    "imported": "importált",
+    "matched": "egyezés: {{label}}",
+    "under": "{{label}} alatt",
+    "noTerms": "Nincs egyező fogalom.",
+    "noBranches": "Nincs egyező ág. Az ág olyan fogalom, amelynek leszármazottai vannak.",
+    "noTermsMatch": "nincs egyező fogalom",
+    "noOntologies": "Egyik szótár neve sem ez, és egyikben sincs egyező fogalom.",
+    "propertyIn": "{{label}} ({{acronym}})",
+    "propertyKind": {
+      "object": "objektumtulajdonság",
+      "datatype": "adattípus-tulajdonság",
+      "annotation": "annotációs tulajdonság"
+    },
+    "noProperties": "Nincs egyező tulajdonság.",
+    "noValueSets": "Nincs egyező értékkészlet."
+  },
+  "errors": {
+    "terminologyNotConfigured": "A kifejezéskeresés a terminologyBaseUrl beállításáig nem érhető el.",
+    "terminologyBaseUrl": "A terminologyBaseUrl értéke http vagy https URL, illetve például /terminology/ alakú útvonal legyen, hitelesítő adatok, lekérdezés és töredék nélkül.",
+    "maximumTerms": "A maximumTerms értéke pozitív egész szám legyen; korlát nélküli működéshez hagyja el.",
+    "termTypes": "A termTypes értéke a class, branch, ontology, valueSet és property értékekből álló tömb legyen.",
+    "tooManyToApply": {
+      "one": "Legfeljebb {{maximum}} fogalmat válasszon ki. A folytatás előtt távolítson el bejegyzéseket a táblázatból.",
+      "many": "Legfeljebb {{maximum}} fogalmat válasszon ki. A folytatás előtt távolítson el bejegyzéseket a táblázatból."
+    },
+    "tooManyToAdd": {
+      "one": "Legfeljebb {{maximum}} fogalmat választhat ki. Újabb kiválasztásához távolítson el egy bejegyzést a táblázatból.",
+      "many": "Legfeljebb {{maximum}} fogalmat választhat ki. Újabb kiválasztásához távolítson el egy bejegyzést a táblázatból."
+    },
+    "corpusQueryTooShort": {
+      "one": "A teljes gyűjteményben való kereséshez legalább {{count}} karakter szükséges. Rövidebb kereséshez szűkítsen egy ontológiára.",
+      "many": "A teljes gyűjteményben való kereséshez legalább {{count}} karakter szükséges. Rövidebb kereséshez szűkítsen egy ontológiára."
+    },
+    "searchFailed": "A keresés sikertelen.",
+    "actionNeedsTerm": "A művelethez válasszon egy egyedi fogalmat.",
+    "typeNotEnabled": "Ez a fogalomtípus nincs engedélyezve.",
+    "outsideFieldVocabulary": "A mező szótárából válasszon fogalmat.",
+    "positionNotWhole": "A találati pozíció nemnegatív egész szám legyen.",
+    "actionNeedsSource": "Ehhez a művelethez forrásazonosítóval rendelkező megkötést válasszon.",
+    "alreadyInTable": "Ez a kiválasztás már szerepel a táblázatban.",
+    "serverAnswered": "A terminológiai szerver {{status}} állapotkóddal válaszolt.",
+    "propertySearchFailed": "A tulajdonságkeresés sikertelen.",
+    "propertyLookupFailed": "A tulajdonság lekérdezése sikertelen ({{status}}).",
+    "termNotHeld": "A tárban nincs ilyen fogalom: {{iri}} ({{acronym}}).",
+    "propertyUnreadable": "Ez a tulajdonság nem olvasható be.",
+    "constraintShape": "A megadott korlátozáskészlet hiányos. Töltse be újra a gazdaalkalmazásból.",
+    "invalidConstraint": "A(z) {{number}}. korlátozás érvénytelen vagy nem engedélyezett. Javítsa a mélységét, vagy törölje és válassza ki újra.",
+    "invalidAction": "A(z) {{number}}. művelet érvénytelen. Alkalmazás előtt törölje.",
+    "checkingRelease": "Annak ellenőrzése, hogy a kiadás tartalmazza-e a kifejezést.",
+    "invalidResponse": "A terminológiai kiszolgáló hiányos választ adott. Próbálja újra.",
+    "sources": "A megadott szótári hatókör érvénytelen.",
+    "fieldConstraints": "A megadott keresési megkötések érvénytelenek.",
+    "unreachable": "A terminológiai kiszolgáló nem érhető el. Ellenőrizze a kapcsolatot, és próbálja újra.",
+    "timedOut": "A terminológiai kiszolgáló {{seconds}} másodpercen belül nem válaszolt. Próbálja újra."
+  },
+  "table": {
+    "label": "Mezőmegkötések",
+    "heading": "Megkötések",
+    "term": "Megkötés",
+    "sourceAndRelease": "Forrás és kiadás",
+    "remove": "Eltávolítás",
+    "identifier": "Azonosító",
+    "ontology": "Ontológia",
+    "sourceSystem": "Forrásrendszer",
+    "aliases": "Más néven",
+    "definition": "Meghatározás",
+    "parents": "Szülők",
+    "descendants": "Leszármazottak",
+    "notRecorded": "Nincs rögzítve",
+    "maximumDepth": "Ág mélysége",
+    "depthHint": "A 0 érték a teljes ágat jelöli.",
+    "removeConstraint": "{{number}}. megkötés eltávolítása",
+    "removeConstraintTitle": "Megkötés eltávolítása",
+    "empty": "Nincs kiválasztott megkötés. Hozzáadáshoz keressen alább.",
+    "emptyReadOnly": "Nincs megadott megkötés.",
+    "exclusions": "Kizárt fogalmak",
+    "noExclusions": "Nincs",
+    "excludedCount": {
+      "one": "{{count}} kizárva",
+      "many": "{{count}} kizárva"
+    },
+    "exclusionInputLabel": "Kizárandó fogalom IRI-je",
+    "exclusionPlaceholder": "Fogalom IRI",
+    "addExclusion": "Kizárás",
+    "removeExclusion": "Kizárás eltávolítása: {{iri}}",
+    "removeExclusionTitle": "Kizárás eltávolítása",
+    "exclusionInvalid": "Adjon meg érvényes abszolút fogalom-IRI-t.",
+    "exclusionDuplicate": "Ez a fogalom-IRI már ki van zárva.",
+    "done": "Kész",
+    "cancel": "Mégse",
+    "savedActions": {
+      "one": "{{count}} mentett fogalomművelet",
+      "many": "{{count}} mentett fogalomművelet"
+    },
+    "position": "pozíció: {{position}}",
+    "kind": {
+      "ontologyTerm": "fogalom",
+      "ontologyBranch": "ág",
+      "ontology": "ontológia",
+      "valueSet": "értékkészlet",
+      "ontologyProperty": "tulajdonság"
+    },
+    "removeAction": "{{number}}. művelet törlése",
+    "added": "{{label}} hozzáadva.",
+    "removed": "{{label}} eltávolítva.",
+    "actionRemoved": "{{number}}. művelet törölve."
+  },
+  "property": {
+    "details": "Tulajdonság részletei",
+    "release": "Kiadás: {{release}}",
+    "releases": "A tulajdonság ontológiájának kiadásai",
+    "releasesOf": {
+      "one": "kiadás (a tulajdonság ontológiája)",
+      "many": "kiadás (a tulajdonság ontológiája)"
+    },
+    "reading": "Tulajdonság beolvasása…",
+    "notHeld": "{{iri}} (ebben a pillanatképben nem szerepel)",
+    "hierarchy": "Tulajdonsághierarchia",
+    "moreChildren": "További gyermekelemek"
+  },
+  "containerEditor": {
+    "version": "Verzió"
+  },
+  "settings": {
+    "version": "Verzió",
+    "derivedFrom": "Származtatás forrása",
+    "previousVersion": "Előző verzió"
+  },
+  "validation": {
+    "summary": {
+      "one": "{{count}} hiba – javítsa mentés előtt",
+      "many": "{{count}} hiba – javítsa mentés előtt"
+    },
+    "inspectionSummary": "Ellenőrzési problémák ({{count}})"
+  },
+  "fieldTypes": {
+    "date": {
+      "label": "Dátum"
+    },
+    "time": {
+      "label": "Idő"
+    },
+    "dateTime": {
+      "label": "Dátum és idő"
+    }
+  },
+  "fieldSettings": {
+    "text": {
+      "minLength": "Minimális hossz",
+      "maxLength": "Maximális hossz",
+      "regex": "Reguláris kifejezés",
+      "regexPlaceholder": "pl. ^[A-Z]+$"
+    },
+    "numeric": {
+      "datatype": "Értékmegkötés típusa",
+      "min": "Minimális érték",
+      "max": "Maximális érték",
+      "decimalPlaces": "Tizedesjegyek",
+      "unit": "Mértékegység",
+      "unitPlaceholder": "pl. mg"
+    },
+    "temporal": {
+      "type": "Időbeli típus",
+      "precision": "Részletesség",
+      "granularity": {
+        "year": "Év",
+        "month": "Hónap",
+        "day": "Nap",
+        "hour": "Óra",
+        "minute": "Perc",
+        "second": "Másodperc",
+        "decimalSecond": "Tört másodperc"
+      },
+      "showTimezone": "Időzóna megjelenítése"
+    },
+    "duration": {
+      "coarsestGranularity": "Legnagyobb időegység",
+      "finestGranularity": "Legkisebb időegység",
+      "unrestricted": "Korlátlan",
+      "minValue": "Minimális időtartam",
+      "maxValue": "Maximális időtartam",
+      "negative": "Negatív",
+      "year": "Évek",
+      "month": "Hónapok",
+      "day": "Napok",
+      "hour": "Órák",
+      "minute": "Percek",
+      "second": "Másodpercek",
+      "invalid": "Egész számot adjon meg, kivéve ha a tört másodperc megengedett.",
+      "inexact": "Az érték nem fejezhető ki a kiválasztott egységekkel."
+    }
+  },
+  "annotations": {
+    "nameRequired": "Minden annotációnak nevet kell adni.",
+    "nameUnique": "Az annotációk nevének egyedinek kell lennie.",
+    "valueRequired": "Az annotáció értékének megadása kötelező.",
+    "valueIri": "Az annotáció értékének érvényes IRI-nek kell lennie."
+  },
+  "valueConstraint": {
+    "label": "Értékmegkötés-tervező",
+    "typeLabel": "Értékmegkötés",
+    "name": "Név",
+    "namePlaceholder": "Adja meg az értékmegkötés nevét",
+    "description": "Leírás",
+    "descriptionPlaceholder": "Írja le, milyen értékeket enged meg ez a megkötés",
+    "datatypeFamily": "Értékmegkötés típusa",
+    "families": {
+      "iri": "Ellenőrzött fogalom",
+      "text": "Szöveg",
+      "numeric": "Szám",
+      "temporal": "Időadat",
+      "duration": "Időtartam",
+      "boolean": "Logikai"
+    },
+    "tabs": {
+      "label": "Értékmegkötés szakaszai",
+      "rules": "Megkötés",
+      "annotations": "Annotációk",
+      "metadata": "Metaadatok",
+      "version": "Verzió"
+    },
+    "booleanNote": "Ez az értékmegkötés logikai (igaz vagy hamis) értékeket enged meg. Alapértelmezett érték a mező szintjén állítható be.",
+    "errors": {
+      "nameRequired": "Adjon nevet ennek az értékmegkötésnek.",
+      "emptyControlledTerms": "Válasszon legalább egy ellenőrzött fogalomforrást."
+    },
+    "annotations": {
+      "key": "Annotációs tulajdonság",
+      "keyPlaceholder": "Tulajdonság IRI vagy CURIE",
+      "kind": "Annotációs érték típusa",
+      "literal": "Szöveges érték",
+      "iri": "IRI-hivatkozás",
+      "value": "Annotációs érték",
+      "valuePlaceholder": "Érték vagy IRI",
+      "remove": "Eltávolítás",
+      "empty": "Nincs rögzített annotáció.",
+      "add": "Annotáció hozzáadása"
+    },
+    "metadata": {
+      "id": "Azonosító",
+      "unsaved": "Még nincs mentve",
+      "datatype": "Értékmegkötés típusa",
+      "createdOn": "Létrehozva",
+      "lastUpdatedOn": "Utoljára módosítva",
+      "none": "Nincs",
+      "identifier": "Sémaazonosító",
+      "language": "Nyelv",
+      "languagePlaceholder": "pl. hu"
+    },
+    "exchange": {
+      "copied": "A vágólapra másolva."
+    },
+    "switchDialog": {
+      "title": "Értékmegkötés típusának váltása?",
+      "body": "A(z) {{family}} típusra való váltás törli az aktuális értékmegkötés-típushoz megadott szabályokat.",
+      "cancel": "Jelenlegi típus megtartása",
+      "confirm": "Típus váltása"
+    }
+  }
+}

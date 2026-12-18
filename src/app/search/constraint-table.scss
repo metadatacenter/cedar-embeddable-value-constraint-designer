@@ -1,0 +1,286 @@
+@use '@org.metadatacenter/cedar-design-tokens/patterns';
+@use '@org.metadatacenter/cedar-design-tokens/spacing';
+@use '@org.metadatacenter/cedar-design-tokens/tokens';
+@use '../shared/scrolls';
+
+:host {
+  display: block;
+}
+
+.constraint-set {
+  padding: var(--cedar-space-2) var(--cedar-space-3);
+  border-bottom: 1px solid var(--_cetp-color-border);
+  max-height: 38vh;
+  @include scrolls.scrolls;
+  // A section heading, as Workspace's dialogs head theirs.
+  h2 {
+    @include patterns.section-heading;
+    margin: 0 0 var(--cedar-space-2);
+  }
+  p {
+    margin: var(--cedar-space-1) 0 var(--cedar-space-3);
+    color: var(--_cetp-color-muted);
+  }
+  p,
+  label,
+  dd,
+  dt {
+    font-size: inherit;
+  }
+  button {
+    margin: 0;
+    padding: var(--cedar-space-1) var(--cedar-space-2);
+    cursor: pointer;
+    border: 1px solid var(--_cetp-color-border);
+    border-radius: var(--cedar-radius);
+    background: tokens.$surface-raised;
+    color: var(--_cetp-color-primary);
+    // The picker's base button is filled, so its icons are white. These are not, and their trash
+    // glyph was white on white. It takes the theme colour, as in Workspace's tables.
+    --cedar-icon-color: var(--_cetp-color-primary);
+  }
+  button:hover:enabled {
+    background: var(--_cetp-color-surface);
+  }
+  // The depth field is a control, so it takes the control outline rather than the table's rule.
+  .depth-caption label {
+    display: flex;
+    align-items: center;
+    min-height: tokens.$row-height-compact;
+  }
+  .depth-editor input {
+    display: block;
+    box-sizing: border-box;
+    width: 4.75em;
+    max-width: 100%;
+    min-height: spacing.$target-size-minimum;
+    height: tokens.$row-height-compact;
+    padding: 0 var(--cedar-space-1);
+    border: 1px solid tokens.$control-border-default;
+  }
+  dt {
+    font-weight: var(--cedar-font-weight-medium);
+  }
+  dd {
+    margin: var(--cedar-space-1) 0 var(--cedar-space-2);
+    overflow-wrap: anywhere;
+  }
+  // Under the depth field, in the quieter colour the table's other notes take.
+  .depth-hint {
+    margin: var(--cedar-space-1) 0;
+  }
+}
+
+.constraint-table {
+  width: 100%;
+  border: 1px solid var(--_cetp-color-border);
+  border-collapse: collapse;
+  table-layout: fixed;
+  // Column names at the body size, muted, as in Workspace's tables.
+  th {
+    @include spacing.apply(padding, compact-row);
+    color: var(--_cetp-color-muted);
+    font-size: var(--_cetp-font-size);
+    font-weight: var(--cedar-font-weight-medium);
+    text-align: left;
+  }
+  th:first-child {
+    width: 48%;
+  }
+  th:last-child {
+    width: 40px;
+  }
+  td {
+    box-sizing: border-box;
+    line-height: tokens.$control-line-height-authoring;
+    @include spacing.apply(padding, compact-row);
+    border-top: 1px solid var(--_cetp-color-border);
+    height: tokens.$row-height-compact;
+    font-size: var(--_cetp-font-size);
+    vertical-align: middle;
+    overflow-wrap: anywhere;
+  }
+  // Match the disclosure row even when opening details top-aligns the table cells.
+  .source-release {
+    min-height: spacing.$target-size-minimum;
+    align-content: center;
+  }
+  .source-release small,
+  .source-release code,
+  .depth-editor input {
+    font-size: inherit;
+  }
+  small {
+    display: inline;
+    color: var(--_cetp-color-muted);
+  }
+  .constraint-toggle {
+    display: flex;
+    align-items: center;
+    gap: var(--cedar-space-1);
+    width: 100%;
+    min-height: spacing.$target-size-minimum;
+    padding: 0;
+    border: 0;
+    background: transparent;
+    color: inherit;
+    font: inherit;
+    text-align: start;
+    white-space: normal;
+    cetp-icon {
+      flex: none;
+    }
+    &[aria-expanded='true'] cetp-icon {
+      transform: rotate(180deg);
+    }
+  }
+  .constraint-label {
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+  .constraint-row-actions {
+    white-space: nowrap;
+    text-align: right;
+    padding-left: 0;
+  }
+  .constraint-row-actions button {
+    border: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 0;
+    width: 24px;
+    min-height: spacing.$target-size-minimum;
+    margin: 0 0 0 auto;
+    background: transparent;
+    color: var(--_cetp-color-text);
+    line-height: var(--cedar-line-height-tight);
+    &:hover:enabled {
+      background: transparent;
+    }
+  }
+  .constraint-empty {
+    color: var(--_cetp-color-muted);
+    padding: var(--cedar-space-2) var(--cedar-space-2);
+  }
+}
+
+.constraint-kind {
+  font-size: inherit;
+  font-style: italic;
+  flex-shrink: 0;
+  color: var(--_cetp-color-muted);
+  background: var(--_cetp-color-surface);
+  border-radius: var(--cedar-radius);
+  @include spacing.apply(padding, compact-cell);
+}
+
+.saved-actions {
+  margin-top: var(--cedar-space-1);
+  font-size: var(--_cetp-font-size-small);
+  color: var(--_cetp-color-muted);
+  summary {
+    cursor: pointer;
+  }
+}
+
+.constraint-table {
+  .constraint-details td {
+    border-top: 0;
+    padding-top: 0;
+    height: auto;
+  }
+  .details-content {
+    container: constraint-details / inline-size;
+    width: 100%;
+    font-size: var(--_cetp-font-size-small);
+  }
+  dl {
+    display: grid;
+    grid-template-columns: minmax(6.25em, max-content) minmax(0, 1fr);
+    @include spacing.apply(gap, compact-row);
+    margin: var(--cedar-space-1) 0;
+    @include patterns.relative-text-line($size: small);
+  }
+  dt {
+    font-weight: var(--cedar-font-weight-regular);
+    color: var(--_cetp-color-muted);
+  }
+  dd {
+    margin: 0;
+    min-width: 0;
+    user-select: text;
+  }
+}
+
+.exclusions-editor {
+  display: flex;
+  flex-direction: column;
+  gap: var(--cedar-space-1);
+}
+
+.exclusion-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--cedar-space-1);
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.exclusion-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--cedar-space-1);
+  max-width: 100%;
+  padding: var(--cedar-space-1);
+  border: 1px solid var(--_cetp-color-border);
+  border-radius: var(--cedar-radius);
+  background: var(--_cetp-color-surface);
+  .exclusion-iri {
+    font-size: inherit;
+    overflow-wrap: anywhere;
+  }
+  .exclusion-remove {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    padding: var(--cedar-space-1);
+    border: 0;
+    background: transparent;
+    color: var(--_cetp-color-muted);
+    --cedar-icon-color: var(--_cetp-color-muted);
+  }
+}
+
+.exclusion-add {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--cedar-space-1);
+  align-items: center;
+  input {
+    flex: 1 1 8rem;
+    min-width: 0;
+    flex: 1 1 auto;
+    min-width: 0;
+    box-sizing: border-box;
+    min-height: spacing.$target-size-minimum;
+    height: tokens.$row-height-compact;
+    padding: 0 var(--cedar-space-1);
+    border: 1px solid tokens.$control-border-default;
+    font-size: inherit;
+  }
+}
+
+.exclusion-error {
+  margin: 0;
+  color: var(--_cetp-color-warning);
+}
+
+@container constraint-details (max-width: 14em) {
+  .constraint-table {
+    dl {
+      grid-template-columns: minmax(0, 1fr);
+    }
+  }
+}

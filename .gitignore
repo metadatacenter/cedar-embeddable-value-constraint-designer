@@ -1,0 +1,69 @@
+# See http://help.github.com/ignore-files/ for more about ignoring files.
+
+# compiled output
+/dist
+/dist-bundle
+/dist-npm
+/dist-types
+/tmp
+/out-tsc
+/custom-elements.js
+
+# dependencies
+/node_modules
+
+# profiling files
+chrome-profiler-events*.json
+speed-measure-plugin*.json
+
+# IDEs and editors
+/.idea
+.project
+.classpath
+.c9/
+*.launch
+.settings/
+*.sublime-workspace
+
+# IDE - VSCode
+.vscode/*
+!.vscode/settings.json
+!.vscode/tasks.json
+!.vscode/launch.json
+!.vscode/extensions.json
+.history/*
+
+# misc
+/.sass-cache
+/connect.lock
+/coverage
+/libpeerconnection.log
+npm-debug.log
+yarn-error.log
+testem.log
+/typings
+
+# System Files
+.DS_Store
+Thumbs.db
+
+.angular/*
+
+# Other CEDAR repos belong beside this one under $CEDAR_HOME (~/CEDAR), never
+# inside it — docs across the repos cross-link as ../../<repo>/..., which only
+# resolves from that layout. These entries are a guard so a stray clone in here
+# can't be committed as an embedded repository.
+/cedar-development
+/cedar-embeddable-editor
+/cedar-template-editor
+
+# Playwright's own output, written beside the browser tests.
+/browser/node_modules
+/browser/test-results
+/browser/playwright-report
+
+# Per-invocation structured test evidence
+test-results/
+
+# Structured reports survive browser artifact cleanup
+test-reports/

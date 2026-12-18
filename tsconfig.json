@@ -1,0 +1,61 @@
+/*
+  Compiler options shared by every program in the repository. The three configs that
+  extend it differ only in which files they include and which ambient types they allow.
+*/
+{
+  "compileOnSave": false,
+  "compilerOptions": {
+    "outDir": "./dist/out-tsc",
+    "target": "ES2022",
+    "module": "preserve",
+    "moduleResolution": "bundler",
+    "lib": ["ES2022", "dom"],
+    /*
+     * Set explicitly rather than left to TypeScript 6's default, so a later major
+     * cannot move it without someone deciding to. The repository is new, so this
+     * costs nothing to hold; it is only ever expensive to adopt late.
+     */
+    "strict": true,
+    "noImplicitOverride": true,
+    "noPropertyAccessFromIndexSignature": true,
+    "noImplicitReturns": true,
+    "noFallthroughCasesInSwitch": true,
+    "noUnusedLocals": true,
+    "noUnusedParameters": true,
+    /*
+     * An index into an array or a record may find nothing, and an optional member left out is not
+     * the same object as one set to undefined: `in`, `Object.keys` and a host compiled with this
+     * flag read them differently, so what the picker emits leaves an absent member out.
+     */
+    "noUncheckedIndexedAccess": true,
+    "exactOptionalPropertyTypes": true,
+    "noUncheckedSideEffectImports": true,
+    "isolatedModules": true,
+    /* The translation maps are imported as modules, so both languages are in the bundle. */
+    "resolveJsonModule": true,
+    /*
+     * No `skipLibCheck`, which CEE also declines: the declarations in node_modules
+     * are checked rather than trusted.
+     */
+    "importHelpers": true,
+    "sourceMap": true,
+    "declaration": false,
+    "experimentalDecorators": true,
+    /*
+     * Angular requires this false, and TypeScript defaults it to true whenever the
+     * target is ES2022 or higher. With it true a class field declaration is emitted
+     * as a constructor-time `Object.defineProperty`, which overwrites what Angular
+     * has already assigned to an input — so a bound input silently reverts to
+     * whatever the field declares.
+     */
+    "useDefineForClassFields": false
+  },
+  "angularCompilerOptions": {
+    "enableI18nLegacyMessageIdFormat": false,
+    "strictInjectionParameters": true,
+    "strictInputAccessModifiers": true,
+    "strictTemplates": true
+  },
+  "files": [],
+  "references": [{ "path": "./tsconfig.app.json" }, { "path": "./tsconfig.spec.json" }]
+}

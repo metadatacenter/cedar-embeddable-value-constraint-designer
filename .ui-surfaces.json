@@ -1,0 +1,186 @@
+{
+  "schema": 1,
+  "repo": "cedar-embeddable-value-constraint-designer",
+  "browserHelper": "browser/tests/surface-contracts.generated.mjs",
+  "layoutHelper": "browser/tests/layout-resilience.generated.mjs",
+  "surfaces": [
+    {
+      "id": "cetp.terms",
+      "name": "Term Search",
+      "section": "Term Picker",
+      "source": [
+        {
+          "file": "src/app/cedar-embeddable-term-picker.ts",
+          "anchor": "export class CedarEmbeddableTermPicker"
+        },
+        {
+          "file": "src/app/cedar-embeddable-term-picker.html",
+          "anchor": "<nav class=\"tabs\" role=\"tablist\""
+        }
+      ],
+      "contract": "page",
+      "scenario": "terms",
+      "selector": "cedar-embeddable-term-picker",
+      "states": ["open"],
+      "test": "browser/tests/surfaces.spec.ts"
+    },
+    {
+      "id": "cetp.branches",
+      "name": "Branch Search",
+      "section": "Term Picker",
+      "source": [
+        {
+          "file": "src/app/cedar-embeddable-term-picker.html",
+          "anchor": "<nav class=\"tabs\" role=\"tablist\""
+        }
+      ],
+      "contract": "page",
+      "scenario": "branches",
+      "selector": "cedar-embeddable-term-picker",
+      "states": ["open"],
+      "test": "browser/tests/surfaces.spec.ts"
+    },
+    {
+      "id": "cetp.ontologies",
+      "name": "Ontology Search",
+      "section": "Term Picker",
+      "source": [
+        {
+          "file": "src/app/cedar-embeddable-term-picker.html",
+          "anchor": "<nav class=\"tabs\" role=\"tablist\""
+        }
+      ],
+      "contract": "page",
+      "scenario": "ontologies",
+      "selector": "cedar-embeddable-term-picker",
+      "states": ["open"],
+      "test": "browser/tests/surfaces.spec.ts",
+      "scaleRoles": [
+        {
+          "selector": "mark",
+          "role": "search-match-tint"
+        }
+      ]
+    },
+    {
+      "id": "cetp.term-detail",
+      "name": "Term Detail and Hierarchy",
+      "section": "Term Picker",
+      "source": [
+        {
+          "file": "src/app/cedar-embeddable-term-picker.html",
+          "anchor": "<dl class=\"detail\">"
+        }
+      ],
+      "contract": "page",
+      "scenario": "term-detail",
+      "selector": "cedar-embeddable-term-picker",
+      "states": ["open"],
+      "test": "browser/tests/surfaces.spec.ts",
+      "scaleRoles": [
+        {
+          "selector": ".child.marked",
+          "role": "selection-tint"
+        }
+      ]
+    },
+    {
+      "id": "cetp.constraint-table",
+      "name": "Constraint Table",
+      "section": "Term Picker",
+      "source": [
+        {
+          "file": "src/app/search/constraint-table.ts",
+          "anchor": "export class ConstraintTableComponent"
+        }
+      ],
+      "contract": "page",
+      "scenario": "constraint-table",
+      "selector": "cedar-embeddable-term-picker",
+      "states": ["open"],
+      "test": "browser/tests/surfaces.spec.ts"
+    },
+    {
+      "id": "cetp.ontology-filter",
+      "name": "Ontology Filter",
+      "section": "Term Picker",
+      "source": [
+        {
+          "file": "src/app/cedar-embeddable-term-picker.html",
+          "anchor": "class=\"filter-popover\""
+        }
+      ],
+      "contract": "dialog",
+      "scenario": "ontology-filter",
+      "selector": "cedar-embeddable-term-picker .filter-popover",
+      "states": ["open"],
+      "test": "browser/tests/surfaces.spec.ts",
+      "parent": "cetp.terms"
+    },
+    {
+      "id": "cetp.constraint-cell",
+      "name": "Constraint Text",
+      "section": "Term Picker",
+      "parent": "cetp.constraint-table",
+      "source": [
+        {
+          "file": "src/app/search/constraint-table.html",
+          "anchor": "<table class=\"constraint-table\">"
+        }
+      ],
+      "contract": "authoring-table-cell",
+      "scenario": "constraint-table",
+      "selector": "cedar-embeddable-term-picker .constraint-table tbody tr:first-child td:first-child",
+      "states": ["open"],
+      "test": "browser/tests/surfaces.spec.ts"
+    },
+    {
+      "id": "cetp.property-loading",
+      "name": "Property Action While Loading",
+      "section": "Term Picker",
+      "source": [
+        {
+          "file": "src/app/search/property-detail.ts",
+          "anchor": "[disabled]=\"stale() || loading() || !!error()\""
+        }
+      ],
+      "contract": "disabled-control",
+      "scenario": "property-loading",
+      "selector": "cedar-embeddable-term-picker cetp-property-detail .use",
+      "states": ["open"],
+      "test": "browser/tests/surfaces.spec.ts"
+    },
+    {
+      "id": "cevcd.vc-switch-datatype",
+      "name": "Switch Value Constraint Type",
+      "section": "Value Constraint Designer",
+      "contract": "dialog",
+      "scenario": "vc-switch-datatype",
+      "selector": "cedar-embeddable-value-constraint-designer dialog.vc-confirm-dialog[open]",
+      "states": ["open"],
+      "source": [
+        {
+          "file": "src/app/designer/cedar-embeddable-value-constraint-designer.element.html",
+          "anchor": "class=\"vc-confirm-dialog\""
+        }
+      ],
+      "test": "browser/tests/surfaces.spec.ts"
+    },
+    {
+      "id": "cevcd.vc-validation-summary",
+      "name": "Value Constraint Validation Summary",
+      "section": "Confirmation / Warning / Error",
+      "contract": "error-summary",
+      "scenario": "vc-validation",
+      "selector": "cedar-embeddable-value-constraint-designer .validation-summary",
+      "states": ["collapsed", "expanded"],
+      "source": [
+        {
+          "file": "src/app/designer/cedar-embeddable-value-constraint-designer.element.html",
+          "anchor": "class=\"validation-summary\""
+        }
+      ],
+      "test": "browser/tests/surfaces.spec.ts"
+    }
+  ]
+}

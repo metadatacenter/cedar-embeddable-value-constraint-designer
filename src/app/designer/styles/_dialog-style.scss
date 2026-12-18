@@ -1,0 +1,26 @@
+@use '@org.metadatacenter/cedar-design-tokens/patterns';
+@use '@org.metadatacenter/cedar-design-tokens/controls';
+
+@mixin surface {
+  @include patterns.dialog-surface;
+  @include patterns.dialog-placement;
+}
+
+@mixin heading {
+  @include patterns.artifact-title;
+  margin: 0 0 var(--cedar-space-6);
+}
+
+@mixin actions {
+  @include patterns.dialog-actions;
+}
+
+@mixin button {
+  white-space: nowrap;
+  @include controls.secondary-action;
+}
+
+@mixin primary {
+  @include controls.primary-action;
+  border-color: transparent;
+}

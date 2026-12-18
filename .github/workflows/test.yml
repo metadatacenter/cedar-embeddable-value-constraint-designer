@@ -1,0 +1,84 @@
+name: Test
+
+on:
+  pull_request:
+  push:
+    branches:
+      - main
+      - develop
+
+permissions:
+  contents: read
+
+concurrency:
+  group: test-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+# Dependency install scripts are reviewed and version-pinned in each owning package.json,
+# and npm refuses a locked package with an install script that policy does not cover.
+env:
+  NPM_CONFIG_STRICT_ALLOW_SCRIPTS: 'true'
+
+jobs:
+  test:
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 15
+
+    steps:
+      - name: Check out CEVCD
+        uses: actions/checkout@v4
+
+      # Pinned to the version in .nvmrc. Angular 22 accepts `^22.22.3 || ^24.15.0 || >=26`;
+      # 24 is the active LTS where 22 is in maintenance, which is the same choice CEE made.
+      - name: Use Node.js 24
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24.22.1
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            browser/package-lock.json
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Install the browser test dependencies
+        run: |
+          npm --prefix browser ci
+          ./browser/node_modules/.bin/playwright install --with-deps chromium firefox webkit
+
+      # Lint, typecheck, unit tests, packaging tests, the production build and its two bundles, the
+      # browser tests against that build, and then the package staged from those exact bytes — each
+      # stage more expensive than the last, so a failure a cheaper check could have caught is
+      # reported by that check.
+      - name: Run the gate
+        run: npm run test:ci
+
+      - name: Compare pinned CEE-style visual baselines
+        run: npm run test:visual
+
+      - name: Upload visual diagnostics
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: cevcd-browser-results
+          path: browser/test-results/
+
+      # Deliberately its own step, and deliberately not part of `test:ci`.
+      #
+      # This is the one check that can start failing without anyone having changed
+      # anything: it fails on a disclosure, not on a commit. Inside the gate it would
+      # break an unrelated pull request with an error its author cannot fix there.
+      #
+      # `--omit=dev` because only runtime dependencies reach the bundle a host downloads.
+      - name: Audit what ships
+        run: npm run audit:prod
+
+      - name: Retain individual test results
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: test-records-test
+          path: '**/test-reports/**'
+          if-no-files-found: ignore
+          retention-days: 90

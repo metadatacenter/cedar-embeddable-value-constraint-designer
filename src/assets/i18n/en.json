@@ -1,0 +1,422 @@
+{
+  "common": {
+    "latest": "latest",
+    "select": "Select",
+    "reading": "reading…",
+    "pinned": "pinned",
+    "publicationStatus": "Publication status",
+    "status": {
+      "published": "Published",
+      "draft": "Draft"
+    }
+  },
+  "scope": {
+    "label": "Search vocabulary and release"
+  },
+  "stepper": {
+    "versionTitle": "Version {{version}}",
+    "showAllReleases": {
+      "one": "Show the {{count}} release of {{acronym}}",
+      "many": "Show all {{count}} releases of {{acronym}}"
+    },
+    "of": "of {{count}}",
+    "releasesOf": {
+      "one": "release of {{acronym}}",
+      "many": "releases of {{acronym}}"
+    }
+  },
+  "tree": {
+    "collapse": "Collapse {{label}}",
+    "expand": "Expand {{label}}",
+    "useHint": "{{iri}} — double click to use it",
+    "shownOf": "{{shown}} of {{total}}",
+    "unreadable": "the hierarchy could not be read: {{reason}}"
+  },
+  "detail": {
+    "ontologyIri": "Ontology IRI",
+    "valueSetIri": "Value set IRI",
+    "hierarchy": "Hierarchy",
+    "matched": "Matched",
+    "alsoCalled": "Also called",
+    "moreNames": "and {{count}} more",
+    "deprecated": "Deprecated",
+    "replacedBy": "replaced by {{term}}",
+    "noReplacement": "the source names no replacement",
+    "useThisTerm": "Use this term"
+  },
+  "history": {
+    "count": {
+      "one": "{{count}} release",
+      "many": "{{count}} releases, newest first"
+    },
+    "release": "Release",
+    "source": "Source",
+    "effectiveDate": "Effective date",
+    "contentHash": "Content hash",
+    "noDeclaredVersion": "no declared version",
+    "reading": "Reading the releases…",
+    "failed": "The releases could not be read. {{reason}} Close and reopen the list to try again.",
+    "none": "The terminology server lists no releases of {{acronym}}."
+  },
+  "bar": {
+    "findTerms": "Find terms",
+    "findConstraints": "Find terms, branches, or ontologies",
+    "placeholderDefaultTerm": "Search for a default term",
+    "placeholderTerms": "Search for terms",
+    "placeholderConstraints": "Search for terms, branches, or ontologies",
+    "close": "Close without choosing"
+  },
+  "selection": {
+    "heading": {
+      "term": "Selected term",
+      "branch": "Selected branch",
+      "ontology": "Selected ontology",
+      "valueSet": "Selected value set",
+      "property": "Selected property"
+    },
+    "supersededTitle": "A later reading of these same source bytes exists. This pin still resolves.",
+    "superseded": "superseded",
+    "details": {
+      "term": "Term details",
+      "branch": "Branch details",
+      "ontology": "Ontology details",
+      "valueSet": "Value set details",
+      "property": "Property details"
+    }
+  },
+  "narrowing": {
+    "searchingOnly": "Searching only",
+    "searchingWithin": "Searching within",
+    "narrowTo": "Narrow search to",
+    "allOntologies": "All ontologies",
+    "chip": "Ontologies",
+    "chipNarrowed": {
+      "one": "ontology",
+      "many": "ontologies"
+    },
+    "clearChip": "Clear ontologies filter",
+    "panelLabel": "Narrow the search to ontologies",
+    "finderPlaceholder": "Ontology name or acronym",
+    "finderLabel": "Find an ontology to narrow to",
+    "matchingTerms": "Terms matching “{{query}}”",
+    "sortLabel": "Sort ontologies",
+    "sortMatches": "Most matches",
+    "sortRecommended": "Recommended",
+    "sortAlpha": "A–Z",
+    "noneByThatName": "No matching ontology found.",
+    "looking": "Looking…",
+    "noneHoldsMatch": "No ontology holds a term matching that search.",
+    "findByName": "Enter at least two characters of an ontology name or acronym.",
+    "clearAll": "Clear all",
+    "cancel": "Cancel",
+    "apply": "Apply"
+  },
+  "tabs": {
+    "class": "Terms",
+    "branch": "Branches",
+    "ontology": "Ontologies",
+    "valueSet": "Value sets",
+    "property": "Properties",
+    "label": "Result kinds"
+  },
+  "status": {
+    "searching": "searching…",
+    "results": "Results: {{counts}}.",
+    "readingMore": "reading more…",
+    "noMore": "no more matches",
+    "unavailable": "{{acronym}} was not searched — {{reason}}. Its terms are absent from these results rather than missing from the vocabulary."
+  },
+  "counts": {
+    "descendants": {
+      "one": "{{count}} descendant",
+      "many": "{{count}} descendants"
+    },
+    "ontologies": {
+      "one": "{{count}} ontology",
+      "many": "{{count}} ontologies"
+    },
+    "inOntologies": {
+      "one": "in {{count}} ontology",
+      "many": "in {{count}} ontologies"
+    },
+    "branchesInOntologies": {
+      "one": {
+        "one": "{{branches}} branch in {{count}} ontology",
+        "many": "{{branches}} branch in {{count}} ontologies"
+      },
+      "many": {
+        "one": "{{branches}} branches in {{count}} ontology",
+        "many": "{{branches}} branches in {{count}} ontologies"
+      }
+    },
+    "terms": {
+      "one": "{{count}} term",
+      "many": "{{count}} terms"
+    },
+    "values": {
+      "one": "{{count}} value",
+      "many": "{{count}} values"
+    }
+  },
+  "results": {
+    "obsolete": "obsolete",
+    "imported": "imported",
+    "matched": "matched {{label}}",
+    "under": "under {{label}}",
+    "noTerms": "No terms match.",
+    "noBranches": "No branches match. A branch is a term with descendants.",
+    "noTermsMatch": "no terms match",
+    "noOntologies": "No vocabulary is named this, and none of them matched terms.",
+    "propertyIn": "{{label}} in {{acronym}}",
+    "propertyKind": {
+      "object": "object property",
+      "datatype": "datatype property",
+      "annotation": "annotation property"
+    },
+    "noProperties": "No properties match.",
+    "noValueSets": "No value set matches."
+  },
+  "errors": {
+    "terminologyNotConfigured": "Terminology search is unavailable until terminologyBaseUrl is configured.",
+    "terminologyBaseUrl": "terminologyBaseUrl must be an http or https URL, or a path such as /terminology/, without credentials, a query or a fragment.",
+    "maximumTerms": "maximumTerms must be a positive whole number, or omitted for no limit.",
+    "termTypes": "termTypes must be an array of class, branch, ontology, valueSet or property.",
+    "tooManyToApply": {
+      "one": "Select at most {{maximum}} term. Remove entries from the table before continuing.",
+      "many": "Select at most {{maximum}} terms. Remove entries from the table before continuing."
+    },
+    "tooManyToAdd": {
+      "one": "You can select at most {{maximum}} term. Remove an entry from the table to select another.",
+      "many": "You can select at most {{maximum}} terms. Remove an entry from the table to select another."
+    },
+    "corpusQueryTooShort": {
+      "one": "A corpus-wide search needs at least {{count}} character. Narrow to an ontology to search it with fewer.",
+      "many": "A corpus-wide search needs at least {{count}} characters. Narrow to an ontology to search it with fewer."
+    },
+    "searchFailed": "The search failed.",
+    "actionNeedsTerm": "Choose an individual term for the action.",
+    "typeNotEnabled": "This term type is not enabled.",
+    "outsideFieldVocabulary": "Choose a term from the field vocabulary.",
+    "positionNotWhole": "Use a non-negative whole number for the result position.",
+    "actionNeedsSource": "Choose a constraint with a source identifier for this action.",
+    "alreadyInTable": "This selection is already in the table.",
+    "serverAnswered": "The terminology server answered {{status}}.",
+    "propertySearchFailed": "Property search failed.",
+    "propertyLookupFailed": "Property lookup failed ({{status}}).",
+    "termNotHeld": "The store holds no {{iri}} in {{acronym}}.",
+    "propertyUnreadable": "Could not read this property.",
+    "constraintShape": "The supplied constraint set is incomplete. Reload it from the host.",
+    "invalidConstraint": "Constraint {{number}} is invalid or not enabled. Correct its depth or remove it and choose it again.",
+    "invalidAction": "Action {{number}} is invalid. Remove it before applying.",
+    "checkingRelease": "Checking whether this release contains the term.",
+    "invalidResponse": "The terminology server returned an incomplete response. Please retry.",
+    "sources": "The supplied vocabulary scope is invalid.",
+    "fieldConstraints": "The supplied constraints to search within are invalid.",
+    "unreachable": "The terminology server could not be reached. Check your connection and try again.",
+    "timedOut": "The terminology server did not answer within {{seconds}} seconds. Try again."
+  },
+  "table": {
+    "label": "Field constraints",
+    "heading": "Constraints",
+    "term": "Constraint",
+    "sourceAndRelease": "Source and release",
+    "remove": "Remove",
+    "identifier": "Identifier",
+    "ontology": "Ontology",
+    "sourceSystem": "Source system",
+    "aliases": "Also known as",
+    "definition": "Definition",
+    "parents": "Parents",
+    "descendants": "Descendants",
+    "notRecorded": "Not recorded",
+    "maximumDepth": "Branch depth",
+    "depthHint": "A value of 0 indicates the entire branch.",
+    "removeConstraint": "Remove constraint {{number}}",
+    "removeConstraintTitle": "Remove constraint",
+    "empty": "No constraints selected. Search below to add one.",
+    "emptyReadOnly": "No constraints defined.",
+    "exclusions": "Excluded terms",
+    "noExclusions": "None",
+    "excludedCount": {
+      "one": "{{count}} excluded",
+      "many": "{{count}} excluded"
+    },
+    "exclusionInputLabel": "Term IRI to exclude",
+    "exclusionPlaceholder": "Term IRI",
+    "addExclusion": "Exclude",
+    "removeExclusion": "Remove exclusion {{iri}}",
+    "removeExclusionTitle": "Remove exclusion",
+    "exclusionInvalid": "Enter a valid absolute term IRI.",
+    "exclusionDuplicate": "This term IRI is already excluded.",
+    "done": "Done",
+    "cancel": "Cancel",
+    "savedActions": {
+      "one": "{{count}} saved term action",
+      "many": "{{count}} saved term actions"
+    },
+    "position": "position {{position}}",
+    "kind": {
+      "ontologyTerm": "term",
+      "ontologyBranch": "branch",
+      "ontology": "ontology",
+      "valueSet": "value set",
+      "ontologyProperty": "property"
+    },
+    "removeAction": "Remove action {{number}}",
+    "added": "Added {{label}}.",
+    "removed": "Removed {{label}}.",
+    "actionRemoved": "Removed action {{number}}."
+  },
+  "property": {
+    "details": "Property details",
+    "release": "Release {{release}}",
+    "releases": "Property ontology releases",
+    "releasesOf": {
+      "one": "property ontology release",
+      "many": "property ontology releases"
+    },
+    "reading": "Reading property…",
+    "notHeld": "{{iri}} (not held in this snapshot)",
+    "hierarchy": "Property hierarchy",
+    "moreChildren": "More children"
+  },
+  "containerEditor": {
+    "version": "Version"
+  },
+  "settings": {
+    "version": "Version",
+    "derivedFrom": "Derived from",
+    "previousVersion": "Previous version"
+  },
+  "validation": {
+    "summary": {
+      "one": "{{count}} error — fix before saving",
+      "many": "{{count}} errors — fix before saving"
+    },
+    "inspectionSummary": "Validation issues ({{count}})"
+  },
+  "fieldTypes": {
+    "date": {
+      "label": "Date"
+    },
+    "time": {
+      "label": "Time"
+    },
+    "dateTime": {
+      "label": "Date and time"
+    }
+  },
+  "fieldSettings": {
+    "text": {
+      "minLength": "Minimum length",
+      "maxLength": "Maximum length",
+      "regex": "Regular expression",
+      "regexPlaceholder": "e.g., ^[A-Z]+$"
+    },
+    "numeric": {
+      "datatype": "Value constraint type",
+      "min": "Minimum value",
+      "max": "Maximum value",
+      "decimalPlaces": "Decimal places",
+      "unit": "Unit of measure",
+      "unitPlaceholder": "e.g., mg"
+    },
+    "temporal": {
+      "type": "Temporal type",
+      "precision": "Granularity",
+      "granularity": {
+        "year": "Year",
+        "month": "Month",
+        "day": "Day",
+        "hour": "Hour",
+        "minute": "Minute",
+        "second": "Second",
+        "decimalSecond": "Fractional second"
+      },
+      "showTimezone": "Show timezone"
+    },
+    "duration": {
+      "coarsestGranularity": "Coarsest granularity",
+      "finestGranularity": "Finest granularity",
+      "unrestricted": "Unrestricted",
+      "minValue": "Minimum duration",
+      "maxValue": "Maximum duration",
+      "negative": "Negative",
+      "year": "Years",
+      "month": "Months",
+      "day": "Days",
+      "hour": "Hours",
+      "minute": "Minutes",
+      "second": "Seconds",
+      "invalid": "Enter whole numbers except for permitted fractional seconds.",
+      "inexact": "This amount cannot be expressed with the selected units."
+    }
+  },
+  "annotations": {
+    "nameRequired": "Each annotation needs a name.",
+    "nameUnique": "Annotation names must be unique.",
+    "valueRequired": "An annotation value is required.",
+    "valueIri": "Annotation value must be a valid IRI."
+  },
+  "valueConstraint": {
+    "label": "Value constraint designer",
+    "typeLabel": "Value Constraint",
+    "name": "Name",
+    "namePlaceholder": "Enter a value constraint name",
+    "description": "Description",
+    "descriptionPlaceholder": "Describe what values this constraint permits",
+    "datatypeFamily": "Value constraint type",
+    "families": {
+      "iri": "Controlled term",
+      "text": "Text",
+      "numeric": "Numeric",
+      "temporal": "Temporal",
+      "duration": "Duration",
+      "boolean": "Boolean"
+    },
+    "tabs": {
+      "label": "Value constraint sections",
+      "rules": "Constraint",
+      "annotations": "Annotations",
+      "metadata": "Metadata",
+      "version": "Version"
+    },
+    "booleanNote": "This value constraint permits Boolean (true or false) values. A default value can be configured at the field level.",
+    "errors": {
+      "nameRequired": "Enter a name for this value constraint.",
+      "emptyControlledTerms": "Select at least one controlled-term source."
+    },
+    "annotations": {
+      "key": "Annotation property",
+      "keyPlaceholder": "Property IRI or CURIE",
+      "kind": "Annotation value kind",
+      "literal": "Literal text",
+      "iri": "IRI reference",
+      "value": "Annotation value",
+      "valuePlaceholder": "Value or IRI",
+      "remove": "Remove",
+      "empty": "No annotations recorded.",
+      "add": "Add annotation"
+    },
+    "metadata": {
+      "id": "Identifier",
+      "unsaved": "Not yet saved",
+      "datatype": "Value constraint type",
+      "createdOn": "Created on",
+      "lastUpdatedOn": "Last updated on",
+      "none": "None",
+      "identifier": "Schema identifier",
+      "language": "Language",
+      "languagePlaceholder": "e.g. en"
+    },
+    "exchange": {
+      "copied": "Copied to clipboard."
+    },
+    "switchDialog": {
+      "title": "Switch value constraint type?",
+      "body": "Switching to {{family}} clears the rules entered for the current value constraint type.",
+      "cancel": "Keep current type",
+      "confirm": "Switch value constraint type"
+    }
+  }
+}

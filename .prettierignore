@@ -1,0 +1,15 @@
+# Prettier also skips what .gitignore lists, which covers the build output and the test reports.
+
+# Copies of a source kept elsewhere, left as that source writes them. `cedarcli check
+# design-tokens --sync-surfaces` generates the two browser modules, the terminology server's
+# generator writes the link types, and the Vitest reporter is vendored from
+# `cedar-development/ops/testing/reporters/vitest.mjs`.
+browser/tests/*.generated.mjs
+src/app/search/generated/
+scripts/test-monitor-vitest.mjs
+
+# The Contributor Covenant, kept byte for byte as CEE carries it.
+CODE_OF_CONDUCT.md
+
+# npm writes the lockfiles.
+package-lock.json

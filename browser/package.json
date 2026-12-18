@@ -1,0 +1,20 @@
+{
+  "name": "cedar-embeddable-value-constraint-designer-browser",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Behaviour tests that drive the built value constraint designer and term picker in a real browser",
+  "engines": {
+    "node": "^24.15.0"
+  },
+  "scripts": {
+    "test": "playwright test",
+    "report": "playwright show-report",
+    "test:unicode": "playwright test --config playwright.unicode.config.ts"
+  },
+  "allowScripts": {},
+  "devDependencies": {
+    "@axe-core/playwright": "4.13.0",
+    "@playwright/test": "1.66.0"
+  }
+}
