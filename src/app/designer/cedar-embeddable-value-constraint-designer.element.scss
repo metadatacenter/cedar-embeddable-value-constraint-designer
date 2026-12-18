@@ -61,6 +61,28 @@ textarea[cevcdWrappingName] {
   margin: 0 auto;
 }
 
+:host(.cevcd-preview-mode) {
+  .vc-shell {
+    padding: 0;
+    max-width: none;
+  }
+  .vc-editor {
+    background: transparent;
+    border: 0;
+    border-radius: 0;
+  }
+  .vc-tabs {
+    padding: 0;
+  }
+  .vc-panel {
+    padding: var(--cedar-space-3) 0 0;
+  }
+}
+
+.vc-preview-description {
+  margin: 0 0 var(--cedar-space-3);
+}
+
 .validation-summary {
   @include patterns.validation-summary;
   margin-bottom: var(--cedar-space-3);

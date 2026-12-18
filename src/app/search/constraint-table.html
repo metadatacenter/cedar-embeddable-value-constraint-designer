@@ -1,5 +1,11 @@
-<section class="constraint-set" [attr.aria-label]="'table.label' | translate">
+<section
+  class="constraint-set"
+  [class.constraint-set--readonly]="readOnly()"
+  [attr.aria-label]="'table.label' | translate"
+>
+  @if (!readOnly()) {
   <h2>{{ 'table.heading' | translate }}</h2>
+  }
   <table class="constraint-table">
     <thead>
       <tr>

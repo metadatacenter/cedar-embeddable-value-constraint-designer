@@ -98,7 +98,10 @@ interface DurationBoundView {
     TranslatePipe,
   ],
   viewProviders: [provideLocalization()],
-  host: { '[class.cevcd-read-only]': 'locked()' },
+  host: {
+    '[class.cevcd-read-only]': 'locked()',
+    '[class.cevcd-preview-mode]': 'previewMode()',
+  },
   styleUrls: ['./cedar-embeddable-value-constraint-designer.element.scss'],
   templateUrl: './cedar-embeddable-value-constraint-designer.element.html',
 })
@@ -111,6 +114,7 @@ export class CedarEmbeddableValueConstraintDesignerElementComponent {
   readonly durationUnits = durationUnits;
   readonly publicationStatusLabel = publicationStatusLabel;
   readonly terminologyBaseUrl = signal<string | null>(null);
+  readonly previewMode = signal(false);
 
   readonly draft = signal<ValueConstraintDraft>(newValueConstraintDraft('iri'));
   private readonly baseline = signal<string>(JsonSourcePolicy.stringify(newValueConstraintDraft('iri')));
@@ -294,6 +298,7 @@ export class CedarEmbeddableValueConstraintDesignerElementComponent {
 
   @Input() set config(value: CevcdConfig | null) {
     this.terminologyBaseUrl.set(value?.terminologyBaseUrl ?? null);
+    this.previewMode.set(Boolean(value?.previewMode));
   }
 
   @Input()

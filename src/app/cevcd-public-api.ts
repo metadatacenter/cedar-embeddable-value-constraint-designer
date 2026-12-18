@@ -57,6 +57,11 @@ export interface CevcdConfig {
    * Unset or invalid, controlled-term search fails closed without issuing network requests.
    */
   terminologyBaseUrl?: string;
+  /**
+   * Embedding with a host-provided heading (for example, Workspace's preview dialog).
+   * Hides CEVCD's identity header card and outer frame while keeping the description and tabs.
+   */
+  previewMode?: boolean;
 }
 
 /** Options for adopting a saved value constraint without resetting inspection state. */

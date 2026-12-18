@@ -71,6 +71,12 @@
   }
 }
 
+.constraint-set--readonly {
+  padding: 0;
+  border-bottom: 0;
+  max-height: none;
+}
+
 .constraint-table {
   width: 100%;
   border: 1px solid var(--_cetp-color-border);
@@ -87,7 +93,7 @@
   th:first-child {
     width: 48%;
   }
-  th:last-child {
+  th:nth-child(3) {
     width: 40px;
   }
   td {

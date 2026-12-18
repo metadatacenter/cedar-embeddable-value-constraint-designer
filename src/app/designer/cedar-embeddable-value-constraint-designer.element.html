@@ -19,8 +19,7 @@
       }
     </ul>
   </details>
-  }
-
+  } @if (!previewMode()) {
   <div class="vc-header-card">
     <span class="vc-type-label">{{ 'valueConstraint.typeLabel' | translate }}</span>
     <div class="vc-header-card__body">
@@ -114,6 +113,9 @@
       </div>
     </div>
   </div>
+  } @else if (draft().description.trim()) {
+  <p class="vc-description-text vc-preview-description">{{ draft().description }}</p>
+  }
 
   <section class="vc-editor" [attr.aria-label]="'valueConstraint.label' | translate">
     <nav class="vc-tabs" role="tablist" [attr.aria-label]="'valueConstraint.tabs.label' | translate">

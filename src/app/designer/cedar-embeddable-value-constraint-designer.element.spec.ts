@@ -505,5 +505,20 @@ describe('CedarEmbeddableValueConstraintDesignerElementComponent', () => {
       expect(text(summary?.querySelector('summary'))).toBe('Validation issues (1)');
       expect(text(summary?.querySelector('li'))).toContain('The stored minimum is below the policy.');
     });
+
+    it('hides the identity header card and keeps the description in previewMode', () => {
+      const fixture = createComponent();
+      const comp = fixture.componentInstance;
+      comp.config = { previewMode: true };
+      showPublished(fixture, 'text', { minLength: 2, description: 'Short study code' });
+      const shadow = root(fixture);
+
+      expect(fixture.nativeElement.classList.contains('cevcd-preview-mode')).toBe(true);
+      expect(shadow.querySelector('.vc-header-card')).toBeNull();
+      expect(text(shadow.querySelector('.vc-preview-description'))).toBe('Short study code');
+
+      showPublished(fixture, 'text', { minLength: 2, description: '' });
+      expect(shadow.querySelector('.vc-preview-description')).toBeNull();
+    });
   });
 });
