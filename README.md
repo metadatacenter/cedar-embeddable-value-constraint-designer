@@ -40,6 +40,16 @@ Or use the host-fonts variant when the host page already registers `@org.metadat
 </script>
 ```
 
+A controlled-term value constraint can also reference other published value constraints, admit only the terms that every member of an intersection group admits, and exclude terms or whole value constraints. A curator names a referenced value constraint by its IRI and exact version. When the host supplies `searchValueConstraints`, the designer searches with it instead and offers only results whose `status` is `bibo:published` and whose `datatype` is `iri`.
+
+```js
+designer.config = {
+  terminologyBaseUrl: '/terminology/',
+  // Resolves to [{ id, version, name, status, datatype }, …].
+  searchValueConstraints: (query) => fetchPublishedValueConstraints(query),
+};
+```
+
 ### Sibling Term Picker (`<cedar-embeddable-term-picker>`)
 
 ```html

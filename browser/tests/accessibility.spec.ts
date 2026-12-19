@@ -813,3 +813,92 @@ for (const [kind, selector] of Object.entries({
     await propertyDetail(page, true);
     await hoveredAndFocused(page, kind, picker(page).locator(selector).first());
   });
+
+test("the value constraint designer's composition, its Exclude section, its dialogs and their published form", async ({
+  page,
+}) => {
+  await stubSearch(page, () => ANSWER);
+  await stubHierarchy(page, () => null);
+  await page.goto('/');
+  const tumours = 'https://repo.metadatacenter.org/value-constraints/88888888-8888-4888-8888-888888888888';
+  const benign = 'https://repo.metadatacenter.org/value-constraints/99999999-9999-4999-8999-999999999999';
+  const melanoma = {
+    sourceType: 'ontology-term',
+    sourceId: 'http://purl.obolibrary.org/obo/DOID_1909',
+    sourceName: 'melanoma',
+    label: 'melanoma',
+    ontologyId: 'DOID',
+    source: 'DOID',
+    sourceSystem: 'bioportal',
+    termType: 'OntologyClass',
+  };
+  // A stored draft composing every way the designer offers: a reference, a group and exclusions.
+  await page.evaluate(
+    async ({ tumours, benign, melanoma }) => {
+      await customElements.whenDefined('cedar-embeddable-value-constraint-designer');
+      document.body.innerHTML = '';
+      const el = document.createElement('cedar-embeddable-value-constraint-designer') as HTMLElement & {
+        config: object;
+        loadArtifact: (source: string) => void;
+      };
+      el.config = { terminologyBaseUrl: '/' };
+      document.body.appendChild(el);
+      el.loadArtifact(
+        [
+          'type: value-constraint',
+          'id: "https://repo.metadatacenter.org/value-constraints/77777777-7777-4777-8777-777777777777"',
+          'name: "Composed neoplasms"',
+          'status: draft',
+          'version: 0.0.1',
+          'modelVersion: 1.7.0',
+          'datatype: iri',
+          'values:',
+          '  - type: reference',
+          `    id: "${tumours}"`,
+          '    version: "1.0.0"',
+          '  - type: intersection',
+          '    of:',
+          '      - type: class',
+          '        sourceSystem: "bioportal"',
+          '        sourceAcronym: "DOID"',
+          `        termIri: "${melanoma.sourceId}"`,
+          '        termType: class',
+          '        termLabel: "melanoma"',
+          '      - type: reference',
+          `        id: "${tumours}"`,
+          '        version: "1.0.0"',
+          'exclude:',
+          '  - type: reference',
+          `    id: "${benign}"`,
+          '    version: "2.0.0"',
+          '',
+        ].join('\n'),
+      );
+    },
+    { tumours, benign, melanoma },
+  );
+  const host = page.locator('cedar-embeddable-value-constraint-designer');
+  await expect(host.locator('details.vc-exclude')).toHaveAttribute('open', '');
+  await expect(host.locator('.vc-intersection-card')).toBeVisible();
+  await expectAccessible(page, 'composition while editing');
+
+  await host.getByRole('button', { name: 'Reference value constraint…' }).last().click();
+  const referenceDialog = host.locator('dialog.vc-reference-dialog');
+  await referenceDialog.getByLabel('Version').fill('latest');
+  await referenceDialog.getByRole('button', { name: 'Add reference' }).click();
+  await expect(referenceDialog.locator('.ced-field-error')).toBeVisible();
+  await expectAccessible(page, 'reference dialog with an error');
+  await referenceDialog.getByRole('button', { name: 'Cancel' }).click();
+
+  await host.locator('details.vc-exclude').getByRole('button', { name: 'Choose excluded terms…' }).click();
+  await expect(host.locator('dialog.vc-term-dialog cetp-term-picker input[type=search]')).toBeVisible();
+  await expectAccessible(page, 'excluded-term dialog');
+  await host.locator('dialog.vc-term-dialog').getByRole('button', { name: 'Cancel' }).click();
+
+  await host.evaluate((node) => {
+    const el = node as HTMLElement & { readOnly: boolean };
+    el.readOnly = true;
+  });
+  await expect(host.locator('.vc-composition--readonly')).toBeVisible();
+  await expectAccessible(page, 'published composition');
+});

@@ -15,6 +15,7 @@ import {
   viewChild,
   ViewEncapsulation,
 } from '@angular/core';
+import { NgTemplateOutlet } from '@angular/common';
 import { TranslatePipe } from '@ngx-translate/core';
 import {
   DurationPolicy,
@@ -33,12 +34,14 @@ import {
   CevcdValidationIssue,
   CevcdValidationReport,
   CevcdValueConstraintFamily,
+  CevcdValueConstraintSummary,
 } from '../cevcd-public-api';
 import { CedarEmbeddableTermPicker } from '../cedar-embeddable-term-picker';
 import { FontRegistrar } from '../font-registrar/font-registrar';
 import { countKey, languageOf, Localizer, provideLocalization } from '../i18n/localization';
 import { Icon } from '../icon';
-import type { ControlledTermSet } from '../search/constraint-set';
+import { constraintKind, constraintLabel } from '../search/constraint-presentation';
+import type { ControlledTermConfig, ControlledTermSet } from '../search/constraint-set';
 import type { SearchKind } from '../search/search-types';
 import { DurationInputComponent, durationUnits } from './controls/duration-input.component';
 import { TemporalRulesComponent } from './controls/temporal-rules.component';
@@ -46,10 +49,17 @@ import { WrappingNameDirective } from './controls/wrapping-name.directive';
 import {
   buildValueConstraint,
   defaultGranularityForTemporal,
+  draftComposes,
+  draftExcludes,
   draftHasRules,
+  draftHasValues,
+  type IntersectionGroupDraft,
+  liftOntologyExclusions,
   newValueConstraintDraft,
   NUMERIC_TYPES,
   readValueConstraint,
+  referenceError,
+  referenceKey,
   resetDraftRulesForFamily,
   TemporalDatatype,
   TemporalGranularity,
@@ -57,6 +67,7 @@ import {
   ValueConstraintAnnotation,
   ValueConstraintDraft,
   ValueConstraintFamilyId,
+  type ValueConstraintReferenceDraft,
   valueConstraintToJson,
   valueConstraintToYaml,
 } from './model/value-constraint-draft';
@@ -83,6 +94,29 @@ interface DurationBoundView {
   readonly readable: string | null;
 }
 
+/** Which list a composition edit applies to: `values` or the top-level `exclude`. */
+type CompositionScope = 'include' | 'exclude';
+
+/**
+ * Where a chosen reference or set of terms goes: a scope's top-level list, or one of its
+ * intersection groups, counted from 0.
+ */
+interface CompositionTarget {
+  readonly scope: CompositionScope;
+  readonly group: number | null;
+}
+
+/** Why a search result cannot be referenced, as the last segment of its translation key. */
+type UnavailableReason = 'selfReference' | 'notPublished' | 'notCoded' | 'duplicate';
+
+/** One search result as the reference dialog offers it. */
+interface ReferenceCandidate {
+  readonly summary: CevcdValueConstraintSummary;
+  readonly unavailable: UnavailableReason | null;
+}
+
+type ReferenceSearchState = 'idle' | 'searching' | 'failed' | 'done';
+
 @Component({
   selector: 'cevcd-designer',
   standalone: true,
@@ -96,6 +130,7 @@ interface DurationBoundView {
     TemporalRulesComponent,
     WrappingNameDirective,
     TranslatePipe,
+    NgTemplateOutlet,
   ],
   viewProviders: [provideLocalization()],
   host: {
@@ -130,7 +165,36 @@ export class CedarEmbeddableValueConstraintDesignerElementComponent {
   readonly importError = signal<string | null>(null);
   readonly copyNotice = signal<string | null>(null);
 
+  /** The host's search over published value constraints, when it offers one. */
+  readonly searchValueConstraints = signal<CevcdConfig['searchValueConstraints'] | null>(null);
+  /** Whether the Exclude section is open. It opens by itself for a draft that excludes anything. */
+  readonly excludeExpanded = signal(false);
+  /** Where the reference dialog's choice goes, while the dialog is open. */
+  readonly referenceTarget = signal<CompositionTarget | null>(null);
+  readonly referenceQuery = signal('');
+  readonly referenceSearchState = signal<ReferenceSearchState>('idle');
+  readonly referenceResults = signal<readonly ReferenceCandidate[]>([]);
+  readonly manualReferenceId = signal('');
+  readonly manualReferenceVersion = signal('');
+  /** The translation key of the reference dialog's message about the reference it was given. */
+  readonly referenceErrorKey = signal<string | null>(null);
+  /** Where the term dialog's chosen terms go, while the dialog is open. */
+  readonly termTarget = signal<CompositionTarget | null>(null);
+  /** The terms the term dialog opens on: those its target already holds. */
+  readonly termDialogSet = signal<ControlledTermSet>({ constraints: [], actions: [] });
+  /** The intersection group the author has just added, removed again if they choose no terms for it. */
+  private newGroup: number | null = null;
+  private referenceSearchRun = 0;
+
+  readonly constraintKind = constraintKind;
+  readonly constraintLabel = constraintLabel;
+  readonly referenceKey = referenceKey;
+  readonly composes = computed(() => draftComposes(this.draft()));
+  readonly excludes = computed(() => draftExcludes(this.draft()));
+
   private readonly switchDialog = viewChild<ElementRef<HTMLDialogElement>>('switchDialog');
+  private readonly referenceDialog = viewChild<ElementRef<HTMLDialogElement>>('referenceDialog');
+  private readonly termDialog = viewChild<ElementRef<HTMLDialogElement>>('termDialog');
 
   readonly locked = computed(() => this.hostReadOnly() || this.draft().status === 'bibo:published');
 
@@ -235,7 +299,7 @@ export class CedarEmbeddableValueConstraintDesignerElementComponent {
       }
     }
 
-    if (current.family === 'iri' && current.controlledTermSet.constraints.length === 0) {
+    if (current.family === 'iri' && !draftHasValues(current)) {
       issues.push({
         nodeId: 0,
         path: [],
@@ -253,14 +317,16 @@ export class CedarEmbeddableValueConstraintDesignerElementComponent {
         buildValueConstraint(nameBlank ? { ...current, name: 'Placeholder' } : current);
       } catch (error: unknown) {
         const raw = error instanceof Error ? error.message : String(error);
-        const translated = raw.startsWith('annotations.') || raw.startsWith('errors.') ? this.localizer.t(raw) : raw;
+        const composition = raw.startsWith('valueConstraint.composition.');
+        const translated =
+          composition || raw.startsWith('annotations.') || raw.startsWith('errors.') ? this.localizer.t(raw) : raw;
         issues.push({
           nodeId: 0,
           path: [],
           label: this.localizer.t('valueConstraint.tabs.rules'),
-          setting: 'rules',
+          setting: composition ? 'composition' : 'rules',
           tab: 'rules',
-          code: 'invalidRules',
+          code: composition ? 'invalidComposition' : 'invalidRules',
           message: translated,
           severity: 'error',
           source: 'model',
@@ -299,6 +365,8 @@ export class CedarEmbeddableValueConstraintDesignerElementComponent {
   @Input() set config(value: CevcdConfig | null) {
     this.terminologyBaseUrl.set(value?.terminologyBaseUrl ?? null);
     this.previewMode.set(Boolean(value?.previewMode));
+    const search = value?.searchValueConstraints;
+    this.searchValueConstraints.set(typeof search === 'function' ? search : null);
   }
 
   @Input()
@@ -344,6 +412,8 @@ export class CedarEmbeddableValueConstraintDesignerElementComponent {
     this.controlledTermsTouched.set(true);
     this.pendingFamilySwitch.set(null);
     this.importError.set(null);
+    this.closeCompositionDialogs();
+    this.excludeExpanded.set(draftExcludes(parsed));
     this.activeTab.set(keepTab);
   };
 
@@ -357,6 +427,8 @@ export class CedarEmbeddableValueConstraintDesignerElementComponent {
     this.controlledTermsTouched.set(false);
     this.pendingFamilySwitch.set(null);
     this.importError.set(null);
+    this.closeCompositionDialogs();
+    this.excludeExpanded.set(false);
     this.activeTab.set('rules');
   };
 
@@ -421,18 +493,22 @@ export class CedarEmbeddableValueConstraintDesignerElementComponent {
           // Validation already tracks invalid rule combinations.
         }
       },
-      () => {
-        const dialog = this.switchDialog()?.nativeElement;
-        if (this.pendingFamilySwitch() && dialog && !dialog.open) {
-          dialog.showModal();
-        } else if (!this.pendingFamilySwitch() && dialog?.open) {
-          dialog.close();
-        }
-      },
+      () => this.syncDialog(this.switchDialog(), this.pendingFamilySwitch() !== null),
+      () => this.syncDialog(this.referenceDialog(), this.referenceTarget() !== null),
+      () => this.syncDialog(this.termDialog(), this.termTarget() !== null),
     ]) {
       const ref = effect(callback, { injector });
       destroyRef.onDestroy(() => ref.destroy());
     }
+  }
+
+  /** Opens a modal dialog that should be open, and closes one that should not. */
+  private syncDialog(ref: ElementRef<HTMLDialogElement> | undefined, wanted: boolean): void {
+    const dialog = ref?.nativeElement;
+    if (!dialog) return;
+    // jsdom has no modal dialogs, and a dialog it cannot open is still in the tree to inspect.
+    if (wanted && !dialog.open && typeof dialog.showModal === 'function') dialog.showModal();
+    else if (!wanted && dialog.open) dialog.close();
   }
 
   protected validationSummaryText(count: number): string {
@@ -492,6 +568,8 @@ export class CedarEmbeddableValueConstraintDesignerElementComponent {
   }
 
   private applyFamilyChange(family: ValueConstraintFamilyId): void {
+    this.closeCompositionDialogs();
+    this.excludeExpanded.set(false);
     this.durationDrafts.set({});
     this.hostFindings.set([]);
     this.controlledTermsTouched.set(false);
@@ -502,7 +580,239 @@ export class CedarEmbeddableValueConstraintDesignerElementComponent {
     if (this.locked()) return;
     if (!detail || !Array.isArray(detail.constraints)) return;
     this.controlledTermsTouched.set(true);
-    this.patchDraft({ controlledTermSet: JsonSourcePolicy.clone(detail) });
+    // A standalone value constraint states exclusions only in its top-level list.
+    const next = liftOntologyExclusions({ ...this.draft(), controlledTermSet: JsonSourcePolicy.clone(detail) });
+    if (draftExcludes(next)) this.excludeExpanded.set(true);
+    this.patchDraft({ controlledTermSet: next.controlledTermSet, exclude: next.exclude });
+  }
+
+  /** The intersection groups of one scope. */
+  intersectionsOf(scope: CompositionScope): readonly IntersectionGroupDraft[] {
+    const current = this.draft();
+    return scope === 'include' ? current.intersections : current.exclude.intersections;
+  }
+
+  /** The references a target holds, so a revision it already names is not offered twice. */
+  private referencesAt(target: CompositionTarget): readonly ValueConstraintReferenceDraft[] {
+    const current = this.draft();
+    if (target.group !== null) {
+      return (this.intersectionsOf(target.scope)[target.group]?.of ?? []).flatMap((operand) =>
+        operand.kind === 'reference' ? [operand.reference] : [],
+      );
+    }
+    return target.scope === 'include' ? current.references : current.exclude.references;
+  }
+
+  private patchIntersections(scope: CompositionScope, groups: IntersectionGroupDraft[]): void {
+    if (scope === 'include') this.patchDraft({ intersections: groups });
+    else this.patchDraft({ exclude: { ...this.draft().exclude, intersections: groups } });
+  }
+
+  addIntersectionGroup(): void {
+    if (this.locked()) return;
+    const groups = [...this.draft().intersections, { of: [] }];
+    this.patchIntersections('include', groups);
+    this.newGroup = groups.length - 1;
+    this.openTermDialog({ scope: 'include', group: groups.length - 1 });
+  }
+
+  removeIntersectionGroup(scope: CompositionScope, index: number): void {
+    if (this.locked()) return;
+    this.patchIntersections(
+      scope,
+      this.intersectionsOf(scope).filter((_, i) => i !== index),
+    );
+  }
+
+  removeOperand(scope: CompositionScope, group: number, operand: number): void {
+    if (this.locked()) return;
+    this.patchIntersections(
+      scope,
+      this.intersectionsOf(scope).map((entry, i) =>
+        i === group ? { of: entry.of.filter((_, j) => j !== operand) } : entry,
+      ),
+    );
+  }
+
+  removeReference(scope: CompositionScope, index: number): void {
+    if (this.locked()) return;
+    const current = this.draft();
+    if (scope === 'include') {
+      this.patchDraft({ references: current.references.filter((_, i) => i !== index) });
+    } else {
+      this.patchDraft({
+        exclude: { ...current.exclude, references: current.exclude.references.filter((_, i) => i !== index) },
+      });
+    }
+  }
+
+  removeExcludedTerm(index: number): void {
+    if (this.locked()) return;
+    const exclude = this.draft().exclude;
+    this.patchDraft({ exclude: { ...exclude, terms: exclude.terms.filter((_, i) => i !== index) } });
+  }
+
+  onExcludeToggle(event: Event): void {
+    this.excludeExpanded.set((event.target as HTMLDetailsElement).open);
+  }
+
+  openReferenceDialog(target: CompositionTarget): void {
+    if (this.locked()) return;
+    this.referenceQuery.set('');
+    this.referenceResults.set([]);
+    this.referenceSearchState.set('idle');
+    this.manualReferenceId.set('');
+    this.manualReferenceVersion.set('');
+    this.referenceErrorKey.set(null);
+    this.referenceTarget.set(target);
+  }
+
+  closeReferenceDialog(): void {
+    this.referenceSearchRun++;
+    this.referenceTarget.set(null);
+  }
+
+  /** Why a search result cannot be referenced from the open dialog's target, or null when it can. */
+  private unavailableReason(summary: CevcdValueConstraintSummary): UnavailableReason | null {
+    const target = this.referenceTarget();
+    const selfId = this.draft().id;
+    if (selfId !== null && summary.id === selfId) return 'selfReference';
+    if (summary.status !== 'bibo:published') return 'notPublished';
+    if (summary.datatype !== 'iri') return 'notCoded';
+    if (target && this.referencesAt(target).some((entry) => referenceKey(entry) === referenceKey(summary))) {
+      return 'duplicate';
+    }
+    return null;
+  }
+
+  async runReferenceSearch(): Promise<void> {
+    const search = this.searchValueConstraints();
+    if (!search || this.referenceTarget() === null) return;
+    const run = ++this.referenceSearchRun;
+    this.referenceSearchState.set('searching');
+    this.referenceErrorKey.set(null);
+    try {
+      const found = await search(this.referenceQuery().trim());
+      if (run !== this.referenceSearchRun) return;
+      const summaries = Array.isArray(found) ? found : [];
+      this.referenceResults.set(
+        summaries
+          .filter((summary) => typeof summary?.id === 'string' && typeof summary?.version === 'string')
+          .map((summary) => ({ summary: { ...summary }, unavailable: this.unavailableReason(summary) })),
+      );
+      this.referenceSearchState.set('done');
+    } catch {
+      if (run !== this.referenceSearchRun) return;
+      this.referenceResults.set([]);
+      this.referenceSearchState.set('failed');
+    }
+  }
+
+  chooseReference(candidate: ReferenceCandidate): void {
+    if (candidate.unavailable !== null) return;
+    const { id, version, name } = candidate.summary;
+    this.addReference({ id, version, ...(name?.trim() ? { name: name.trim() } : {}) });
+  }
+
+  addManualReference(): void {
+    this.addReference({ id: this.manualReferenceId().trim(), version: this.manualReferenceVersion().trim() });
+  }
+
+  /** Adds a reference to the open dialog's target, or says why it cannot. */
+  addReference(reference: ValueConstraintReferenceDraft): boolean {
+    const target = this.referenceTarget();
+    if (this.locked() || target === null) return false;
+    const error =
+      referenceError(reference, this.draft().id) ??
+      (this.referencesAt(target).some((entry) => referenceKey(entry) === referenceKey(reference))
+        ? 'valueConstraint.composition.errors.duplicate'
+        : null);
+    if (error) {
+      this.referenceErrorKey.set(error);
+      return false;
+    }
+    const current = this.draft();
+    if (target.group !== null) {
+      this.patchIntersections(
+        target.scope,
+        this.intersectionsOf(target.scope).map((group, i) =>
+          i === target.group ? { of: [...group.of, { kind: 'reference', reference }] } : group,
+        ),
+      );
+    } else if (target.scope === 'include') {
+      this.patchDraft({ references: [...current.references, reference] });
+    } else {
+      this.patchDraft({ exclude: { ...current.exclude, references: [...current.exclude.references, reference] } });
+    }
+    this.controlledTermsTouched.set(true);
+    if (target.group === this.newGroup) this.newGroup = null;
+    this.closeReferenceDialog();
+    return true;
+  }
+
+  openTermDialog(target: CompositionTarget): void {
+    if (this.locked()) return;
+    const terms: ControlledTermConfig[] =
+      target.group !== null
+        ? (this.intersectionsOf(target.scope)[target.group]?.of ?? []).flatMap((operand) =>
+            operand.kind === 'term' ? [operand.term] : [],
+          )
+        : target.scope === 'exclude'
+          ? this.draft().exclude.terms
+          : this.draft().controlledTermSet.constraints;
+    this.termDialogSet.set({ constraints: JsonSourcePolicy.clone(terms), actions: [] });
+    this.termTarget.set(target);
+  }
+
+  /** Closes the term dialog. A group just added that still has no operands leaves with it. */
+  closeTermDialog(): void {
+    const added = this.newGroup;
+    this.newGroup = null;
+    this.termTarget.set(null);
+    if (added !== null && this.draft().intersections[added]?.of.length === 0) {
+      this.removeIntersectionGroup('include', added);
+    }
+  }
+
+  /** Replaces the terms the term dialog's target holds with the ones the author chose. */
+  onTermDialogSelected(detail: ControlledTermSet): void {
+    const target = this.termTarget();
+    if (this.locked() || target === null || !detail || !Array.isArray(detail.constraints)) return;
+    const terms = JsonSourcePolicy.clone(detail.constraints).map((term) => {
+      if (term.sourceType !== 'ontology' || !term.exclusions) return term;
+      const rest = { ...term };
+      delete rest.exclusions;
+      return rest;
+    });
+    if (target.group !== null) {
+      this.patchIntersections(
+        target.scope,
+        this.intersectionsOf(target.scope).map((group, i) =>
+          i === target.group
+            ? {
+                of: [
+                  ...terms.map((term) => ({ kind: 'term' as const, term })),
+                  ...group.of.filter((operand) => operand.kind === 'reference'),
+                ],
+              }
+            : group,
+        ),
+      );
+    } else if (target.scope === 'exclude') {
+      this.patchDraft({ exclude: { ...this.draft().exclude, terms } });
+    } else {
+      this.patchDraft({ controlledTermSet: { ...this.draft().controlledTermSet, constraints: terms } });
+    }
+    this.controlledTermsTouched.set(true);
+    this.newGroup = null;
+    this.termTarget.set(null);
+  }
+
+  private closeCompositionDialogs(): void {
+    this.newGroup = null;
+    this.referenceSearchRun++;
+    this.referenceTarget.set(null);
+    this.termTarget.set(null);
   }
 
   onNumberInput(field: 'minLength' | 'maxLength' | 'decimalPlaces', raw: string): void {
@@ -636,6 +946,8 @@ export class CedarEmbeddableValueConstraintDesignerElementComponent {
       });
       this.importError.set(null);
       this.importText.set('');
+      this.closeCompositionDialogs();
+      this.excludeExpanded.set(draftExcludes(parsed));
       this.activeTab.set('rules');
     } catch (error: unknown) {
       this.importError.set(error instanceof Error ? error.message : String(error));

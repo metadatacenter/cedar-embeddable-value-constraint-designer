@@ -474,6 +474,58 @@
       },
       "negativeDuration": "mínusz {{amount}}",
       "noRules": "Nincs beállított opcionális szabály."
+    },
+    "composition": {
+      "references": "Hivatkozott értékmegkötések",
+      "referenceKind": "értékmegkötés",
+      "versionBadge": "{{version}} verzió",
+      "addReference": "Értékmegkötés hivatkozása…",
+      "addGroup": "Metszetcsoport hozzáadása…",
+      "allOf": "Mindegyik:",
+      "allOfHint": "Csak azokat a fogalmakat engedi meg, amelyeket minden operandus megenged.",
+      "excluding": "Kizárva:",
+      "groupLabel": "{{number}}. metszetcsoport",
+      "removeGroup": "A(z) {{number}}. metszetcsoport eltávolítása",
+      "removeGroupShort": "Csoport eltávolítása",
+      "chooseTerms": "Fogalmak kiválasztása…",
+      "remove": "Eltávolítás",
+      "removeItem": "{{name}} eltávolítása",
+      "exclude": {
+        "summary": "Fogalmak vagy értékmegkötések kizárása…",
+        "heading": "Kizárt fogalmak és értékmegkötések",
+        "empty": "Semmi sincs kizárva.",
+        "chooseTerms": "Kizárt fogalmak kiválasztása…",
+        "addReference": "Értékmegkötés kizárása…"
+      },
+      "dialog": {
+        "referenceTitle": "Közzétett értékmegkötés hivatkozása",
+        "excludeTitle": "Közzétett értékmegkötés kizárása",
+        "groupTermsTitle": "A metszetcsoport fogalmainak kiválasztása",
+        "excludeTermsTitle": "Kizárt fogalmak kiválasztása",
+        "search": "Keresés a közzétett értékmegkötések között",
+        "searchPlaceholder": "Az értékmegkötés neve",
+        "searchAction": "Keresés",
+        "searching": "Keresés…",
+        "searchFailed": "A keresés nem sikerült. Próbálja újra.",
+        "noResults": "Nincs egyező értékmegkötés.",
+        "select": "Kiválasztás",
+        "selectItem": "{{name}} kiválasztása, {{version}} verzió",
+        "manualHint": "Adja meg egy közzétett ellenőrzött fogalmú értékmegkötés IRI-jét és pontos verzióját.",
+        "id": "Az értékmegkötés IRI-je",
+        "version": "Verzió",
+        "versionPlaceholder": "pl. 1.0.0",
+        "add": "Hivatkozás hozzáadása",
+        "cancel": "Mégse"
+      },
+      "errors": {
+        "intersectionOperands": "Egy metszetcsoportnak legalább két operandusra van szüksége.",
+        "selfReference": "Egy értékmegkötés nem hivatkozhat önmagára.",
+        "notPublished": "Csak közzétett változatra lehet hivatkozni.",
+        "notCoded": "Csak ellenőrzött fogalmú értékmegkötésre lehet hivatkozni.",
+        "duplicate": "Ez a változat már szerepel a listában.",
+        "invalidId": "Adja meg egy értékmegkötés IRI-jét, például https://repo.metadatacenter.org/value-constraints/….",
+        "invalidVersion": "Adjon meg pontos verziót, például 1.0.0."
+      }
     }
   }
 }

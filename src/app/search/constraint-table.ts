@@ -68,6 +68,10 @@ export class ConstraintTableComponent {
   readonly errorId = input<string | null>(null);
   /** The term IRIs the picker has seen marked obsolete, so the table can warn about a set naming one. */
   readonly obsoleteTerms = input<ReadonlySet<string>>(new Set());
+  /** Whether ontology rows offer and show per-ontology exclusions. */
+  readonly ontologyExclusions = input(true);
+  /** Whether the table offers and states the inactive-term policy, and warns about obsolete terms. */
+  readonly inactivePolicy = input(true);
   readonly removed = output<number>();
   readonly actionRemoved = output<number>();
   readonly depthChanged = output<{ index: number; depth: number }>();
@@ -239,6 +243,7 @@ export class ConstraintTableComponent {
   }
 
   protected exclusionsOf(c: ControlledTermConfig): readonly string[] {
+    if (c.sourceType === 'ontology' && !this.ontologyExclusions()) return [];
     if ((c.sourceType === 'ontology' || c.sourceType === 'value-set') && Array.isArray(c.exclusions)) {
       return c.exclusions;
     }

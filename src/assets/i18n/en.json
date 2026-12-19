@@ -474,6 +474,58 @@
       },
       "negativeDuration": "minus {{amount}}",
       "noRules": "No optional rules are set."
+    },
+    "composition": {
+      "references": "Referenced value constraints",
+      "referenceKind": "value constraint",
+      "versionBadge": "Version {{version}}",
+      "addReference": "Reference value constraint…",
+      "addGroup": "Add intersection group…",
+      "allOf": "All of:",
+      "allOfHint": "Admits only the terms that every operand admits.",
+      "excluding": "Excluding:",
+      "groupLabel": "Intersection group {{number}}",
+      "removeGroup": "Remove intersection group {{number}}",
+      "removeGroupShort": "Remove group",
+      "chooseTerms": "Choose terms…",
+      "remove": "Remove",
+      "removeItem": "Remove {{name}}",
+      "exclude": {
+        "summary": "Exclude terms or value constraints…",
+        "heading": "Excluded terms and value constraints",
+        "empty": "Nothing is excluded.",
+        "chooseTerms": "Choose excluded terms…",
+        "addReference": "Exclude value constraint…"
+      },
+      "dialog": {
+        "referenceTitle": "Reference a published value constraint",
+        "excludeTitle": "Exclude a published value constraint",
+        "groupTermsTitle": "Choose the terms of the intersection group",
+        "excludeTermsTitle": "Choose excluded terms",
+        "search": "Search published value constraints",
+        "searchPlaceholder": "Value constraint name",
+        "searchAction": "Search",
+        "searching": "Searching…",
+        "searchFailed": "The search failed. Try again.",
+        "noResults": "No value constraints match.",
+        "select": "Select",
+        "selectItem": "Select {{name}}, version {{version}}",
+        "manualHint": "Enter the IRI and exact version of a published controlled-term value constraint.",
+        "id": "Value constraint IRI",
+        "version": "Version",
+        "versionPlaceholder": "e.g. 1.0.0",
+        "add": "Add reference",
+        "cancel": "Cancel"
+      },
+      "errors": {
+        "intersectionOperands": "An intersection group needs at least two operands.",
+        "selfReference": "A value constraint cannot reference itself.",
+        "notPublished": "Only a published revision can be referenced.",
+        "notCoded": "Only a controlled-term value constraint can be referenced.",
+        "duplicate": "This revision is already listed.",
+        "invalidId": "Enter a value constraint IRI, such as https://repo.metadatacenter.org/value-constraints/….",
+        "invalidVersion": "Enter an exact version, such as 1.0.0."
+      }
     }
   }
 }

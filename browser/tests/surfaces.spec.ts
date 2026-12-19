@@ -230,6 +230,48 @@ const scenarios: Record<string, (page: Page) => Promise<void>> = {
     await host.getByRole('button', { name: 'Numeric', exact: true }).click();
     await host.locator('dialog.vc-confirm-dialog[open]').waitFor();
   },
+  'vc-reference-dialog': async (page) => {
+    await stubSearch(page, () => MELANOMA);
+    await page.goto('/');
+    await page.evaluate(async () => {
+      await customElements.whenDefined('cedar-embeddable-value-constraint-designer');
+      await customElements.whenDefined('cedar-embeddable-term-picker');
+      document.body.innerHTML = '';
+      const el = document.createElement('cedar-embeddable-value-constraint-designer') as HTMLElement & {
+        config: { terminologyBaseUrl: string };
+        newArtifact: (family?: string) => void;
+      };
+      el.config = { terminologyBaseUrl: '/' };
+      document.body.appendChild(el);
+      el.newArtifact('iri');
+    });
+    const host = page.locator('cedar-embeddable-value-constraint-designer');
+    await host
+      .getByRole('button', { name: /Reference value constraint/i })
+      .first()
+      .click();
+    await host.locator('dialog.vc-reference-dialog[open]').waitFor();
+  },
+  'vc-term-dialog': async (page) => {
+    await stubSearch(page, () => MELANOMA);
+    await page.goto('/');
+    await page.evaluate(async () => {
+      await customElements.whenDefined('cedar-embeddable-value-constraint-designer');
+      await customElements.whenDefined('cedar-embeddable-term-picker');
+      document.body.innerHTML = '';
+      const el = document.createElement('cedar-embeddable-value-constraint-designer') as HTMLElement & {
+        config: { terminologyBaseUrl: string };
+        newArtifact: (family?: string) => void;
+      };
+      el.config = { terminologyBaseUrl: '/' };
+      document.body.appendChild(el);
+      el.newArtifact('iri');
+    });
+    const host = page.locator('cedar-embeddable-value-constraint-designer');
+    await host.locator('details.vc-exclude > summary').click();
+    await host.getByRole('button', { name: /Choose excluded terms/i }).click();
+    await host.locator('dialog.vc-term-dialog[open]').waitFor();
+  },
 };
 
 test('host-derived tints preserve colors and keep selection, matches, hover and panels independent', async ({

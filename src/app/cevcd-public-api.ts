@@ -51,6 +51,23 @@ export type CevcdLanguage = 'en' | 'hu';
 /** Compatibility alias for hosts programming against the sibling term picker. */
 export type CetpLanguage = CevcdLanguage;
 
+/**
+ * One value constraint a host's search returns, for a curator to reference or exclude. Only a
+ * published (`bibo:published`) controlled-term (`iri`) revision can be referenced, so the designer
+ * offers every other result as unavailable, and offers none that is the value constraint being edited.
+ */
+export interface CevcdValueConstraintSummary {
+  /** The value constraint's IRI, such as `https://repo.metadatacenter.org/value-constraints/<uuid>`. */
+  id: string;
+  /** The exact published version, such as `1.0.0`. */
+  version: string;
+  name?: string;
+  /** The revision's `bibo:status`. */
+  status?: string;
+  /** The revision's datatype: `iri` for a controlled-term value constraint. */
+  datatype?: string;
+}
+
 /** Configuration accepted by `<cedar-embeddable-value-constraint-designer>`. */
 export interface CevcdConfig {
   /**
@@ -63,6 +80,13 @@ export interface CevcdConfig {
    * Hides CEVCD's identity header card and outer frame while keeping the description and tabs.
    */
   previewMode?: boolean;
+  /**
+   * Searches the host's published value constraints by text, for a curator referencing or excluding
+   * one. Unset, the designer asks for the identifier and exact version instead.
+   */
+  searchValueConstraints?: (
+    query: string,
+  ) => Promise<readonly CevcdValueConstraintSummary[]> | readonly CevcdValueConstraintSummary[];
 }
 
 /** Options for adopting a saved value constraint without resetting inspection state. */
@@ -275,6 +299,16 @@ export interface CedarEmbeddableTermPickerElement extends HTMLElement {
    * Also settable as the `read-only` attribute. Defaults to false.
    */
   readOnly: boolean;
+  /**
+   * Whether ontology rows offer and show per-ontology exclusions. Also settable as the
+   * `ontology-exclusions` attribute. Defaults to true.
+   */
+  ontologyExclusions: boolean;
+  /**
+   * Whether the table offers and states the inactive-term policy. Also settable as the
+   * `inactive-policy` attribute. Defaults to true.
+   */
+  inactivePolicy: boolean;
   constraintSet: ControlledTermSet;
   /** Fixed vocabulary scope; empty means search all sources. */
   sources: readonly SourceSelector[];

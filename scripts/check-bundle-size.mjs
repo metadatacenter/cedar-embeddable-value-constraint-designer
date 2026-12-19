@@ -27,11 +27,19 @@ import { BUNDLES, HOST_FONTS_OUT, OUT, readManifest, sha256 } from './make-bundl
 // and sibling `<cedar-embeddable-term-picker>` with cedar-model-typescript-library value-constraint
 // JSON/YAML readers and writers (without SchemaArtifactValidator).
 // Measured baseline: 1,015,050 raw (335,547 gzip-9) standalone; 892,410 raw (243,315 gzip-9) host-fonts.
-const RAW_LIMIT = 1_040_000;
-const GZIP_LIMIT = 355_000;
+//
+// 2026-12-18: Compositional coded rules. The model library's reference, intersection and top-level
+// exclude codecs, and the designer's composition authoring: referenced value constraints, intersection
+// groups, the Exclude section, the reference and term dialogs, and their English and Hungarian strings.
+// The read-only presentation and branch-operator features had already used the earlier headroom
+// (1,039,861 raw before this change). The library alone took the standalone bundle to 1,043,120 raw.
+// Measured: 1,087,654 raw (352,031 gzip-9) standalone; 965,014 raw (259,112 gzip-9) host-fonts. The
+// limits keep the original headroom of about 24,000 raw and 19,000 gzip-9 bytes above these figures.
+const RAW_LIMIT = 1_112_000;
+const GZIP_LIMIT = 371_000;
 
-const HOST_FONTS_RAW_LIMIT = 918_000;
-const HOST_FONTS_GZIP_LIMIT = 262_000;
+const HOST_FONTS_RAW_LIMIT = 990_000;
+const HOST_FONTS_GZIP_LIMIT = 278_000;
 
 const LIMITS = {
   [OUT]: { raw: RAW_LIMIT, gzip: GZIP_LIMIT },

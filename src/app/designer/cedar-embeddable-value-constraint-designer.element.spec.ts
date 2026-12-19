@@ -8,7 +8,7 @@ import {
   valueConstraintToYaml,
 } from './model/value-constraint-draft';
 import type { CevcdJsonObject } from '../cevcd-public-api';
-import type { BranchConstraint } from '../search/constraint-set';
+import type { BranchConstraint, ClassConstraint } from '../search/constraint-set';
 
 describe('CedarEmbeddableValueConstraintDesignerElementComponent', () => {
   const createComponent = () => {
@@ -85,12 +85,20 @@ describe('CedarEmbeddableValueConstraintDesignerElementComponent', () => {
       actions: [],
     });
     expect(comp.canSave).toBe(true);
+    // Per-ontology exclusions are retired on a standalone value constraint: the excluded term moves
+    // to the top-level exclude list, and the ontology row keeps none.
+    expect(comp.draft().controlledTermSet.constraints[0]).not.toHaveProperty('exclusions');
+    expect(comp.draft().exclude.terms).toEqual([
+      expect.objectContaining({ sourceType: 'ontology-term', sourceId: 'http://purl.obolibrary.org/obo/DOID_4' }),
+    ]);
+    expect(comp.excludeExpanded()).toBe(true);
     const iriJson = comp.currentArtifact!;
     const roundtripped = readValueConstraint(iriJson);
-    expect(roundtripped.controlledTermSet.constraints[0]).toMatchObject({
-      sourceType: 'ontology',
-      ontologyId: 'DOID',
-      exclusions: ['http://purl.obolibrary.org/obo/DOID_4'],
+    expect(roundtripped.controlledTermSet.constraints[0]).toMatchObject({ sourceType: 'ontology', ontologyId: 'DOID' });
+    expect(roundtripped.controlledTermSet.constraints[0]).not.toHaveProperty('exclusions');
+    expect(roundtripped.exclude.terms[0]).toMatchObject({
+      sourceType: 'ontology-term',
+      sourceId: 'http://purl.obolibrary.org/obo/DOID_4',
     });
   });
 
@@ -447,7 +455,6 @@ describe('CedarEmbeddableValueConstraintDesignerElementComponent', () => {
               ontologyId: 'DOID',
               ontologyName: 'Human Disease Ontology',
               sourceSystem: 'bioportal',
-              exclusions: ['http://purl.obolibrary.org/obo/DOID_4'],
             },
           ],
           actions: [],
@@ -606,6 +613,368 @@ describe('CedarEmbeddableValueConstraintDesignerElementComponent', () => {
 
       showPublished(fixture, 'text', { minLength: 2, description: '' });
       expect(shadow.querySelector('.vc-preview-description')).toBeNull();
+    });
+  });
+  describe('composition', () => {
+    type Fixture = ReturnType<typeof createComponent>;
+    const SELF = 'https://repo.metadatacenter.org/value-constraints/77777777-7777-4777-8777-777777777777';
+    const TUMOURS = 'https://repo.metadatacenter.org/value-constraints/88888888-8888-4888-8888-888888888888';
+    const BENIGN = 'https://repo.metadatacenter.org/value-constraints/99999999-9999-4999-8999-999999999999';
+    const melanoma: ClassConstraint = {
+      sourceType: 'ontology-term',
+      sourceId: 'http://purl.obolibrary.org/obo/DOID_1909',
+      sourceName: 'melanoma',
+      label: 'melanoma',
+      ontologyId: 'DOID',
+      source: 'DOID',
+      sourceSystem: 'bioportal',
+      termType: 'OntologyClass',
+    };
+    const neoplasm: BranchConstraint = {
+      sourceType: 'ontology-branch',
+      sourceId: 'NCIT',
+      source: 'NCIT',
+      branchRootId: 'http://ncicb.nci.nih.gov/xml/owl/EVS/Thesaurus.owl#C3262',
+      branchRootName: 'Neoplasm',
+      searchDepth: 0,
+    };
+
+    const root = (fixture: Fixture) => fixture.nativeElement.shadowRoot as ShadowRoot;
+    const text = (node: Element | null | undefined) => node?.textContent?.replace(/\s+/g, ' ').trim() ?? null;
+    const texts = (fixture: Fixture, selector: string) => [...root(fixture).querySelectorAll(selector)].map(text);
+
+    /** A saved, unpublished controlled-term draft with one branch, so it can be referenced and composed. */
+    const savedDraft = (fixture: Fixture, overrides: Partial<ValueConstraintDraft> = {}) => {
+      fixture.componentInstance.loadArtifact(
+        valueConstraintToJson({
+          ...newValueConstraintDraft('iri'),
+          id: SELF,
+          name: 'Neoplasms',
+          controlledTermSet: { constraints: [neoplasm], actions: [] },
+          ...overrides,
+        }),
+      );
+      fixture.detectChanges();
+    };
+
+    it('keeps the flat editor uncluttered: two buttons and a closed Exclude line', () => {
+      const fixture = createComponent();
+      savedDraft(fixture);
+      const shadow = root(fixture);
+      expect(shadow.querySelectorAll('.vc-composition-part, .vc-intersection-card')).toHaveLength(0);
+      expect(texts(fixture, '.vc-composition > .vc-composition-actions button')).toEqual([
+        'Reference value constraint…',
+        'Add intersection group…',
+      ]);
+      const exclude = shadow.querySelector<HTMLDetailsElement>('details.vc-exclude')!;
+      expect(exclude.open).toBe(false);
+      expect(text(exclude.querySelector('summary'))).toBe('Exclude terms or value constraints…');
+      expect(shadow.querySelector('dialog')).toBeNull();
+    });
+
+    it('adds a reference by identifier and exact version, refuses a bad one, and removes it', () => {
+      const fixture = createComponent();
+      const comp = fixture.componentInstance;
+      savedDraft(fixture);
+      root(fixture).querySelector<HTMLButtonElement>('.vc-composition > .vc-composition-actions button')!.click();
+      fixture.detectChanges();
+      expect(comp.referenceTarget()).toEqual({ scope: 'include', group: null });
+      const dialog = root(fixture).querySelector('dialog.vc-reference-dialog')!;
+      expect(text(dialog.querySelector('h3'))).toBe('Reference a published value constraint');
+      const inputs = dialog.querySelectorAll('input');
+      expect([...inputs].map((input) => input.getAttribute('spellcheck'))).toEqual(['false', 'false']);
+
+      for (const [id, version, message] of [
+        [SELF, '1.0.0', 'A value constraint cannot reference itself.'],
+        [TUMOURS, 'latest', 'Enter an exact version, such as 1.0.0.'],
+        [
+          'https://example.org/not-a-value-constraint',
+          '1.0.0',
+          expect.stringContaining('Enter a value constraint IRI'),
+        ],
+      ] as const) {
+        comp.manualReferenceId.set(id);
+        comp.manualReferenceVersion.set(version);
+        comp.addManualReference();
+        fixture.detectChanges();
+        expect(text(dialog.querySelector('.ced-field-error'))).toEqual(message);
+        expect(comp.draft().references).toEqual([]);
+      }
+
+      comp.manualReferenceId.set(TUMOURS);
+      comp.manualReferenceVersion.set('1.2.0');
+      comp.addManualReference();
+      fixture.detectChanges();
+      expect(comp.referenceTarget()).toBeNull();
+      expect(comp.draft().references).toEqual([{ id: TUMOURS, version: '1.2.0' }]);
+      expect(comp.isDirty).toBe(true);
+      expect(comp.canSave).toBe(true);
+      expect(text(root(fixture).querySelector('.vc-composition-part .vc-version-badge'))).toBe('Version 1.2.0');
+      expect(text(root(fixture).querySelector('.vc-composition-part .vc-operand-iri'))).toBe(TUMOURS);
+
+      comp.openReferenceDialog({ scope: 'include', group: null });
+      comp.manualReferenceId.set(TUMOURS);
+      comp.manualReferenceVersion.set('1.2.0');
+      expect(comp.addManualReference()).toBeUndefined();
+      expect(comp.referenceErrorKey()).toBe('valueConstraint.composition.errors.duplicate');
+      comp.closeReferenceDialog();
+      fixture.detectChanges();
+
+      const saved = comp.currentArtifact!;
+      comp.loadArtifact(saved);
+      fixture.detectChanges();
+      expect(comp.isDirty).toBe(false);
+      expect(comp.draft().references).toEqual([{ id: TUMOURS, version: '1.2.0' }]);
+
+      root(fixture)
+        .querySelector<HTMLButtonElement>(`.vc-composition-part button[aria-label="Remove ${TUMOURS}"]`)!
+        .click();
+      fixture.detectChanges();
+      expect(comp.draft().references).toEqual([]);
+      expect(comp.isDirty).toBe(true);
+    });
+
+    it("offers a host's search results, refusing drafts, other types and the value constraint itself", async () => {
+      const fixture = createComponent();
+      const comp = fixture.componentInstance;
+      const queries: string[] = [];
+      comp.config = {
+        searchValueConstraints: (query) => {
+          queries.push(query);
+          return Promise.resolve([
+            { id: TUMOURS, version: '1.0.0', name: 'Tumours', status: 'bibo:published', datatype: 'iri' },
+            { id: BENIGN, version: '0.1.0', name: 'Benign draft', status: 'bibo:draft', datatype: 'iri' },
+            { id: BENIGN, version: '1.0.0', name: 'Benign codes', status: 'bibo:published', datatype: 'xsd:string' },
+            { id: SELF, version: '1.0.0', name: 'Neoplasms', status: 'bibo:published', datatype: 'iri' },
+          ]);
+        },
+      };
+      savedDraft(fixture);
+      comp.openReferenceDialog({ scope: 'include', group: null });
+      fixture.detectChanges();
+      const dialog = root(fixture).querySelector('dialog.vc-reference-dialog')!;
+      expect(dialog.querySelector('input[type=search]')?.getAttribute('spellcheck')).toBe('false');
+      expect(dialog.querySelector('.vc-reference-manual')).toBeNull();
+      comp.referenceQuery.set(' tumour ');
+      await comp.runReferenceSearch();
+      fixture.detectChanges();
+      expect(queries).toEqual(['tumour']);
+      expect(comp.referenceResults().map((candidate) => candidate.unavailable)).toEqual([
+        null,
+        'notPublished',
+        'notCoded',
+        'selfReference',
+      ]);
+      expect(texts(fixture, '.vc-reference-reason')).toEqual([
+        'Only a published revision can be referenced.',
+        'Only a controlled-term value constraint can be referenced.',
+        'A value constraint cannot reference itself.',
+      ]);
+      const select = dialog.querySelectorAll<HTMLButtonElement>('.vc-reference-result button');
+      expect(select).toHaveLength(1);
+      expect(select[0]!.getAttribute('aria-label')).toBe('Select Tumours, version 1.0.0');
+      select[0]!.click();
+      fixture.detectChanges();
+      expect(comp.draft().references).toEqual([{ id: TUMOURS, version: '1.0.0', name: 'Tumours' }]);
+      expect(text(root(fixture).querySelector('.vc-composition-part .vc-operand-label'))).toBe(`Tumours ${TUMOURS}`);
+
+      comp.config = { searchValueConstraints: () => Promise.reject(new Error('offline')) };
+      comp.openReferenceDialog({ scope: 'exclude', group: null });
+      await comp.runReferenceSearch();
+      fixture.detectChanges();
+      expect(text(root(fixture).querySelector('.vc-reference-status'))).toBe('The search failed. Try again.');
+    });
+
+    it('opens the Exclude section for exclusions, and adds and removes excluded terms and references', () => {
+      const fixture = createComponent();
+      const comp = fixture.componentInstance;
+      savedDraft(fixture);
+      const details = () => root(fixture).querySelector<HTMLDetailsElement>('details.vc-exclude')!;
+
+      details().open = true;
+      details().dispatchEvent(new Event('toggle'));
+      fixture.detectChanges();
+      expect(comp.excludeExpanded()).toBe(true);
+      expect(text(details().querySelector('.vc-muted'))).toBe('Nothing is excluded.');
+
+      comp.openTermDialog({ scope: 'exclude', group: null });
+      fixture.detectChanges();
+      const termDialog = root(fixture).querySelector('dialog.vc-term-dialog')!;
+      expect(text(termDialog.querySelector('h3'))).toBe('Choose excluded terms');
+      const dialogPicker = termDialog.querySelector('cetp-term-picker')!;
+      expect(dialogPicker.hasAttribute('cetp-inline')).toBe(false);
+      comp.onTermDialogSelected({ constraints: [melanoma], actions: [] });
+      fixture.detectChanges();
+      expect(comp.termTarget()).toBeNull();
+      expect(comp.draft().exclude.terms).toEqual([melanoma]);
+
+      comp.openReferenceDialog({ scope: 'exclude', group: null });
+      fixture.detectChanges();
+      expect(text(root(fixture).querySelector('dialog.vc-reference-dialog h3'))).toBe(
+        'Exclude a published value constraint',
+      );
+      comp.manualReferenceId.set(BENIGN);
+      comp.manualReferenceVersion.set('2.0.0');
+      comp.addManualReference();
+      fixture.detectChanges();
+      expect(text(details().querySelector('summary'))).toBe('Excluded terms and value constraints');
+      expect(texts(fixture, 'details.vc-exclude .vc-operand-label')).toEqual(['melanoma', BENIGN]);
+
+      const saved = comp.currentArtifact!;
+      expect((saved['_valueConstraints'] as Record<string, unknown>)['exclude']).toHaveLength(2);
+      comp.newArtifact('iri');
+      fixture.detectChanges();
+      expect(details().open).toBe(false);
+      comp.loadArtifact(saved);
+      fixture.detectChanges();
+      expect(comp.excludeExpanded()).toBe(true);
+      expect(details().open).toBe(true);
+
+      details().querySelector<HTMLButtonElement>('button[aria-label="Remove melanoma"]')!.click();
+      details().querySelector<HTMLButtonElement>(`button[aria-label="Remove ${BENIGN}"]`)!.click();
+      fixture.detectChanges();
+      expect(comp.draft().exclude).toEqual({ terms: [], references: [], intersections: [] });
+      expect(text(details().querySelector('summary'))).toBe('Exclude terms or value constraints…');
+    });
+
+    it('adds an intersection group, requires two operands, and removes operands and groups', () => {
+      const fixture = createComponent();
+      const comp = fixture.componentInstance;
+      savedDraft(fixture);
+
+      // A group the author adds and then chooses nothing for leaves again.
+      comp.addIntersectionGroup();
+      fixture.detectChanges();
+      expect(comp.termTarget()).toEqual({ scope: 'include', group: 0 });
+      expect(text(root(fixture).querySelector('dialog.vc-term-dialog h3'))).toBe(
+        'Choose the terms of the intersection group',
+      );
+      comp.closeTermDialog();
+      fixture.detectChanges();
+      expect(comp.draft().intersections).toEqual([]);
+
+      comp.addIntersectionGroup();
+      comp.onTermDialogSelected({ constraints: [melanoma], actions: [] });
+      fixture.detectChanges();
+      expect(comp.draft().intersections).toEqual([{ of: [{ kind: 'term', term: melanoma }] }]);
+      const card = () => root(fixture).querySelector('.vc-intersection-card')!;
+      expect(card().getAttribute('aria-label')).toBe('Intersection group 1');
+      expect(text(card().querySelector('.ced-field-error'))).toBe('An intersection group needs at least two operands.');
+      expect(comp.canSave).toBe(false);
+      expect(comp.validationReport.issues).toContainEqual(
+        expect.objectContaining({ code: 'invalidComposition', shown: true }),
+      );
+
+      comp.openReferenceDialog({ scope: 'include', group: 0 });
+      comp.manualReferenceId.set(TUMOURS);
+      comp.manualReferenceVersion.set('1.0.0');
+      comp.addManualReference();
+      fixture.detectChanges();
+      expect(card().querySelector('.ced-field-error')).toBeNull();
+      expect(comp.canSave).toBe(true);
+      const intersection = (
+        comp.currentArtifact!['_valueConstraints'] as { values: Array<Record<string, unknown>> }
+      ).values.find((entry) => entry['type'] === 'intersection')!;
+      expect((intersection['of'] as Array<Record<string, unknown>>).map((operand) => operand['type'])).toEqual([
+        'class',
+        'reference',
+      ]);
+
+      // Choosing the group's terms again keeps its references.
+      comp.openTermDialog({ scope: 'include', group: 0 });
+      expect(comp.termDialogSet().constraints).toEqual([melanoma]);
+      comp.onTermDialogSelected({ constraints: [melanoma, neoplasm], actions: [] });
+      fixture.detectChanges();
+      expect(comp.draft().intersections[0]!.of.map((operand) => operand.kind)).toEqual(['term', 'term', 'reference']);
+
+      card().querySelector<HTMLButtonElement>('button[aria-label="Remove melanoma"]')!.click();
+      fixture.detectChanges();
+      expect(comp.draft().intersections[0]!.of).toHaveLength(2);
+      [...card().querySelectorAll<HTMLButtonElement>('.vc-intersection-header button')]
+        .find((button) => text(button) === 'Remove group')!
+        .click();
+      fixture.detectChanges();
+      expect(comp.draft().intersections).toEqual([]);
+      expect(root(fixture).querySelector('.vc-intersection-card')).toBeNull();
+    });
+
+    it('asks before a family switch drops a composition, and clears it on confirmation', () => {
+      const fixture = createComponent();
+      const comp = fixture.componentInstance;
+      savedDraft(fixture, {
+        controlledTermSet: { constraints: [], actions: [] },
+        references: [{ id: TUMOURS, version: '1.0.0' }],
+        exclude: { terms: [melanoma], references: [], intersections: [] },
+      });
+      comp.requestFamilyChange('text');
+      expect(comp.pendingFamilySwitch()).toBe('text');
+      comp.confirmFamilySwitch();
+      comp.requestFamilyChange('iri');
+      expect(comp.draft().references).toEqual([]);
+      expect(comp.draft().exclude.terms).toEqual([]);
+      expect(comp.excludeExpanded()).toBe(false);
+    });
+
+    it('shows a published composition as text: references with versions, groups and exclusions', () => {
+      for (const previewMode of [false, true]) {
+        const fixture = createComponent();
+        const comp = fixture.componentInstance;
+        comp.config = { previewMode };
+        comp.loadArtifact(
+          valueConstraintToJson({
+            ...newValueConstraintDraft('iri'),
+            id: SELF,
+            name: 'Published composition',
+            version: '1.0.0',
+            status: 'bibo:published',
+            references: [{ id: TUMOURS, version: '1.0.0' }],
+            intersections: [
+              {
+                of: [
+                  { kind: 'term', term: melanoma },
+                  { kind: 'term', term: neoplasm },
+                ],
+              },
+            ],
+            exclude: {
+              terms: [melanoma],
+              references: [{ id: BENIGN, version: '2.0.0' }],
+              intersections: [],
+            },
+          }),
+        );
+        fixture.detectChanges();
+        const shadow = root(fixture);
+        expect(comp.locked()).toBe(true);
+        // No flat terms, so no empty table claiming there are no constraints.
+        expect(shadow.querySelector('cetp-term-picker')).toBeNull();
+        const readonly = shadow.querySelector('.vc-composition--readonly')!;
+        expect(readonly.querySelectorAll('button, input, details')).toHaveLength(0);
+        expect(shadow.querySelector('.vc-exclude')).toBeNull();
+        expect(texts(fixture, '.vc-composition--readonly .vc-composition-heading')).toEqual([
+          'Referenced value constraints',
+          'All of:',
+          'Excluding:',
+        ]);
+        expect(texts(fixture, '.vc-composition--readonly .vc-version-badge')).toEqual([
+          'Version 1.0.0',
+          'Version 2.0.0',
+        ]);
+        expect(texts(fixture, '.vc-intersection-readonly .vc-operand-label')).toEqual(['melanoma', 'Neoplasm']);
+        expect(texts(fixture, '.vc-exclude-readonly .vc-operand-label')).toEqual(['melanoma', BENIGN]);
+      }
+    });
+
+    it('keeps the table beside a published composition that has flat terms too', () => {
+      const fixture = createComponent();
+      savedDraft(fixture, {
+        status: 'bibo:published',
+        version: '1.0.0',
+        exclude: { terms: [melanoma], references: [], intersections: [] },
+      });
+      const shadow = root(fixture);
+      expect(shadow.querySelector('cetp-term-picker')?.hasAttribute('cetp-read-only')).toBe(true);
+      expect(texts(fixture, '.vc-composition--readonly .vc-composition-heading')).toEqual(['Excluding:']);
     });
   });
 });

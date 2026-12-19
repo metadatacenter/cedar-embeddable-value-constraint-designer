@@ -519,3 +519,206 @@ textarea[cevcdWrappingName] {
     @include dialog-style.primary;
   }
 }
+
+// Composition sits under the term picker: referenced value constraints, intersection groups and the
+// Exclude section. Each operand reads as the picker's rows do, its kind in muted text before it.
+.vc-composition {
+  display: flex;
+  flex-direction: column;
+  gap: var(--cedar-space-3);
+  margin-top: var(--cedar-space-3);
+}
+
+.vc-composition-part {
+  display: flex;
+  flex-direction: column;
+  gap: var(--cedar-space-1);
+}
+
+.vc-composition-heading {
+  margin: 0;
+  font-size: var(--cedar-font-size);
+  font-weight: var(--cedar-font-weight-medium);
+  line-height: var(--cedar-control-line-height-authoring);
+  color: var(--cedar-text-title);
+}
+
+.vc-composition-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--cedar-space-2);
+}
+
+.vc-btn--quiet {
+  @include controls.plain-action;
+  min-height: 0;
+  padding: var(--cedar-space-1) var(--cedar-space-3);
+}
+
+.vc-operand-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--cedar-space-1);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.vc-operand-list--inline {
+  flex-direction: row;
+  flex-wrap: wrap;
+  gap: var(--cedar-space-1) var(--cedar-space-3);
+}
+
+.vc-operand {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--cedar-space-1) var(--cedar-space-2);
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.vc-operand--group {
+  align-items: flex-start;
+}
+
+.vc-operand-kind {
+  color: var(--cedar-text-muted);
+}
+
+.vc-operand-label {
+  min-width: 0;
+  color: var(--cedar-text-primary);
+}
+
+.vc-operand-iri {
+  color: var(--cedar-text-muted);
+  font-size: var(--cedar-font-size-small);
+  overflow-wrap: anywhere;
+}
+
+.vc-icon-btn {
+  @include patterns.icon-button(small);
+  min-width: spacing.$target-size-minimum;
+  min-height: spacing.$target-size-minimum;
+  border: 0;
+  border-radius: var(--cedar-radius);
+  background: transparent;
+  --cedar-icon-color: var(--cedar-text-muted);
+  cursor: pointer;
+  &:hover {
+    background: var(--cedar-surface-subtle);
+  }
+}
+
+.vc-intersection-card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--cedar-space-2);
+  padding: var(--cedar-space-2) var(--cedar-space-3);
+  border: 1px solid var(--cedar-border-rule);
+  border-radius: var(--cedar-radius);
+  background: var(--cedar-surface-subtle);
+}
+
+.vc-intersection-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--cedar-space-2);
+}
+
+// Collapsed to one line while it excludes nothing; open by itself for a draft that excludes anything.
+.vc-exclude {
+  margin-top: var(--cedar-space-3);
+  border-top: 1px solid var(--cedar-border-rule);
+  summary {
+    display: flex;
+    align-items: center;
+    gap: var(--cedar-space-2);
+    min-height: spacing.$target-size-minimum;
+    padding-block: var(--cedar-space-2);
+    color: var(--cedar-text-primary);
+    font-weight: var(--cedar-font-weight-medium);
+    cursor: pointer;
+    list-style: none;
+  }
+  summary::-webkit-details-marker {
+    display: none;
+  }
+  &:not([open]) .vc-exclude-disclosure {
+    transform: rotate(-90deg);
+  }
+}
+
+.vc-exclude-disclosure {
+  flex: none;
+}
+
+.vc-exclude-body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--cedar-space-2);
+  padding-bottom: var(--cedar-space-2);
+}
+
+.vc-composition--readonly .vc-composition-part + .vc-composition-part {
+  padding-top: var(--cedar-space-2);
+  border-top: 1px solid var(--cedar-border-rule);
+}
+
+.vc-reference-dialog {
+  max-width: min(36rem, calc(100vw - var(--cedar-space-6)));
+  input::placeholder {
+    color: var(--cedar-text-muted);
+    opacity: 1;
+  }
+}
+
+.vc-reference-search {
+  display: flex;
+  gap: var(--cedar-space-2);
+  margin: var(--cedar-space-1) 0 var(--cedar-space-2);
+  input {
+    flex: 1 1 auto;
+    min-width: 0;
+    @include authoring.compact-control;
+  }
+}
+
+.vc-reference-status:empty {
+  display: none;
+}
+
+.vc-reference-results {
+  display: flex;
+  flex-direction: column;
+  gap: var(--cedar-space-2);
+  max-height: 40vh;
+  margin: 0 0 var(--cedar-space-4);
+  padding: 0;
+  overflow: auto;
+  list-style: none;
+}
+
+.vc-reference-result {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--cedar-space-1) var(--cedar-space-2);
+  padding: var(--cedar-space-2);
+  border: 1px solid var(--cedar-border-rule);
+  border-radius: var(--cedar-radius);
+  overflow-wrap: anywhere;
+}
+
+.vc-reference-manual {
+  margin-bottom: var(--cedar-space-4);
+}
+
+.vc-term-dialog {
+  width: min(60rem, calc(100vw - var(--cedar-space-6)));
+  max-width: none;
+}

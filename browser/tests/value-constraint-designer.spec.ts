@@ -166,3 +166,136 @@ test('edits a branch scope and admits obsolete terms, and both reach the saved a
   await expect(table.locator('.scope-editor')).toHaveText('Leaf terms only');
   await expect(table.locator('.scope-editor select')).toHaveCount(0);
 });
+
+const TUMOURS = 'https://repo.metadatacenter.org/value-constraints/88888888-8888-4888-8888-888888888888';
+const BENIGN = 'https://repo.metadatacenter.org/value-constraints/99999999-9999-4999-8999-999999999999';
+
+test('composes a reference, an intersection group and exclusions, and shows them published', async ({ page }) => {
+  await stubSearch(page, () => ({
+    sources: [source('DOID', { name: 'Human Disease Ontology' })],
+    results: { class: results([classHit('DOID', 'melanoma')]) },
+  }));
+  await stubHierarchy(page, () => null);
+
+  await page.goto('/');
+  await page.evaluate(
+    async ({ tumours, benign }) => {
+      await customElements.whenDefined('cedar-embeddable-value-constraint-designer');
+      await customElements.whenDefined('cedar-embeddable-term-picker');
+      document.body.innerHTML = '';
+      const el = document.createElement('cedar-embeddable-value-constraint-designer') as HTMLElement & {
+        config: object;
+        newArtifact: (family?: string) => void;
+      };
+      // The host's search over its published value constraints, which the designer filters.
+      el.config = {
+        terminologyBaseUrl: '/',
+        searchValueConstraints: async () => [
+          { id: tumours, version: '1.0.0', name: 'Tumours', status: 'bibo:published', datatype: 'iri' },
+          { id: tumours, version: '1.1.0', name: 'Tumours', status: 'bibo:draft', datatype: 'iri' },
+          { id: benign, version: '2.0.0', name: 'Benign neoplasms', status: 'bibo:published', datatype: 'iri' },
+        ],
+      };
+      document.body.appendChild(el);
+      el.newArtifact('iri');
+    },
+    { tumours: TUMOURS, benign: BENIGN },
+  );
+
+  const host = page.locator('cedar-embeddable-value-constraint-designer');
+  await host.getByLabel('Name', { exact: true }).fill('Composed neoplasms');
+
+  // A flat draft shows two buttons and a closed Exclude line beneath the picker, and nothing else.
+  const exclude = host.locator('details.vc-exclude');
+  await expect(exclude).not.toHaveAttribute('open', '');
+  await expect(exclude.locator('summary')).toHaveText('Exclude terms or value constraints…');
+  await expect(host.locator('.vc-intersection-card')).toHaveCount(0);
+
+  // Reference a published revision found through the host's search.
+  await host.getByRole('button', { name: 'Reference value constraint…' }).click();
+  const referenceDialog = host.locator('dialog.vc-reference-dialog');
+  await expect(referenceDialog).toBeVisible();
+  await referenceDialog.getByLabel('Search published value constraints').fill('neoplasm');
+  await referenceDialog.getByRole('button', { name: 'Search', exact: true }).click();
+  await expect(referenceDialog.locator('.vc-reference-reason')).toHaveText(
+    'Only a published revision can be referenced.',
+  );
+  await referenceDialog.getByRole('button', { name: 'Select Tumours, version 1.0.0' }).click();
+  await expect(referenceDialog).toHaveCount(0);
+  const references = host.locator('.vc-composition-part');
+  await expect(references.locator('.vc-operand-label')).toContainText('Tumours');
+  await expect(references.locator('.vc-version-badge')).toHaveText('Version 1.0.0');
+
+  // An intersection group: one term chosen in the dialog's picker, which is not yet enough.
+  await host.getByRole('button', { name: 'Add intersection group…' }).click();
+  const termDialog = host.locator('dialog.vc-term-dialog');
+  await expect(termDialog).toBeVisible();
+  const dialogPicker = termDialog.locator('cetp-term-picker');
+  await dialogPicker.locator('input[type=search]').fill('melanoma');
+  await dialogPicker.locator('.rowhead').first().click();
+  await dialogPicker.locator('.child.pick').first().click();
+  await dialogPicker.getByRole('button', { name: 'Select', exact: true }).click();
+  await expect(dialogPicker.locator('cetp-constraint-table .constraint-label')).toHaveText(['melanoma']);
+  await dialogPicker.getByRole('button', { name: 'Done' }).click();
+  await expect(termDialog).toHaveCount(0);
+  const card = host.getByRole('region', { name: 'Intersection group 1' });
+  await expect(card.locator('.ced-field-error')).toHaveText('An intersection group needs at least two operands.');
+  await card.getByRole('button', { name: 'Reference value constraint…' }).click();
+  await referenceDialog.getByRole('button', { name: 'Search', exact: true }).click();
+  await referenceDialog.getByRole('button', { name: 'Select Tumours, version 1.0.0' }).click();
+  await expect(card.locator('.ced-field-error')).toHaveCount(0);
+  await expect(card.locator('.vc-operand')).toHaveCount(2);
+
+  // Exclude a published revision; the section then names what it holds.
+  await exclude.locator('summary').click();
+  await expect(exclude).toHaveAttribute('open', '');
+  await exclude.getByRole('button', { name: 'Exclude value constraint…' }).click();
+  await expect(referenceDialog.locator('h3')).toHaveText('Exclude a published value constraint');
+  await referenceDialog.getByRole('button', { name: 'Search', exact: true }).click();
+  await referenceDialog.getByRole('button', { name: 'Select Benign neoplasms, version 2.0.0' }).click();
+  await expect(exclude.locator('summary')).toHaveText('Excluded terms and value constraints');
+  await expect(exclude.locator('.vc-operand-label')).toContainText('Benign neoplasms');
+
+  const saved = await host.evaluate((node) => {
+    const el = node as HTMLElement & { canSave: boolean; isDirty: boolean; currentArtifact: Record<string, unknown> };
+    return { canSave: el.canSave, isDirty: el.isDirty, artifact: el.currentArtifact };
+  });
+  expect(saved.canSave).toBe(true);
+  expect(saved.isDirty).toBe(true);
+  const constraints = saved.artifact['_valueConstraints'] as {
+    values: Array<Record<string, unknown>>;
+    exclude: Array<Record<string, unknown>>;
+  };
+  expect(constraints.values).toEqual([
+    { type: 'reference', id: TUMOURS, version: '1.0.0' },
+    {
+      type: 'intersection',
+      of: [expect.objectContaining({ type: 'class' }), { type: 'reference', id: TUMOURS, version: '1.0.0' }],
+    },
+  ]);
+  expect(constraints.exclude).toEqual([{ type: 'reference', id: BENIGN, version: '2.0.0' }]);
+
+  // Removing the reference is an edit; the intersection keeps the value list nonempty.
+  await references.getByRole('button', { name: /^Remove Tumours/ }).click();
+  await expect(host.locator('.vc-composition-part')).toHaveCount(0);
+
+  // Published, the composition reads as text, with no controls.
+  await host.evaluate((node, artifact) => {
+    (node as HTMLElement & { loadArtifact: (source: object) => void }).loadArtifact({
+      ...artifact,
+      '@id': 'https://repo.metadatacenter.org/value-constraints/33333333-3333-4333-8333-333333333333',
+      'bibo:status': 'bibo:published',
+      'pav:version': '1.0.0',
+    });
+  }, saved.artifact);
+  const published = host.locator('.vc-composition--readonly');
+  await expect(published.locator('.vc-composition-heading')).toHaveText([
+    'Referenced value constraints',
+    'All of:',
+    'Excluding:',
+  ]);
+  await expect(published.locator('.vc-version-badge')).toHaveText(['Version 1.0.0', 'Version 1.0.0', 'Version 2.0.0']);
+  await expect(published.getByRole('button')).toHaveCount(0);
+  await expect(host.locator('details.vc-exclude')).toHaveCount(0);
+  await expect(host.locator('cetp-term-picker')).toHaveCount(0);
+});

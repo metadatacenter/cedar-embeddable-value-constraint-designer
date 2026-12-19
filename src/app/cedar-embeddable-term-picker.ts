@@ -452,6 +452,16 @@ export class CedarEmbeddableTermPicker {
   /** Read-only display mode shows only the constraint table without search or editing controls. */
   readonly readOnly = input(false, { transform: booleanAttribute });
   /**
+   * Whether ontology rows offer and show per-ontology exclusions. A standalone value constraint
+   * states its exclusions in a top-level list instead, so the designer turns them off.
+   */
+  readonly ontologyExclusions = input(true, { transform: booleanAttribute });
+  /**
+   * Whether the table offers and states the inactive-term policy. A set of terms to exclude has no
+   * policy of its own, so the designer turns it off there.
+   */
+  readonly inactivePolicy = input(true, { transform: booleanAttribute });
+  /**
    * Any subset of the five selectable kinds. When it is omitted, the mode decides: `constraints`
    * enables all five, `constraint` every kind but `property`, and `term` `class` alone.
    */

@@ -180,6 +180,8 @@
         </div>
       </div>
       } @if (draft().family === 'iri') {
+      <!-- A published revision that only composes has no flat terms, and an empty table would say it has no constraints. -->
+      @if (!locked() || draft().controlledTermSet.constraints.length || !composes()) {
       <cetp-term-picker
         class="vc-term-picker"
         [inline]="true"
@@ -187,10 +189,203 @@
         [language]="language"
         [terminologyBaseUrl]="terminologyBaseUrl()"
         [termTypes]="controlledTermTypes"
+        [ontologyExclusions]="false"
         [constraintSet]="draft().controlledTermSet"
         (constraintsSelected)="onControlledTermsSelected($event)"
       />
-      } @else if (locked()) {
+      } @if (locked()) { @if (composes()) {
+      <div class="vc-composition vc-composition--readonly">
+        @if (draft().references.length) {
+        <section class="vc-composition-part" [attr.aria-label]="'valueConstraint.composition.references' | translate">
+          <h3 class="vc-composition-heading">{{ 'valueConstraint.composition.references' | translate }}</h3>
+          <ul class="vc-operand-list">
+            @for (ref of draft().references; track referenceKey(ref)) {
+            <li class="vc-operand">
+              <ng-container *ngTemplateOutlet="referenceView; context: { $implicit: ref }" />
+            </li>
+            }
+          </ul>
+        </section>
+        } @for (group of draft().intersections; track $index) {
+        <section class="vc-composition-part vc-intersection-readonly">
+          <h3 class="vc-composition-heading">{{ 'valueConstraint.composition.allOf' | translate }}</h3>
+          <ng-container *ngTemplateOutlet="groupView; context: { $implicit: group }" />
+        </section>
+        } @if (excludes()) {
+        <section class="vc-composition-part vc-exclude-readonly">
+          <h3 class="vc-composition-heading">{{ 'valueConstraint.composition.excluding' | translate }}</h3>
+          <ul class="vc-operand-list">
+            @for (term of draft().exclude.terms; track $index) {
+            <li class="vc-operand">
+              <ng-container *ngTemplateOutlet="termView; context: { $implicit: term }" />
+            </li>
+            } @for (ref of draft().exclude.references; track referenceKey(ref)) {
+            <li class="vc-operand">
+              <ng-container *ngTemplateOutlet="referenceView; context: { $implicit: ref }" />
+            </li>
+            } @for (group of draft().exclude.intersections; track $index) {
+            <li class="vc-operand vc-operand--group">
+              <span class="vc-operand-kind">{{ 'valueConstraint.composition.allOf' | translate }}</span>
+              <ng-container *ngTemplateOutlet="groupView; context: { $implicit: group }" />
+            </li>
+            }
+          </ul>
+        </section>
+        }
+      </div>
+      } } @else {
+      <div class="vc-composition">
+        @if (draft().references.length) {
+        <section class="vc-composition-part" [attr.aria-label]="'valueConstraint.composition.references' | translate">
+          <h3 class="vc-composition-heading">{{ 'valueConstraint.composition.references' | translate }}</h3>
+          <ul class="vc-operand-list">
+            @for (ref of draft().references; track referenceKey(ref)) {
+            <li class="vc-operand">
+              <ng-container *ngTemplateOutlet="referenceView; context: { $implicit: ref }" />
+              <button
+                type="button"
+                class="vc-icon-btn"
+                [attr.aria-label]="'valueConstraint.composition.removeItem' | translate: { name: ref.name || ref.id }"
+                [title]="'valueConstraint.composition.remove' | translate"
+                (click)="removeReference('include', $index)"
+              >
+                <cetp-icon name="close" size="small" />
+              </button>
+            </li>
+            }
+          </ul>
+        </section>
+        } @for (group of draft().intersections; track $index; let g = $index) {
+        <section
+          class="vc-intersection-card"
+          [attr.aria-label]="'valueConstraint.composition.groupLabel' | translate: { number: g + 1 }"
+        >
+          <div class="vc-intersection-header">
+            <h3 class="vc-composition-heading">{{ 'valueConstraint.composition.allOf' | translate }}</h3>
+            <button type="button" class="vc-btn" (click)="removeIntersectionGroup('include', g)">
+              {{ 'valueConstraint.composition.removeGroupShort' | translate }}
+            </button>
+          </div>
+          <p class="vc-muted">{{ 'valueConstraint.composition.allOfHint' | translate }}</p>
+          @if (group.of.length) {
+          <ul class="vc-operand-list">
+            @for (operand of group.of; track $index; let o = $index) {
+            <li class="vc-operand">
+              @if (operand.kind === 'term') {
+              <ng-container *ngTemplateOutlet="termView; context: { $implicit: operand.term }" />
+              } @else {
+              <ng-container *ngTemplateOutlet="referenceView; context: { $implicit: operand.reference }" />
+              }
+              <button
+                type="button"
+                class="vc-icon-btn"
+                [attr.aria-label]="
+                  'valueConstraint.composition.removeItem'
+                    | translate
+                      : {
+                          name:
+                            operand.kind === 'term'
+                              ? constraintLabel(operand.term)
+                              : operand.reference.name || operand.reference.id,
+                        }
+                "
+                [title]="'valueConstraint.composition.remove' | translate"
+                (click)="removeOperand('include', g, o)"
+              >
+                <cetp-icon name="close" size="small" />
+              </button>
+            </li>
+            }
+          </ul>
+          } @if (group.of.length < 2) {
+          <p class="ced-field-error">{{ 'valueConstraint.composition.errors.intersectionOperands' | translate }}</p>
+          }
+          <div class="vc-composition-actions">
+            <button type="button" class="vc-btn" (click)="openTermDialog({ scope: 'include', group: g })">
+              {{ 'valueConstraint.composition.chooseTerms' | translate }}
+            </button>
+            <button type="button" class="vc-btn" (click)="openReferenceDialog({ scope: 'include', group: g })">
+              {{ 'valueConstraint.composition.addReference' | translate }}
+            </button>
+          </div>
+        </section>
+        }
+        <div class="vc-composition-actions">
+          <button type="button" class="vc-btn" (click)="openReferenceDialog({ scope: 'include', group: null })">
+            {{ 'valueConstraint.composition.addReference' | translate }}
+          </button>
+          <button type="button" class="vc-btn vc-btn--quiet" (click)="addIntersectionGroup()">
+            {{ 'valueConstraint.composition.addGroup' | translate }}
+          </button>
+        </div>
+      </div>
+      <details class="vc-exclude" [open]="excludeExpanded()" (toggle)="onExcludeToggle($event)">
+        <summary>
+          <cetp-icon name="chevron-down" size="small" class="vc-exclude-disclosure" />
+          <span
+            >{{ (excludes() ? 'valueConstraint.composition.exclude.heading' :
+            'valueConstraint.composition.exclude.summary') | translate }}</span
+          >
+        </summary>
+        <div class="vc-exclude-body">
+          @if (excludes()) {
+          <ul class="vc-operand-list">
+            @for (term of draft().exclude.terms; track $index) {
+            <li class="vc-operand">
+              <ng-container *ngTemplateOutlet="termView; context: { $implicit: term }" />
+              <button
+                type="button"
+                class="vc-icon-btn"
+                [attr.aria-label]="'valueConstraint.composition.removeItem' | translate: { name: constraintLabel(term) }"
+                [title]="'valueConstraint.composition.remove' | translate"
+                (click)="removeExcludedTerm($index)"
+              >
+                <cetp-icon name="close" size="small" />
+              </button>
+            </li>
+            } @for (ref of draft().exclude.references; track referenceKey(ref)) {
+            <li class="vc-operand">
+              <ng-container *ngTemplateOutlet="referenceView; context: { $implicit: ref }" />
+              <button
+                type="button"
+                class="vc-icon-btn"
+                [attr.aria-label]="'valueConstraint.composition.removeItem' | translate: { name: ref.name || ref.id }"
+                [title]="'valueConstraint.composition.remove' | translate"
+                (click)="removeReference('exclude', $index)"
+              >
+                <cetp-icon name="close" size="small" />
+              </button>
+            </li>
+            } @for (group of draft().exclude.intersections; track $index) {
+            <li class="vc-operand vc-operand--group">
+              <span class="vc-operand-kind">{{ 'valueConstraint.composition.allOf' | translate }}</span>
+              <ng-container *ngTemplateOutlet="groupView; context: { $implicit: group }" />
+              <button
+                type="button"
+                class="vc-icon-btn"
+                [attr.aria-label]="'valueConstraint.composition.removeGroup' | translate: { number: $index + 1 }"
+                [title]="'valueConstraint.composition.remove' | translate"
+                (click)="removeIntersectionGroup('exclude', $index)"
+              >
+                <cetp-icon name="close" size="small" />
+              </button>
+            </li>
+            }
+          </ul>
+          } @else {
+          <p class="vc-muted">{{ 'valueConstraint.composition.exclude.empty' | translate }}</p>
+          }
+          <div class="vc-composition-actions">
+            <button type="button" class="vc-btn" (click)="openTermDialog({ scope: 'exclude', group: null })">
+              {{ 'valueConstraint.composition.exclude.chooseTerms' | translate }}
+            </button>
+            <button type="button" class="vc-btn" (click)="openReferenceDialog({ scope: 'exclude', group: null })">
+              {{ 'valueConstraint.composition.exclude.addReference' | translate }}
+            </button>
+          </div>
+        </div>
+      </details>
+      } } @else if (locked()) {
       <div class="vc-settings-box vc-readonly-rules">
         @switch (draft().family) { @case ('text') { @if (setsOptionalRules()) {
         <dl class="identity">
@@ -568,5 +763,161 @@
       </button>
     </div>
   </dialog>
+  } @if (referenceTarget(); as target) {
+  <dialog
+    #referenceDialog
+    class="vc-confirm-dialog vc-reference-dialog"
+    aria-labelledby="vc-reference-dialog-title"
+    (cancel)="closeReferenceDialog()"
+  >
+    <h3 id="vc-reference-dialog-title">
+      {{ (target.scope === 'exclude' && target.group === null ? 'valueConstraint.composition.dialog.excludeTitle' :
+      'valueConstraint.composition.dialog.referenceTitle') | translate }}
+    </h3>
+    @if (searchValueConstraints()) {
+    <label class="vc-field-label" for="vc-reference-search"
+      >{{ 'valueConstraint.composition.dialog.search' | translate }}</label
+    >
+    <div class="vc-reference-search">
+      <input
+        id="vc-reference-search"
+        type="search"
+        autocomplete="off"
+        spellcheck="false"
+        [value]="referenceQuery()"
+        [placeholder]="'valueConstraint.composition.dialog.searchPlaceholder' | translate"
+        (input)="referenceQuery.set($any($event.target).value)"
+        (keydown.enter)="runReferenceSearch(); $event.preventDefault()"
+      />
+      <button type="button" class="vc-btn" (click)="runReferenceSearch()">
+        {{ 'valueConstraint.composition.dialog.searchAction' | translate }}
+      </button>
+    </div>
+    <p class="vc-muted vc-reference-status" role="status">
+      @switch (referenceSearchState()) { @case ('searching') { {{ 'valueConstraint.composition.dialog.searching' |
+      translate }} } @case ('failed') { {{ 'valueConstraint.composition.dialog.searchFailed' | translate }} } @case
+      ('done') { @if (!referenceResults().length) { {{ 'valueConstraint.composition.dialog.noResults' | translate }} } }
+      }
+    </p>
+    @if (referenceResults().length) {
+    <ul class="vc-reference-results">
+      @for (candidate of referenceResults(); track referenceKey(candidate.summary)) {
+      <li class="vc-reference-result" [class.vc-reference-result--unavailable]="candidate.unavailable !== null">
+        <ng-container *ngTemplateOutlet="referenceView; context: { $implicit: candidate.summary }" />
+        @if (candidate.unavailable; as reason) {
+        <span class="vc-muted vc-reference-reason"
+          >{{ 'valueConstraint.composition.errors.' + reason | translate }}</span
+        >
+        } @else {
+        <button
+          type="button"
+          class="vc-btn"
+          [attr.aria-label]="
+            'valueConstraint.composition.dialog.selectItem'
+              | translate: { name: candidate.summary.name || candidate.summary.id, version: candidate.summary.version }
+          "
+          (click)="chooseReference(candidate)"
+        >
+          {{ 'valueConstraint.composition.dialog.select' | translate }}
+        </button>
+        }
+      </li>
+      }
+    </ul>
+    } } @else {
+    <p class="vc-muted">{{ 'valueConstraint.composition.dialog.manualHint' | translate }}</p>
+    <div class="vc-rule-grid vc-reference-manual">
+      <label>
+        {{ 'valueConstraint.composition.dialog.id' | translate }}
+        <input
+          type="url"
+          autocomplete="off"
+          spellcheck="false"
+          [value]="manualReferenceId()"
+          [attr.aria-invalid]="referenceErrorKey() ? 'true' : null"
+          [attr.aria-describedby]="referenceErrorKey() ? 'vc-reference-error' : null"
+          (input)="manualReferenceId.set($any($event.target).value); referenceErrorKey.set(null)"
+        />
+      </label>
+      <label>
+        {{ 'valueConstraint.composition.dialog.version' | translate }}
+        <input
+          type="text"
+          autocomplete="off"
+          spellcheck="false"
+          [value]="manualReferenceVersion()"
+          [placeholder]="'valueConstraint.composition.dialog.versionPlaceholder' | translate"
+          (input)="manualReferenceVersion.set($any($event.target).value); referenceErrorKey.set(null)"
+          (keydown.enter)="addManualReference(); $event.preventDefault()"
+        />
+      </label>
+    </div>
+    } @if (referenceErrorKey(); as key) {
+    <p class="ced-field-error" id="vc-reference-error" role="alert">{{ key | translate }}</p>
+    }
+    <div class="vc-dialog-actions">
+      <button type="button" class="vc-btn" (click)="closeReferenceDialog()">
+        {{ 'valueConstraint.composition.dialog.cancel' | translate }}
+      </button>
+      @if (!searchValueConstraints()) {
+      <button type="button" class="vc-btn vc-btn-primary" (click)="addManualReference()">
+        {{ 'valueConstraint.composition.dialog.add' | translate }}
+      </button>
+      }
+    </div>
+  </dialog>
+  } @if (termTarget(); as target) {
+  <dialog
+    #termDialog
+    class="vc-confirm-dialog vc-term-dialog"
+    aria-labelledby="vc-term-dialog-title"
+    (cancel)="closeTermDialog()"
+  >
+    <h3 id="vc-term-dialog-title">
+      {{ (target.group !== null ? 'valueConstraint.composition.dialog.groupTermsTitle' :
+      'valueConstraint.composition.dialog.excludeTermsTitle') | translate }}
+    </h3>
+    <cetp-term-picker
+      class="vc-term-picker"
+      [language]="language"
+      [terminologyBaseUrl]="terminologyBaseUrl()"
+      [termTypes]="controlledTermTypes"
+      [ontologyExclusions]="false"
+      [inactivePolicy]="false"
+      [constraintSet]="termDialogSet()"
+      (constraintsSelected)="onTermDialogSelected($event)"
+      (cancelled)="closeTermDialog()"
+    />
+  </dialog>
   }
 </div>
+
+<ng-template #termView let-term>
+  <span class="vc-operand-kind">{{ constraintKind(term) | translate }}</span>
+  <span class="vc-operand-label">{{ constraintLabel(term) }}</span>
+</ng-template>
+
+<ng-template #referenceView let-ref>
+  <span class="vc-operand-kind">{{ 'valueConstraint.composition.referenceKind' | translate }}</span>
+  <span class="vc-operand-label">
+    @if (ref.name) { {{ ref.name }} <code class="vc-operand-iri">{{ ref.id }}</code> } @else {
+    <code class="vc-operand-iri">{{ ref.id }}</code> }
+  </span>
+  <span class="vc-badge vc-version-badge"
+    >{{ 'valueConstraint.composition.versionBadge' | translate: { version: ref.version } }}</span
+  >
+</ng-template>
+
+<ng-template #groupView let-group>
+  <ul class="vc-operand-list vc-operand-list--inline">
+    @for (operand of group.of; track $index) {
+    <li class="vc-operand">
+      @if (operand.kind === 'term') {
+      <ng-container *ngTemplateOutlet="termView; context: { $implicit: operand.term }" />
+      } @else {
+      <ng-container *ngTemplateOutlet="referenceView; context: { $implicit: operand.reference }" />
+      }
+    </li>
+    }
+  </ul>
+</ng-template>

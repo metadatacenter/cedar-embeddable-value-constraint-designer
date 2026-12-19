@@ -5,7 +5,7 @@
 >
   @if (!readOnly()) {
   <h2>{{ 'table.heading' | translate }}</h2>
-  } @let obsolete = obsoleteConstraints(); @if (obsolete.length) {
+  } @let obsolete = obsoleteConstraints(); @if (obsolete.length && inactivePolicy()) {
   <div class="obsolete-warning" role="status">
     <cetp-icon name="warning" size="small" aria-hidden="true" />
     <p>{{ obsoleteWarning(obsolete) }}</p>
@@ -169,7 +169,7 @@
                 <p class="depth-hint" [id]="'depth-hint-' + i">{{ localizer.t('table.depthHint') }}</p>
                 }
               </dd>
-              } @if (c.sourceType === 'ontology' || c.sourceType === 'value-set') {
+              } @if ((c.sourceType === 'ontology' && ontologyExclusions()) || c.sourceType === 'value-set') {
               <dt>{{ localizer.t('table.exclusions') }}</dt>
               <dd class="exclusions-editor">
                 @let exclusions = exclusionsOf(c); @if (exclusions.length) {
@@ -228,7 +228,7 @@
       }
     </tbody>
   </table>
-  @if (readOnly()) { @if (set().includeInactive === true) {
+  @if (inactivePolicy()) { @if (readOnly()) { @if (set().includeInactive === true) {
   <p class="include-inactive-pill">{{ localizer.t('table.includesInactive') }}</p>
   } } @else if (set().constraints.length || set().includeInactive === true) {
   <!-- Under rows it applies to. An empty table has none, and offering the policy there only adds a stop. -->
@@ -245,7 +245,7 @@
     </label>
     <p id="include-inactive-hint" class="include-inactive-hint">{{ localizer.t('table.includeInactiveHint') }}</p>
   </div>
-  } @if (set().actions.length) {
+  } } @if (set().actions.length) {
   <details class="saved-actions">
     <summary>{{ localizer.plural('table.savedActions', set().actions.length) }}</summary>
     @for (action of set().actions; track $index) {
