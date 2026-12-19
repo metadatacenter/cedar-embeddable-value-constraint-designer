@@ -902,3 +902,138 @@ test("the value constraint designer's composition, its Exclude section, its dial
   await expect(host.locator('.vc-composition--readonly')).toBeVisible();
   await expectAccessible(page, 'published composition');
 });
+
+test("the value constraint designer's term preview and its comparison with the previous version", async ({ page }) => {
+  await stubSearch(page, () => ANSWER);
+  await stubHierarchy(page, () => null);
+  let unavailable = false;
+  await page.route('**/value-constraints/expand', async (route) => {
+    const body = route.request().postDataJSON() as { offset: number; limit: number };
+    const answer = unavailable
+      ? {
+          status: 'unavailable',
+          total: 0,
+          totalCapped: false,
+          offset: 0,
+          limit: 50,
+          members: [],
+          diagnostics: ['A reference has no resolved rules.'],
+        }
+      : {
+          status: 'complete',
+          total: 50_000,
+          totalCapped: true,
+          offset: body.offset,
+          limit: body.limit,
+          members: Array.from({ length: body.limit }, (_, i) => ({
+            iri: `http://purl.obolibrary.org/obo/DOID_${1000 + body.offset + i}`,
+            code: `DOID:${1000 + body.offset + i}`,
+            display: i === 2 ? null : `melanoma ${body.offset + i + 1}`,
+            sourceAcronym: 'DOID',
+            inactive: i % 7 === 0,
+          })),
+          diagnostics: ['NCIT is read at its latest release.'],
+        };
+    await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(answer) });
+  });
+  await page.goto('/');
+  await page.evaluate(async () => {
+    await customElements.whenDefined('cedar-embeddable-value-constraint-designer');
+    document.body.innerHTML = '';
+    const el = document.createElement('cedar-embeddable-value-constraint-designer') as HTMLElement & {
+      config: object;
+      loadArtifact: (source: object | string) => void;
+      currentArtifact: Record<string, unknown>;
+    };
+    const term = (n: number, display: string, inactive = false) => ({
+      iri: `http://purl.obolibrary.org/obo/DOID_${n}`,
+      code: `DOID:${n}`,
+      display,
+      system: 'http://purl.obolibrary.org/obo/doid.owl',
+      inactive,
+    });
+    el.config = {
+      terminologyBaseUrl: '/',
+      diffValueConstraints: async () => ({
+        status: 'complete',
+        beforeTotal: 1200,
+        afterTotal: 1203,
+        sharedCount: 1190,
+        totalCapped: false,
+        truncated: true,
+        addedCount: 13,
+        removedCount: 10,
+        newlyObsoleteCount: 1,
+        labelsChangedCount: 1,
+        pathsChangedCount: 0,
+        metadataChangedCount: 0,
+        added: [term(9, 'nodular melanoma')],
+        removed: [term(8, 'old melanoma')],
+        newlyObsolete: [term(7, 'retired melanoma', true)],
+        labelsChanged: [
+          {
+            iri: 'http://purl.obolibrary.org/obo/DOID_6',
+            beforeDisplay: 'skin melanoma',
+            afterDisplay: 'cutaneous melanoma',
+          },
+        ],
+        pathsChanged: [],
+        metadataChanged: [],
+        diagnostics: ['DOID is read at its latest release.'],
+      }),
+    };
+    document.body.appendChild(el);
+    el.loadArtifact(
+      [
+        'type: value-constraint',
+        'id: "https://repo.metadatacenter.org/value-constraints/55555555-5555-4555-8555-555555555555"',
+        'name: "Melanomas"',
+        'status: draft',
+        'version: 0.0.1',
+        'modelVersion: 1.7.0',
+        'datatype: iri',
+        'includeInactive: true',
+        'values:',
+        '  - type: class',
+        '    sourceSystem: "bioportal"',
+        '    sourceAcronym: "DOID"',
+        '    termIri: "http://purl.obolibrary.org/obo/DOID_1909"',
+        '    termType: class',
+        '    termLabel: "melanoma"',
+        '',
+      ].join('\n'),
+    );
+    el.loadArtifact({
+      ...el.currentArtifact,
+      'pav:previousVersion': 'https://repo.metadatacenter.org/value-constraints/44444444-4444-4444-8444-444444444444',
+    });
+  });
+  const host = page.locator('cedar-embeddable-value-constraint-designer');
+
+  await host.getByRole('tab', { name: 'Preview', exact: true }).click();
+  await expect(host.locator('.vc-term-table tbody tr')).toHaveCount(50);
+  await expect(host.locator('.vc-preview .vc-notice')).toHaveCount(2);
+  await host.getByRole('button', { name: 'Download JSON' }).click();
+  await expect(host.locator('.vc-preview-export .vc-notice')).toBeVisible();
+  await expectAccessible(page, 'term preview at the safety limit, with a download cut short');
+
+  unavailable = true;
+  await host.getByRole('button', { name: 'Refresh' }).click();
+  await expect(host.locator('.vc-preview .vc-notice[role=alert]')).toBeVisible();
+  await expectAccessible(page, 'term preview unavailable');
+
+  await host.getByRole('tab', { name: 'Version', exact: true }).click();
+  await host.getByRole('button', { name: 'Compare with previous version' }).click();
+  const summaries = host.locator('.vc-diff-section summary');
+  await expect(summaries).toHaveCount(4);
+  for (const summary of await summaries.all()) await summary.click();
+  await expect(host.locator('.vc-diff tbody tr')).toHaveCount(4);
+  await expectAccessible(page, 'comparison with the previous version, every section open');
+
+  await host.evaluate((node) => {
+    (node as HTMLElement & { readOnly: boolean }).readOnly = true;
+  });
+  await host.getByRole('tab', { name: 'Preview', exact: true }).click();
+  await expect(host.locator('.vc-preview .vc-notice[role=alert]')).toBeVisible();
+  await expectAccessible(page, 'term preview when read only');
+});

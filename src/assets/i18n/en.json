@@ -398,6 +398,7 @@
     "tabs": {
       "label": "Value constraint sections",
       "rules": "Constraint",
+      "preview": "Preview",
       "annotations": "Annotations",
       "metadata": "Metadata",
       "version": "Version",
@@ -544,6 +545,70 @@
         "duplicate": "This revision is already listed.",
         "invalidId": "Enter a value constraint IRI, such as https://repo.metadatacenter.org/value-constraints/….",
         "invalidVersion": "Enter an exact version, such as 1.0.0."
+      }
+    },
+    "preview": {
+      "intro": "The terms these rules admit, as the terminology server expands them.",
+      "filter": "Filter terms",
+      "filterPlaceholder": "Label, code or IRI",
+      "activeOnly": "Active terms only",
+      "refresh": "Refresh",
+      "loading": "Loading terms…",
+      "stale": "The rules changed after this preview was loaded. Refresh to update it.",
+      "notConfigured": "The preview needs a terminology server, and none is configured.",
+      "invalidRules": "Add at least one valid controlled-term rule to preview the terms it admits.",
+      "failed": "The terms could not be loaded. Try again.",
+      "failedStatus": "The terms could not be loaded (HTTP {{status}}). Try again.",
+      "unavailable": "The terminology server cannot list the terms these rules admit.",
+      "range": {
+        "one": "Showing {{from}}–{{to}} of {{total}} matching term",
+        "many": "Showing {{from}}–{{to}} of {{total}} matching terms"
+      },
+      "none": "No terms match.",
+      "capped": "The server stopped at its safety limit of {{limit}} terms. Matching terms beyond it were not enumerated.",
+      "tableLabel": "Expanded terms",
+      "pages": "Pages of expanded terms",
+      "previous": "Previous",
+      "next": "Next",
+      "downloadCsv": "Download CSV",
+      "downloadJson": "Download JSON",
+      "exporting": "Preparing the download…",
+      "exportTruncated": {
+        "one": "The download holds the first {{rows}} of {{total}} matching term.",
+        "many": "The download holds the first {{rows}} of {{total}} matching terms."
+      },
+      "exportCapped": "The download holds the first {{rows}} matching terms. The server stopped at its safety limit of {{limit}} terms, so more terms may match.",
+      "exportUnavailable": "The terminology server cannot list the terms for download.",
+      "exportFailed": "The download could not be prepared. Try again."
+    },
+    "terms": {
+      "label": "Display label",
+      "code": "Code",
+      "source": "System / Source",
+      "iri": "IRI",
+      "labelChange": "Label change",
+      "changedTo": "changed to",
+      "obsolete": "Obsolete",
+      "noLabel": "No label",
+      "diagnostics": "Notes from the terminology server"
+    },
+    "diff": {
+      "heading": "Changes from the previous version",
+      "compare": "Compare with previous version",
+      "comparing": "Comparing versions…",
+      "failed": "The versions could not be compared. Try again.",
+      "unavailable": "The terminology server cannot compare these versions.",
+      "capped": "A version admits more terms than the server's safety limit, so the comparison is incomplete.",
+      "truncated": "Showing the first {{shown}} changes in each section. The counts include every change.",
+      "noChanges": "No term membership or label changes.",
+      "beforeTotal": "Terms in the previous version",
+      "afterTotal": "Terms in this version",
+      "empty": "No terms listed.",
+      "sections": {
+        "added": "Added ({{count}})",
+        "removed": "Removed ({{count}})",
+        "newlyObsolete": "Newly obsolete ({{count}})",
+        "labelsChanged": "Labels changed ({{count}})"
       }
     }
   }

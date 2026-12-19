@@ -1539,4 +1539,507 @@ describe('CedarEmbeddableValueConstraintDesignerElementComponent', () => {
       expect(shadow.querySelector('code.vc-regex-literal')?.textContent).toBe('x\ny');
     });
   });
+
+  describe('expansion preview and version comparison', () => {
+    type Fixture = ReturnType<typeof createComponent>;
+    const SELF = 'https://repo.metadatacenter.org/value-constraints/55555555-5555-4555-8555-555555555555';
+    const PREVIOUS = 'https://repo.metadatacenter.org/value-constraints/44444444-4444-4444-8444-444444444444';
+    const melanoma: ClassConstraint = {
+      sourceType: 'ontology-term',
+      sourceId: 'http://purl.obolibrary.org/obo/DOID_1909',
+      sourceName: 'melanoma',
+      label: 'melanoma',
+      ontologyId: 'DOID',
+      source: 'DOID',
+      sourceSystem: 'bioportal',
+      termType: 'OntologyClass',
+    };
+    const retired: ClassConstraint = {
+      ...melanoma,
+      sourceId: 'http://purl.obolibrary.org/obo/DOID_4',
+      label: 'retired',
+    };
+
+    const root = (fixture: Fixture) => fixture.nativeElement.shadowRoot as ShadowRoot;
+    const text = (node: Element | null | undefined) => node?.textContent?.replace(/\s+/g, ' ').trim() ?? null;
+    const texts = (fixture: Fixture, selector: string) => [...root(fixture).querySelectorAll(selector)].map(text);
+    const tabNames = (fixture: Fixture) => texts(fixture, '[role=tab]');
+    const buttonNamed = (fixture: Fixture, name: string) =>
+      [...root(fixture).querySelectorAll<HTMLButtonElement>('button')].find((button) => text(button) === name)!;
+
+    /** A saved controlled-term draft of melanoma, which excludes a retired term and admits obsolete ones. */
+    const savedDraft = (fixture: Fixture, overrides: Partial<ValueConstraintDraft> = {}) => {
+      fixture.componentInstance.loadArtifact(
+        valueConstraintToJson({
+          ...newValueConstraintDraft('iri'),
+          id: SELF,
+          name: 'Melanomas',
+          controlledTermSet: { constraints: [melanoma], actions: [], includeInactive: true },
+          exclude: { terms: [retired], references: [], intersections: [] },
+          ...overrides,
+        }),
+      );
+      fixture.detectChanges();
+    };
+
+    /** A page of `total` terms, the first of each page obsolete, as the server would answer. */
+    const expansionPage = (
+      query: { offset: number; limit: number },
+      total: number,
+      extra: Record<string, unknown> = {},
+    ) => ({
+      status: 'complete',
+      total,
+      totalCapped: false,
+      offset: query.offset,
+      limit: query.limit,
+      members: Array.from({ length: Math.max(0, Math.min(query.limit, total - query.offset)) }, (_, i) => ({
+        iri: `http://purl.obolibrary.org/obo/DOID_${1000 + query.offset + i}`,
+        code: `DOID:${1000 + query.offset + i}`,
+        display: `melanoma ${query.offset + i + 1}`,
+        system: 'http://purl.obolibrary.org/obo/doid.owl',
+        inactive: i === 0,
+        sourceAcronym: 'DOID',
+      })),
+      diagnostics: [],
+      ...extra,
+    });
+
+    const openPreview = async (fixture: Fixture) => {
+      root(fixture).querySelector<HTMLButtonElement>('#vc-tab-preview')!.click();
+      fixture.detectChanges();
+      await vi.waitFor(() => expect(fixture.componentInstance.preview.phase()).not.toBe('loading'));
+      fixture.detectChanges();
+    };
+
+    afterEach(() => vi.unstubAllGlobals());
+
+    it('offers the Preview tab beside the rules of a controlled-term value constraint alone', () => {
+      const fixture = createComponent();
+      const comp = fixture.componentInstance;
+      for (const family of ['text', 'numeric', 'temporal', 'duration', 'boolean'] as const) {
+        comp.newArtifact(family);
+        fixture.detectChanges();
+        expect(tabNames(fixture)).toEqual(['Constraint', 'Annotations', 'Metadata', 'Version']);
+      }
+      comp.newArtifact('iri');
+      fixture.detectChanges();
+      expect(tabNames(fixture)).toEqual(['Constraint', 'Preview', 'Annotations', 'Metadata', 'Version']);
+
+      // Published and read only, the tab stays.
+      savedDraft(fixture, { status: 'bibo:published', version: '1.0.0' });
+      expect(comp.locked()).toBe(true);
+      expect(tabNames(fixture)).toContain('Preview');
+
+      // A reload that keeps the view leaves a tab its type no longer has.
+      comp.activeTab.set('preview');
+      comp.loadArtifact(valueConstraintToJson({ ...newValueConstraintDraft('text'), name: 'Codes' }), {
+        preserveView: true,
+      });
+      expect(comp.activeTab()).toBe('rules');
+    });
+
+    it('posts the draft rules to the terminology server, and pages, filters and narrows to active terms', async () => {
+      const fetchMock = vi.fn(async (_url: string, init: RequestInit) => {
+        const body = JSON.parse(init.body as string) as { offset: number; limit: number; filter?: string };
+        return new Response(JSON.stringify(expansionPage(body, body.filter ? 3 : 120)), { status: 200 });
+      });
+      vi.stubGlobal('fetch', fetchMock);
+      const fixture = createComponent();
+      const comp = fixture.componentInstance;
+      comp.config = { terminologyBaseUrl: 'https://terminology.example.org' };
+      savedDraft(fixture);
+      await openPreview(fixture);
+
+      const [url, init] = fetchMock.mock.calls[0]!;
+      expect(url).toBe('https://terminology.example.org/value-constraints/expand');
+      const body = JSON.parse(init.body as string);
+      expect(Object.keys(body).sort()).toEqual(['activeOnly', 'lang', 'limit', 'offset', 'valueConstraints']);
+      expect(body).toMatchObject({ limit: 50, offset: 0, activeOnly: false, lang: 'en' });
+      expect(Object.keys(body.valueConstraints).sort()).toEqual(['exclude', 'includeInactive', 'values']);
+      expect(body.valueConstraints.values).toEqual([
+        expect.objectContaining({ type: 'class', termIri: melanoma.sourceId }),
+      ]);
+      expect(body.valueConstraints.exclude).toEqual([
+        expect.objectContaining({ type: 'class', termIri: retired.sourceId }),
+      ]);
+      expect(body.valueConstraints.includeInactive).toBe(true);
+
+      const shadow = root(fixture);
+      expect(text(shadow.querySelector('.vc-preview-status'))).toBe('Showing 1–50 of 120 matching terms');
+      expect(texts(fixture, '.vc-term-table th')).toEqual(['Display label', 'Code', 'System / Source', 'IRI']);
+      expect(shadow.querySelectorAll('.vc-term-table tbody tr')).toHaveLength(50);
+      const first = [...shadow.querySelectorAll('.vc-term-table tbody tr')[0]!.querySelectorAll('td')].map(text);
+      expect(first).toEqual(['melanoma 1 Obsolete', 'DOID:1000', 'DOID', 'http://purl.obolibrary.org/obo/DOID_1000']);
+      const filter = shadow.querySelector<HTMLInputElement>('#vc-preview-filter')!;
+      expect([filter.type, filter.getAttribute('autocomplete'), filter.getAttribute('spellcheck')]).toEqual([
+        'search',
+        'off',
+        'false',
+      ]);
+      const check = shadow.querySelector<HTMLInputElement>('.vc-preview-check input')!;
+      expect([check.getAttribute('autocomplete'), check.getAttribute('spellcheck')]).toEqual(['off', 'false']);
+      expect(buttonNamed(fixture, 'Previous').disabled).toBe(true);
+
+      buttonNamed(fixture, 'Next').click();
+      await vi.waitFor(() => expect(comp.preview.page()?.offset).toBe(50));
+      fixture.detectChanges();
+      expect(text(shadow.querySelector('.vc-preview-status'))).toBe('Showing 51–100 of 120 matching terms');
+      expect(buttonNamed(fixture, 'Previous').disabled).toBe(false);
+
+      check.click();
+      await vi.waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(3));
+      expect(JSON.parse(fetchMock.mock.calls[2]![1].body as string)).toMatchObject({ activeOnly: true, offset: 0 });
+
+      filter.value = 'mel';
+      filter.dispatchEvent(new Event('input'));
+      filter.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' }));
+      await vi.waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(4));
+      expect(JSON.parse(fetchMock.mock.calls[3]![1].body as string)).toMatchObject({ filter: 'mel', offset: 0 });
+      await vi.waitFor(() => expect(comp.preview.page()?.total).toBe(3));
+      fixture.detectChanges();
+      expect(text(shadow.querySelector('.vc-preview-status'))).toBe('Showing 1–3 of 3 matching terms');
+      expect(buttonNamed(fixture, 'Next').disabled).toBe(true);
+    });
+
+    it("prefers the host's expansion, which learns the saved revision and whether the draft differs from it", async () => {
+      vi.stubGlobal('fetch', vi.fn());
+      const expandValueConstraint = vi.fn(async (query: { offset: number; limit: number }) => expansionPage(query, 2));
+      const fixture = createComponent();
+      const comp = fixture.componentInstance;
+      comp.config = { terminologyBaseUrl: '/', expandValueConstraint } as never;
+      savedDraft(fixture);
+      await openPreview(fixture);
+      expect(fetch).not.toHaveBeenCalled();
+      expect(expandValueConstraint).toHaveBeenCalledWith(
+        expect.objectContaining({
+          id: SELF,
+          version: '0.0.1',
+          unsavedChanges: false,
+          limit: 50,
+          offset: 0,
+          activeOnly: false,
+          lang: 'en',
+          valueConstraints: expect.objectContaining({ includeInactive: true }),
+        }),
+      );
+      expect(text(root(fixture).querySelector('.vc-preview-status'))).toBe('Showing 1–2 of 2 matching terms');
+    });
+
+    it('marks the preview stale when the rules change, and opening the tab again reloads it', async () => {
+      const expandValueConstraint = vi.fn(async (query: { offset: number; limit: number }) => expansionPage(query, 2));
+      const fixture = createComponent();
+      const comp = fixture.componentInstance;
+      comp.config = { expandValueConstraint } as never;
+      savedDraft(fixture);
+      await openPreview(fixture);
+      // The host reloads a changed revision without leaving the tab.
+      comp.loadArtifact(
+        valueConstraintToJson({
+          ...newValueConstraintDraft('iri'),
+          id: SELF,
+          name: 'Melanomas',
+          controlledTermSet: { constraints: [melanoma, retired], actions: [] },
+        }),
+        { preserveView: true },
+      );
+      fixture.detectChanges();
+      expect(text(root(fixture).querySelector('.vc-notice--warning'))).toBe(
+        'The rules changed after this preview was loaded. Refresh to update it.',
+      );
+      expect(root(fixture).querySelector('.vc-preview-check')).toBeNull();
+      root(fixture).querySelector<HTMLButtonElement>('#vc-tab-rules')!.click();
+      fixture.detectChanges();
+      await openPreview(fixture);
+      expect(expandValueConstraint).toHaveBeenCalledTimes(2);
+      expect(root(fixture).querySelector('.vc-notice--warning')).toBeNull();
+    });
+
+    it('says why it cannot preview: no terminology server, or no valid rules', () => {
+      const fixture = createComponent();
+      const comp = fixture.componentInstance;
+      comp.newArtifact('iri');
+      comp.activeTab.set('preview');
+      fixture.detectChanges();
+      expect(text(root(fixture).querySelector('.vc-preview .vc-notice'))).toBe(
+        'The preview needs a terminology server, and none is configured.',
+      );
+      comp.config = { terminologyBaseUrl: '/' };
+      fixture.detectChanges();
+      expect(text(root(fixture).querySelector('.vc-preview .vc-notice'))).toBe(
+        'Add at least one valid controlled-term rule to preview the terms it admits.',
+      );
+    });
+
+    it('states the safety limit, an unavailable answer with every diagnostic, and a failed request', async () => {
+      let answer: (query: { offset: number; limit: number }) => unknown = (query) =>
+        expansionPage(query, 50_000, { totalCapped: true, diagnostics: ['NCIT is read at its latest release.'] });
+      const fixture = createComponent();
+      const comp = fixture.componentInstance;
+      comp.config = { expandValueConstraint: async (query: never) => answer(query) } as never;
+      savedDraft(fixture);
+      await openPreview(fixture);
+      const shadow = root(fixture);
+      expect(text(shadow.querySelector('.vc-preview-status'))).toBe('Showing 1–50 of 50,000 matching terms');
+      expect(texts(fixture, '.vc-preview .vc-notice > p, p.vc-notice')).toEqual([
+        'The server stopped at its safety limit of 50,000 terms. Matching terms beyond it were not enumerated.',
+        'Notes from the terminology server',
+      ]);
+      expect(texts(fixture, '.vc-preview .vc-diagnostics li')).toEqual(['NCIT is read at its latest release.']);
+
+      answer = () => ({
+        status: 'unavailable',
+        total: 0,
+        totalCapped: false,
+        offset: 0,
+        limit: 50,
+        members: [],
+        diagnostics: ['A reference has no resolved rules.', 'No local snapshot of NCIT.'],
+      });
+      buttonNamed(fixture, 'Refresh').click();
+      await vi.waitFor(() => expect(comp.preview.page()?.status).toBe('unavailable'));
+      fixture.detectChanges();
+      const banner = shadow.querySelector('.vc-preview .vc-notice[role=alert]')!;
+      expect(text(banner.querySelector('p'))).toBe('The terminology server cannot list the terms these rules admit.');
+      expect([...banner.querySelectorAll('li')].map(text)).toEqual([
+        'A reference has no resolved rules.',
+        'No local snapshot of NCIT.',
+      ]);
+      expect(banner.querySelector('ul')?.getAttribute('lang')).toBe('en');
+      expect(shadow.querySelector('.vc-term-table')).toBeNull();
+      expect(text(shadow.querySelector('.vc-preview-status'))).toBe('');
+
+      answer = () => Promise.reject(new Error('offline'));
+      buttonNamed(fixture, 'Refresh').click();
+      await vi.waitFor(() => expect(comp.preview.phase()).toBe('failed'));
+      fixture.detectChanges();
+      expect(text(shadow.querySelector('.vc-preview .vc-notice--error'))).toBe(
+        'The terms could not be loaded. Try again.',
+      );
+    });
+
+    it('downloads CSV and JSON, and says when the download holds only the first 5,000 terms', async () => {
+      const fixture = createComponent();
+      const comp = fixture.componentInstance;
+      comp.config = {
+        expandValueConstraint: async (query: { offset: number; limit: number }) => expansionPage(query, 7200),
+      } as never;
+      savedDraft(fixture);
+      await openPreview(fixture);
+      const saver = vi.fn();
+      comp.preview.saver = saver;
+
+      buttonNamed(fixture, 'Download CSV').click();
+      await vi.waitFor(() => expect(saver).toHaveBeenCalledTimes(1));
+      fixture.detectChanges();
+      const [name, csv, type] = saver.mock.calls[0]!;
+      expect([name, type]).toEqual(['Melanomas-terms.csv', 'text/csv']);
+      const rows = (csv as string).split('\r\n');
+      expect(rows[0]).toBe('iri,code,display,system,version,inactive,sourceAcronym');
+      expect(rows[1]).toBe(
+        'http://purl.obolibrary.org/obo/DOID_1000,DOID:1000,melanoma 1,http://purl.obolibrary.org/obo/doid.owl,,true,DOID',
+      );
+      expect(rows).toHaveLength(5002);
+      expect(text(root(fixture).querySelector('.vc-preview-export'))).toBe(
+        'The download holds the first 5,000 of 7,200 matching terms.',
+      );
+
+      buttonNamed(fixture, 'Download JSON').click();
+      await vi.waitFor(() => expect(saver).toHaveBeenCalledTimes(2));
+      const [jsonName, json] = saver.mock.calls[1]!;
+      expect(jsonName).toBe('Melanomas-terms.json');
+      const parsed = JSON.parse(json as string);
+      expect(Object.keys(parsed)).toEqual(['status', 'total', 'totalCapped', 'truncated', 'members', 'diagnostics']);
+      expect(parsed).toMatchObject({ status: 'complete', total: 7200, totalCapped: false, truncated: true });
+      expect(parsed.members).toHaveLength(5000);
+    });
+
+    describe('the Version tab', () => {
+      const diffAnswer = (overrides: Record<string, unknown> = {}) => ({
+        status: 'complete',
+        beforeTotal: 1200,
+        afterTotal: 1203,
+        sharedCount: 1190,
+        totalCapped: false,
+        truncated: false,
+        addedCount: 13,
+        removedCount: 10,
+        newlyObsoleteCount: 1,
+        labelsChangedCount: 1,
+        pathsChangedCount: 40,
+        metadataChangedCount: 0,
+        added: [
+          {
+            iri: 'http://purl.obolibrary.org/obo/DOID_9',
+            code: 'DOID:9',
+            display: 'nodular melanoma',
+            inactive: false,
+          },
+        ],
+        removed: [{ iri: 'http://purl.obolibrary.org/obo/DOID_8', display: 'old melanoma', inactive: false }],
+        newlyObsolete: [{ iri: 'http://purl.obolibrary.org/obo/DOID_7', display: 'retired melanoma', inactive: true }],
+        labelsChanged: [
+          {
+            iri: 'http://purl.obolibrary.org/obo/DOID_6',
+            code: 'DOID:6',
+            beforeDisplay: 'skin melanoma',
+            afterDisplay: 'cutaneous melanoma',
+          },
+        ],
+        pathsChanged: ['http://purl.obolibrary.org/obo/DOID_PATH'],
+        metadataChanged: [],
+        diagnostics: [],
+        ...overrides,
+      });
+
+      const openVersion = (fixture: Fixture) => {
+        root(fixture).querySelector<HTMLButtonElement>('#vc-tab-version')!.click();
+        fixture.detectChanges();
+      };
+
+      const openSection = (fixture: Fixture, section: string) => {
+        const details = root(fixture).querySelector<HTMLDetailsElement>(`details[data-section="${section}"]`)!;
+        details.open = true;
+        details.dispatchEvent(new Event('toggle'));
+        fixture.detectChanges();
+        return details;
+      };
+
+      it('offers a comparison only for a saved revision with a previous version and a host that compares', () => {
+        const fixture = createComponent();
+        const comp = fixture.componentInstance;
+        savedDraft(fixture, { previousVersion: PREVIOUS });
+        openVersion(fixture);
+        expect(root(fixture).querySelector('cevcd-version-diff')).toBeNull();
+        comp.config = { diffValueConstraints: vi.fn() } as never;
+        fixture.detectChanges();
+        expect(root(fixture).querySelector('cevcd-version-diff')).not.toBeNull();
+        savedDraft(fixture, { previousVersion: null });
+        openVersion(fixture);
+        expect(root(fixture).querySelector('cevcd-version-diff')).toBeNull();
+      });
+
+      it('compares with the previous version and lists added, removed, newly obsolete and relabeled terms', async () => {
+        let finish: (value: unknown) => void = () => undefined;
+        const diffValueConstraints = vi.fn(() => new Promise((resolve) => (finish = resolve)));
+        const fixture = createComponent();
+        const comp = fixture.componentInstance;
+        comp.config = { diffValueConstraints } as never;
+        savedDraft(fixture, { previousVersion: PREVIOUS, status: 'bibo:published', version: '2.0.0' });
+        openVersion(fixture);
+        buttonNamed(fixture, 'Compare with previous version').click();
+        fixture.detectChanges();
+        expect(diffValueConstraints).toHaveBeenCalledWith(SELF, PREVIOUS);
+        expect(text(root(fixture).querySelector('.vc-diff-status'))).toBe('Comparing versions…');
+        expect(buttonNamed(fixture, 'Compare with previous version').disabled).toBe(true);
+
+        finish(diffAnswer());
+        await vi.waitFor(() => expect(comp.versionDiff.phase()).toBe('done'));
+        fixture.detectChanges();
+        const shadow = root(fixture);
+        expect(texts(fixture, '.vc-diff-totals dt')).toEqual([
+          'Terms in the previous version',
+          'Terms in this version',
+        ]);
+        expect(texts(fixture, '.vc-diff-totals dd')).toEqual(['1,200', '1,203']);
+        expect(texts(fixture, '.vc-diff-section summary')).toEqual([
+          'Added (13)',
+          'Removed (10)',
+          'Newly obsolete (1)',
+          'Labels changed (1)',
+        ]);
+        // Hierarchy path changes stay out of the review.
+        expect(shadow.querySelector('.vc-diff')!.textContent).not.toContain('DOID_PATH');
+        expect(shadow.querySelector('details[data-section="pathsChanged"]')).toBeNull();
+        // A closed section draws none of its rows.
+        expect(shadow.querySelectorAll('.vc-diff tbody tr')).toHaveLength(0);
+
+        const added = openSection(fixture, 'added');
+        expect([...added.querySelectorAll('tbody td')].map(text)).toEqual([
+          'nodular melanoma',
+          'DOID:9',
+          '',
+          'http://purl.obolibrary.org/obo/DOID_9',
+        ]);
+        const obsolete = openSection(fixture, 'newlyObsolete');
+        expect(text(obsolete.querySelector('tbody td'))).toBe('retired melanoma Obsolete');
+        const labels = openSection(fixture, 'labelsChanged');
+        expect(texts(fixture, 'details[data-section="labelsChanged"] th')).toEqual([
+          'Label change',
+          'Code',
+          'System / Source',
+          'IRI',
+        ]);
+        expect(labels.querySelector('tbody td cetp-icon')?.getAttribute('name')).toBe('chevron-right');
+        expect(text(labels.querySelector('tbody td'))).toBe('skin melanoma changed to cutaneous melanoma');
+        expect(shadow.querySelectorAll('.vc-diff .vc-notice')).toHaveLength(0);
+
+        // The comparison survives a change of tab.
+        root(fixture).querySelector<HTMLButtonElement>('#vc-tab-rules')!.click();
+        fixture.detectChanges();
+        openVersion(fixture);
+        expect(texts(fixture, '.vc-diff-section summary')[0]).toBe('Added (13)');
+      });
+
+      it('says when the lists are cut short, when nothing changed, and when the comparison is unavailable', async () => {
+        let answer: unknown = diffAnswer({ truncated: true });
+        const fixture = createComponent();
+        const comp = fixture.componentInstance;
+        comp.config = { diffValueConstraints: async () => answer } as never;
+        savedDraft(fixture, { previousVersion: PREVIOUS });
+        openVersion(fixture);
+        const compare = async () => {
+          buttonNamed(fixture, 'Compare with previous version').click();
+          await vi.waitFor(() => expect(comp.versionDiff.phase()).toBe('done'));
+          fixture.detectChanges();
+        };
+
+        await compare();
+        expect(texts(fixture, '.vc-diff .vc-notice')).toEqual([
+          'Showing the first 1 changes in each section. The counts include every change.',
+        ]);
+
+        answer = diffAnswer({
+          addedCount: 0,
+          removedCount: 0,
+          newlyObsoleteCount: 0,
+          labelsChangedCount: 0,
+          added: [],
+          removed: [],
+          newlyObsolete: [],
+          labelsChanged: [],
+        });
+        await compare();
+        expect(text(root(fixture).querySelector('.vc-diff-none'))).toBe('No term membership or label changes.');
+        expect(root(fixture).querySelectorAll('.vc-diff-section')).toHaveLength(0);
+
+        answer = {
+          ...diffAnswer(),
+          status: 'unavailable',
+          totalCapped: true,
+          diagnostics: ['DOID has no local release.'],
+        };
+        await compare();
+        const banner = root(fixture).querySelector('.vc-diff .vc-notice[role=alert]')!;
+        expect(text(banner.querySelector('p'))).toBe('The terminology server cannot compare these versions.');
+        expect([...banner.querySelectorAll('li')].map(text)).toEqual(['DOID has no local release.']);
+        expect(root(fixture).querySelector('.vc-diff-section')).toBeNull();
+
+        answer = { ...diffAnswer(), totalCapped: true };
+        await compare();
+        expect(texts(fixture, '.vc-diff .vc-notice')).toEqual([
+          "A version admits more terms than the server's safety limit, so the comparison is incomplete.",
+        ]);
+
+        comp.config = { diffValueConstraints: () => Promise.reject(new Error('offline')) } as never;
+        fixture.detectChanges();
+        buttonNamed(fixture, 'Compare with previous version').click();
+        await vi.waitFor(() => expect(comp.versionDiff.phase()).toBe('failed'));
+        fixture.detectChanges();
+        expect(text(root(fixture).querySelector('.vc-diff .vc-notice--error'))).toBe(
+          'The versions could not be compared. Try again.',
+        );
+      });
+    });
+  });
 });

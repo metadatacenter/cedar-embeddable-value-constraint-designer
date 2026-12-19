@@ -68,6 +68,107 @@ export interface CevcdValueConstraintSummary {
   datatype?: string;
 }
 
+/** One term a controlled-term value constraint admits, as an expansion lists it. */
+export interface ExpandedTermMember {
+  iri: string;
+  code?: string | null;
+  display?: string | null;
+  system?: string | null;
+  version?: string | null;
+  /** True for a term its source marks obsolete. */
+  inactive: boolean;
+  sourceAcronym?: string | null;
+}
+
+/**
+ * One page of the terms a controlled-term value constraint admits, as
+ * `POST {terminologyBaseUrl}/value-constraints/expand` answers.
+ */
+export interface ValueConstraintExpansionResponse {
+  /** `unavailable` when the terms cannot be listed, with no members and diagnostics that say why. */
+  status: 'complete' | 'unavailable';
+  /** The number of matching terms, at most the server's safety limit. */
+  total: number;
+  /** True when the expansion stopped at the server's safety limit, so `total` is a lower bound. */
+  totalCapped: boolean;
+  offset: number;
+  limit: number;
+  members: ExpandedTermMember[];
+  diagnostics: string[];
+}
+
+/** What the designer asks a host's `expandValueConstraint` to list. */
+export interface ExpandValueConstraintQuery {
+  /** The draft's coded rules: `values`, and `exclude` and `includeInactive` when the draft states them. */
+  valueConstraints: CevcdJsonObject;
+  /** The value constraint's IRI, or null for one never saved. */
+  id: string | null;
+  /** The revision's version, such as `1.0.0`, or null when the draft has none. */
+  version: string | null;
+  /**
+   * True when the draft holds edits the saved revision does not, so the saved revision cannot stand
+   * in for it. A host may expand by identifier only when this is false.
+   */
+  unsavedChanges: boolean;
+  /** Keeps only the terms whose displayed label, IRI or code contains this text, ignoring case. */
+  filter?: string;
+  /** The most members to return, from 1 to 200. */
+  limit: number;
+  /** How many members of the ordered expansion to skip. */
+  offset: number;
+  /** Leaves out every term its source marks obsolete. */
+  activeOnly: boolean;
+  /** The designer's language, in which a member displays its label where its release holds one. */
+  lang?: string;
+}
+
+/** A term one side of a semantic version diff admits. */
+export interface DiffTermMember {
+  iri: string;
+  code?: string | null;
+  display?: string | null;
+  system?: string | null;
+  version?: string | null;
+  inactive: boolean;
+}
+
+/** A term both versions admit whose display label changed. */
+export interface DiffLabelChange {
+  iri: string;
+  code?: string | null;
+  system?: string | null;
+  beforeDisplay?: string | null;
+  afterDisplay?: string | null;
+}
+
+/**
+ * The difference between the terms two revisions of a value constraint admit, as
+ * `GET /value-constraints/{id}/diff?against={againstId}` answers. Each list may be cut short; its
+ * count counts every entry, and `truncated` reports the cut.
+ */
+export interface ValueConstraintDiffResponse {
+  status: 'complete' | 'unavailable';
+  beforeTotal: number;
+  afterTotal: number;
+  sharedCount: number;
+  totalCapped: boolean;
+  truncated: boolean;
+  addedCount: number;
+  removedCount: number;
+  newlyObsoleteCount: number;
+  labelsChangedCount: number;
+  /** Counted by the server; the designer does not show hierarchy path changes. */
+  pathsChangedCount: number;
+  metadataChangedCount: number;
+  added: DiffTermMember[];
+  removed: DiffTermMember[];
+  newlyObsolete: DiffTermMember[];
+  labelsChanged: DiffLabelChange[];
+  pathsChanged: string[];
+  metadataChanged: Array<Record<string, unknown>>;
+  diagnostics: string[];
+}
+
 /** Configuration accepted by `<cedar-embeddable-value-constraint-designer>`. */
 export interface CevcdConfig {
   /**
@@ -87,6 +188,19 @@ export interface CevcdConfig {
   searchValueConstraints?: (
     query: string,
   ) => Promise<readonly CevcdValueConstraintSummary[]> | readonly CevcdValueConstraintSummary[];
+  /**
+   * Lists the terms a controlled-term draft admits, for the Preview tab. A host can route a saved
+   * revision through `GET /value-constraints/{id}/expand`, which resolves its references. Unset, the
+   * designer sends the draft's coded rules to `POST {terminologyBaseUrl}/value-constraints/expand`,
+   * which answers `unavailable` for a draft that references another value constraint.
+   */
+  expandValueConstraint?: (query: ExpandValueConstraintQuery) => Promise<ValueConstraintExpansionResponse>;
+  /**
+   * Compares the terms a saved revision admits with those its previous version admits, for the
+   * Version tab, typically through `GET /value-constraints/{id}/diff?against={againstId}`. Unset,
+   * the Version tab offers no comparison.
+   */
+  diffValueConstraints?: (id: string, againstId: string) => Promise<ValueConstraintDiffResponse>;
 }
 
 /** Options for adopting a saved value constraint without resetting inspection state. */

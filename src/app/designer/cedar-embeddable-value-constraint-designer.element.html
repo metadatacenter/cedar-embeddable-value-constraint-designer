@@ -126,7 +126,7 @@
 
   <section class="vc-editor" [attr.aria-label]="'valueConstraint.label' | translate">
     <nav class="vc-tabs" role="tablist" [attr.aria-label]="'valueConstraint.tabs.label' | translate">
-      @for (tab of tabs; track tab; let index = $index) {
+      @for (tab of tabs(); track tab; let index = $index) {
       <button
         type="button"
         role="tab"
@@ -772,6 +772,8 @@
         </div>
         }
       </div>
+      } @case ('preview') {
+      <cevcd-expansion-preview [state]="preview" />
       } @case ('metadata') {
       <div class="vc-settings-box vc-metadata-panel">
         <dl class="identity">
@@ -849,7 +851,9 @@
           }
         </dl>
       </div>
-      } }
+      @if (diffTarget(); as target) {
+      <cevcd-version-diff [state]="versionDiff" [target]="target" />
+      } } }
     </div>
   </section>
 

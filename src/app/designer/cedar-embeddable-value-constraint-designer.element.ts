@@ -14,6 +14,7 @@ import {
   Input,
   Output,
   signal,
+  untracked,
   viewChild,
   ViewEncapsulation,
 } from '@angular/core';
@@ -48,9 +49,15 @@ import type { ControlledTermConfig, ControlledTermSet } from '../search/constrai
 import { validateConstraints } from '../search/constraint-validation';
 import { plainCopy } from '../search/plain-copy';
 import type { SearchKind } from '../search/search-types';
+import { serverBase } from '../search/server-base';
 import { DurationInputComponent, durationUnits } from './controls/duration-input.component';
 import { TemporalRulesComponent } from './controls/temporal-rules.component';
 import { WrappingNameDirective } from './controls/wrapping-name.directive';
+import { ExpansionPreviewState, type PreviewSource } from './expansion/expansion-preview';
+import { ExpansionPreviewComponent } from './expansion/expansion-preview.component';
+import { type Expander, expansionRules, fileStem, statelessExpander } from './expansion/value-constraint-expansion';
+import { type DiffTarget, VersionDiffState } from './expansion/version-diff';
+import { VersionDiffComponent } from './expansion/version-diff.component';
 import {
   annotationProblems,
   buildValueConstraint,
@@ -84,9 +91,11 @@ import {
 } from './model/value-constraint-draft';
 import { publicationStatusLabel } from './publication-status';
 
-type VcTab = 'rules' | 'annotations' | 'metadata' | 'version';
+type VcTab = 'rules' | 'preview' | 'annotations' | 'metadata' | 'version';
 
 const TABS: readonly VcTab[] = ['rules', 'annotations', 'metadata', 'version'];
+/** A controlled-term value constraint also previews the terms it admits, beside the rules that admit them. */
+const IRI_TABS: readonly VcTab[] = ['rules', 'preview', 'annotations', 'metadata', 'version'];
 const FAMILIES: readonly ValueConstraintFamilyId[] = ['iri', 'text', 'numeric', 'temporal', 'duration', 'boolean'];
 const CONTROLLED_TERM_TYPES: readonly SearchKind[] = ['class', 'branch', 'ontology'];
 
@@ -173,6 +182,8 @@ type ReferenceSearchState = 'idle' | 'searching' | 'failed' | 'done';
     WrappingNameDirective,
     TranslatePipe,
     NgTemplateOutlet,
+    ExpansionPreviewComponent,
+    VersionDiffComponent,
   ],
   viewProviders: [provideLocalization()],
   host: {
@@ -187,7 +198,6 @@ export class CedarEmbeddableValueConstraintDesignerElementComponent {
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
   private readonly injector = inject(Injector);
 
-  readonly tabs = TABS;
   readonly families = FAMILIES;
   readonly controlledTermTypes = CONTROLLED_TERM_TYPES;
   readonly numericTypes = NUMERIC_TYPES;
@@ -216,6 +226,14 @@ export class CedarEmbeddableValueConstraintDesignerElementComponent {
   readonly importText = signal('');
   readonly importError = signal<string | null>(null);
   readonly copyNotice = signal<string | null>(null);
+
+  /** The tabs the draft's type offers. Only a controlled-term value constraint has a Preview tab. */
+  readonly tabs = computed<readonly VcTab[]>(() => this.tabsFor(this.draft()));
+
+  /** The host's expansion of a controlled-term draft, when it offers one. */
+  readonly expandValueConstraint = signal<CevcdConfig['expandValueConstraint'] | null>(null);
+  /** The host's comparison of two saved revisions, when it offers one. */
+  readonly diffValueConstraints = signal<CevcdConfig['diffValueConstraints'] | null>(null);
 
   /** The host's search over published value constraints, when it offers one. */
   readonly searchValueConstraints = signal<CevcdConfig['searchValueConstraints'] | null>(null);
@@ -514,7 +532,63 @@ export class CedarEmbeddableValueConstraintDesignerElementComponent {
     this.previewMode.set(Boolean(value?.previewMode));
     const search = value?.searchValueConstraints;
     this.searchValueConstraints.set(typeof search === 'function' ? search : null);
+    const expand = value?.expandValueConstraint;
+    this.expandValueConstraint.set(typeof expand === 'function' ? expand : null);
+    const diff = value?.diffValueConstraints;
+    this.diffValueConstraints.set(typeof diff === 'function' ? diff : null);
   }
+
+  /**
+   * Lists the terms a draft admits: the host's expansion when it offers one, else the terminology
+   * server's stateless expansion of the draft's coded rules, else nothing.
+   */
+  private readonly expander = computed<Expander | null>(() => {
+    const host = this.expandValueConstraint();
+    if (host) return (query) => host(query);
+    const base = serverBase(this.terminologyBaseUrl());
+    return typeof base === 'string' ? statelessExpander(base) : null;
+  });
+
+  /** What the Preview tab expands, or why it cannot. Null for a value constraint that is not controlled-term. */
+  readonly previewSource = computed<PreviewSource | null>(() => {
+    const current = this.draft();
+    if (current.family !== 'iri') return null;
+    const expand = this.expander();
+    if (!expand) return { blockedKey: 'valueConstraint.preview.notConfigured' };
+    if (this.invalidTermSet() !== null || !draftHasValues(current)) {
+      return { blockedKey: 'valueConstraint.preview.invalidRules' };
+    }
+    let rules: CevcdJsonObject | null;
+    try {
+      // The name plays no part in what the rules admit, and an unnamed draft can still be previewed.
+      rules = expansionRules(valueConstraintToJson(current.name.trim() ? current : { ...current, name: '-' }));
+    } catch {
+      rules = null;
+    }
+    if (!rules) return { blockedKey: 'valueConstraint.preview.invalidRules' };
+    const lang = this.localizer.language();
+    return {
+      key: `${JSON.stringify(rules)}\n${lang}`,
+      query: { valueConstraints: rules, id: current.id, version: current.version, unsavedChanges: this.isDirty, lang },
+      includeInactive: current.controlledTermSet.includeInactive === true,
+      expand,
+      fileStem: fileStem(current.name),
+    };
+  });
+
+  /** The Preview tab's pages, filter and downloads, kept across a change of tab. */
+  readonly preview = new ExpansionPreviewState(this.previewSource);
+
+  /** The Version tab's comparison with the previous version, kept across a change of tab. */
+  readonly versionDiff = new VersionDiffState();
+
+  /** The saved revision and previous version the Version tab can compare, when the host offers a comparison. */
+  readonly diffTarget = computed<DiffTarget | null>(() => {
+    const current = this.draft();
+    const diff = this.diffValueConstraints();
+    if (current.family !== 'iri' || !current.id || !current.previousVersion || !diff) return null;
+    return { id: current.id, against: current.previousVersion, diff: (id, againstId) => diff(id, againstId) };
+  });
 
   @Input()
   set language(value: string | null) {
@@ -556,7 +630,11 @@ export class CedarEmbeddableValueConstraintDesignerElementComponent {
 
   readonly loadArtifact = (source: object | string, options?: CevcdLoadOptions): void => {
     const parsed = readValueConstraint(source);
-    const keepTab = options?.preserveView ? this.activeTab() : 'rules';
+    const keepTab =
+      options?.preserveView && this.tabsFor(parsed).includes(this.activeTab()) ? this.activeTab() : 'rules';
+    // A reload that keeps the view keeps the preview, which turns stale if the rules changed.
+    if (!options?.preserveView || parsed.family !== 'iri') this.preview.reset();
+    if (!options?.preserveView) this.versionDiff.reset();
     this.draft.set(parsed);
     this.baseline.set(draftFingerprint(parsed));
     this.durationDrafts.set({});
@@ -573,6 +651,8 @@ export class CedarEmbeddableValueConstraintDesignerElementComponent {
 
   readonly newArtifact = (family?: CevcdValueConstraintFamily): void => {
     const next = newValueConstraintDraft(family ?? 'iri');
+    this.preview.reset();
+    this.versionDiff.reset();
     this.draft.set(next);
     this.baseline.set(draftFingerprint(next));
     this.durationDrafts.set({});
@@ -636,6 +716,7 @@ export class CedarEmbeddableValueConstraintDesignerElementComponent {
   constructor() {
     const destroyRef = inject(DestroyRef);
     destroyRef.onDestroy(() => this.regex.dispose());
+    destroyRef.onDestroy(() => this.preview.dispose());
     const injector = inject(EnvironmentInjector);
 
     for (const callback of [
@@ -652,6 +733,10 @@ export class CedarEmbeddableValueConstraintDesignerElementComponent {
       () => this.syncDialog(this.switchDialog(), this.pendingFamilySwitch() !== null),
       () => this.syncDialog(this.referenceDialog(), this.referenceTarget() !== null),
       () => this.syncDialog(this.termDialog(), this.termTarget() !== null),
+      // Opening the Preview tab loads it, unless the page it shows is for these rules already.
+      () => {
+        if (this.activeTab() === 'preview') untracked(() => this.preview.activate());
+      },
     ]) {
       const ref = effect(callback, { injector });
       destroyRef.onDestroy(() => ref.destroy());
@@ -693,6 +778,11 @@ export class CedarEmbeddableValueConstraintDesignerElementComponent {
     return this.fieldErrors().get(setting) ?? null;
   }
 
+  /** The tabs a draft's type offers. */
+  private tabsFor(draft: ValueConstraintDraft): readonly VcTab[] {
+    return draft.family === 'iri' ? IRI_TABS : TABS;
+  }
+
   /** Whether a tab holds a shown error. */
   tabHasErrors(tab: VcTab): boolean {
     return this.tabErrors().has(tab);
@@ -705,14 +795,15 @@ export class CedarEmbeddableValueConstraintDesignerElementComponent {
   /** Arrow keys move between the tabs and open the one reached; Home and End reach the first and last. */
   onTabKey(event: KeyboardEvent, index: number): void {
     if (event.isComposing || event.altKey || event.metaKey || event.ctrlKey) return;
-    const count = this.tabs.length;
+    const tabs = this.tabs();
+    const count = tabs.length;
     let next: number;
     if (event.key === 'ArrowRight') next = (index + 1) % count;
     else if (event.key === 'ArrowLeft') next = (index + count - 1) % count;
     else if (event.key === 'Home') next = 0;
     else if (event.key === 'End') next = count - 1;
     else return;
-    const tab = this.tabs[next];
+    const tab = tabs[next];
     if (!tab) return;
     event.preventDefault();
     this.selectTab(tab);
@@ -888,6 +979,7 @@ export class CedarEmbeddableValueConstraintDesignerElementComponent {
 
   private applyFamilyChange(family: ValueConstraintFamilyId): void {
     this.closeCompositionDialogs();
+    this.preview.reset();
     this.excludeExpanded.set(false);
     this.durationDrafts.set({});
     this.invalidTermSet.set(null);

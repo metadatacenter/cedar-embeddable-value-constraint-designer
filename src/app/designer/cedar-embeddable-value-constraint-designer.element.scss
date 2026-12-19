@@ -774,3 +774,171 @@ textarea[cevcdWrappingName] {
   width: min(60rem, calc(100vw - var(--cedar-space-6)));
   max-width: none;
 }
+
+// A notice inside a tab: the shared boxed notice, in the tone of what it says.
+.vc-notice {
+  @include patterns.notice(info, var(--cedar-space-3), true);
+  overflow-wrap: anywhere;
+  p {
+    margin: 0;
+  }
+}
+
+.vc-notice--warning {
+  @include patterns.notice-tone(warning);
+}
+
+.vc-notice--error {
+  @include patterns.notice-tone(error);
+}
+
+.vc-diagnostics {
+  margin: var(--cedar-space-1) 0 0;
+  padding-left: var(--cedar-space-4);
+}
+
+.vc-visually-hidden {
+  @include patterns.visually-hidden;
+}
+
+// The Preview tab: its controls, a status line, then the page of terms with paging and downloads.
+.vc-preview {
+  display: flex;
+  flex-direction: column;
+  gap: var(--cedar-space-2);
+}
+
+.vc-preview-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: var(--cedar-space-2) var(--cedar-space-3);
+}
+
+.vc-preview-filter {
+  display: flex;
+  flex: 1 1 16rem;
+  flex-direction: column;
+  gap: var(--cedar-space-1);
+  min-width: 0;
+  input {
+    width: 100%;
+    @include authoring.compact-control;
+  }
+  input::placeholder {
+    color: var(--cedar-text-muted);
+    opacity: 1;
+  }
+}
+
+.vc-preview-check {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--cedar-space-1);
+  min-height: spacing.$target-size-minimum;
+}
+
+.vc-preview-status {
+  min-height: var(--cedar-control-line-height-default);
+  color: var(--cedar-text-muted);
+}
+
+.vc-preview-export:empty,
+.vc-diff-status:empty {
+  display: none;
+}
+
+// A page of terms in a fixed layout, so a long IRI breaks within its column rather than widening it.
+.vc-term-table {
+  width: 100%;
+  table-layout: fixed;
+  border-collapse: collapse;
+  th,
+  td {
+    @include patterns.table-cell;
+    text-align: start;
+    vertical-align: top;
+    overflow-wrap: anywhere;
+  }
+  th {
+    color: var(--cedar-text-muted);
+    font-weight: var(--cedar-font-weight-medium);
+  }
+  th:nth-child(1) {
+    width: 34%;
+  }
+  th:nth-child(2),
+  th:nth-child(3) {
+    width: 16%;
+  }
+}
+
+.vc-term-iri {
+  color: var(--cedar-text-muted);
+  font-size: var(--cedar-font-size-small);
+}
+
+.vc-label-change-icon {
+  --cedar-icon-color: var(--cedar-text-muted);
+}
+
+.vc-obsolete-badge {
+  background: var(--cedar-status-warning-surface);
+  color: var(--cedar-status-warning-text);
+}
+
+.vc-preview-footer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--cedar-space-2);
+}
+
+.vc-pager,
+.vc-preview-downloads {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--cedar-space-2);
+}
+
+// The Version tab's comparison with the previous version, beneath the version entries.
+.vc-diff {
+  display: flex;
+  flex-direction: column;
+  gap: var(--cedar-space-2);
+  margin-top: var(--cedar-space-4);
+}
+
+.vc-diff-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--cedar-space-2);
+}
+
+.vc-diff-section {
+  border-top: 1px solid var(--cedar-border-rule);
+  summary {
+    display: flex;
+    align-items: center;
+    gap: var(--cedar-space-2);
+    min-height: spacing.$target-size-minimum;
+    padding-block: var(--cedar-space-1);
+    color: var(--cedar-text-primary);
+    font-weight: var(--cedar-font-weight-medium);
+    cursor: pointer;
+    list-style: none;
+  }
+  summary::-webkit-details-marker {
+    display: none;
+  }
+  &:not([open]) .vc-diff-disclosure {
+    transform: rotate(-90deg);
+  }
+}
+
+.vc-diff-disclosure {
+  flex: none;
+}
