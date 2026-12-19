@@ -28,7 +28,8 @@ export { durationUnits };
             [attr.data-unit]="unit"
             [attr.inputmode]="decimal(unit) ? 'decimal' : 'numeric'"
             [value]="parts[unit] ?? ''"
-            [attr.aria-invalid]="!valid(unit)"
+            [attr.aria-invalid]="!valid(unit) || (!invalid() && !!describedBy)"
+            [attr.aria-describedby]="invalid() && valid(unit) ? null : describedBy"
             (input)="parts[unit] = box.value; emit()"
             #box
           />
@@ -46,7 +47,7 @@ export { durationUnits };
         {{ 'fieldSettings.duration.negative' | translate }}
       </label>
     </fieldset>
-    @if (invalid()) {
+    @if (invalid() && !describedBy) {
       <p role="alert">{{ 'fieldSettings.duration.invalid' | translate }}</p>
     }
     @if (unrepresentable) {
@@ -114,6 +115,8 @@ export class DurationInputComponent implements OnChanges {
   @Input() value: string | null = null;
   @Input() rules: DurationRules | undefined;
   @Input() draft: string | undefined;
+  /** The id of a message about the whole bound, shown beside the component, that its fields are described by. */
+  @Input() describedBy: string | null = null;
   readonly invalidDraft = output<string>();
   readonly changed = output<string | null>();
   units: readonly DurationComponentUnit[] = durationComponentUnits;

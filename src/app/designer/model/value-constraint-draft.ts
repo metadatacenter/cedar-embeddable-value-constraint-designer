@@ -8,6 +8,8 @@ import {
   ControlledTermClassBuilder,
   ControlledTermOntologyBuilder,
   ControlledTermVersion,
+  DurationPolicy,
+  durationUnits,
   IdentifierPolicy,
   Iri,
   JsonNode,
@@ -15,6 +17,7 @@ import {
   JsonValueConstraintReader,
   ModelDrafts,
   NumberType,
+  NumericPolicy,
   SchemaExtensions,
   SchemaVersion,
   TemporalDefaultPolicy,
@@ -82,16 +85,258 @@ function ontologyUri(acronym: string): string {
   return /^https?:\/\//.test(acronym) ? acronym : `${BIOPORTAL_ONTOLOGY_BASE}${acronym}`;
 }
 
-export function annotationError(rows: readonly ValueConstraintAnnotation[]): string | null {
+/** A problem with one annotation row: the row, counted from 0, the control at fault and the message key. */
+export interface AnnotationProblem {
+  readonly index: number;
+  readonly control: 'name' | 'value';
+  readonly key: string;
+}
+
+/** Every problem with the annotation rows, each at the row and control that holds it. */
+export function annotationProblems(rows: readonly ValueConstraintAnnotation[]): AnnotationProblem[] {
+  const problems: AnnotationProblem[] = [];
   const names = new Set<string>();
-  for (const row of rows) {
-    if (TextPolicy.isBlank(row.name)) return 'annotations.nameRequired';
-    if (names.has(row.name)) return 'annotations.nameUnique';
+  rows.forEach((row, index) => {
+    if (TextPolicy.isBlank(row.name)) problems.push({ index, control: 'name', key: 'annotations.nameRequired' });
+    else if (names.has(row.name)) problems.push({ index, control: 'name', key: 'annotations.nameUnique' });
     names.add(row.name);
-    if (TextPolicy.isBlank(row.value)) return 'annotations.valueRequired';
-    if (row.kind === 'iri' && !IdentifierPolicy.isValidAuthoringIri(row.value)) return 'annotations.valueIri';
+    if (TextPolicy.isBlank(row.value)) problems.push({ index, control: 'value', key: 'annotations.valueRequired' });
+    else if (row.kind === 'iri' && !IdentifierPolicy.isValidAuthoringIri(row.value))
+      problems.push({ index, control: 'value', key: 'annotations.valueIri' });
+  });
+  return problems;
+}
+
+export function annotationError(rows: readonly ValueConstraintAnnotation[]): string | null {
+  return annotationProblems(rows)[0]?.key ?? null;
+}
+
+/**
+ * The control of the rules a problem is shown at, or `rules` when no one control holds it. A
+ * duration's bounds are its `minValue` and `maxValue`, as a numeric constraint's are.
+ */
+export type RuleSetting =
+  | 'minLength'
+  | 'maxLength'
+  | 'regex'
+  | 'datatype'
+  | 'minValue'
+  | 'maxValue'
+  | 'decimalPlaces'
+  | 'coarsestGranularity'
+  | 'finestGranularity'
+  | 'rules';
+
+/** A problem with the rules, at the control that holds it, stated by a translation key. */
+export interface RuleProblem {
+  readonly setting: RuleSetting;
+  readonly key: string;
+}
+
+/** The largest value a Java `int` holds, which is how the Java libraries read a length or a count. */
+const JAVA_INT_MAX = 2147483647;
+
+const wholeNumber = (value: number | null): boolean =>
+  value === null || (Number.isInteger(value) && value >= 0 && value <= JAVA_INT_MAX);
+
+const numberText = (text: string): boolean => {
+  try {
+    NumericPolicy.value(text);
+    return true;
+  } catch {
+    return false;
   }
-  return null;
+};
+
+/**
+ * The problems with a draft's rules that the designer can name itself, each at its control.
+ *
+ * The model library refuses the same drafts, but says why in English and only for the first
+ * problem it meets. These checks state each problem in the author's language beside the control
+ * that holds it. A rule the model refuses for a reason not checked here is reported by
+ * `ruleFailure`.
+ */
+export function ruleProblems(draft: ValueConstraintDraft): RuleProblem[] {
+  const problems: RuleProblem[] = [];
+  switch (draft.family) {
+    case 'text': {
+      const { minLength, maxLength } = draft;
+      if (!wholeNumber(minLength)) problems.push({ setting: 'minLength', key: 'valueConstraint.errors.wholeNumber' });
+      if (!wholeNumber(maxLength)) problems.push({ setting: 'maxLength', key: 'valueConstraint.errors.wholeNumber' });
+      else if (minLength !== null && maxLength !== null && wholeNumber(minLength) && minLength > maxLength)
+        problems.push({ setting: 'maxLength', key: 'valueConstraint.errors.lengthOrder' });
+      break;
+    }
+    case 'numeric': {
+      const min = draft.minValue.trim();
+      const max = draft.maxValue.trim();
+      const minNumber = min === '' || numberText(min);
+      if (!minNumber) problems.push({ setting: 'minValue', key: 'valueConstraint.errors.number' });
+      if (max !== '' && !numberText(max)) problems.push({ setting: 'maxValue', key: 'valueConstraint.errors.number' });
+      else if (min !== '' && max !== '' && minNumber && NumericPolicy.compare(min, max) > 0)
+        problems.push({ setting: 'maxValue', key: 'valueConstraint.errors.valueOrder' });
+      if (!wholeNumber(draft.decimalPlaces))
+        problems.push({ setting: 'decimalPlaces', key: 'valueConstraint.errors.wholeNumber' });
+      break;
+    }
+    case 'duration': {
+      const units: readonly string[] = durationUnits;
+      const { coarsestGranularity, finestGranularity, durationMin, durationMax } = draft;
+      if (
+        coarsestGranularity !== null &&
+        finestGranularity !== null &&
+        units.indexOf(finestGranularity) < units.indexOf(coarsestGranularity)
+      )
+        problems.push({ setting: 'finestGranularity', key: 'valueConstraint.errors.granularityOrder' });
+      if (durationMin !== null && durationMax !== null) {
+        let order: number | null;
+        try {
+          order = DurationPolicy.compare(durationMin, durationMax);
+        } catch {
+          // A literal the policy cannot read is the model's to report.
+          order = 0;
+        }
+        if (order === null) problems.push({ setting: 'maxValue', key: 'valueConstraint.errors.durationIncomparable' });
+        else if (order > 0) problems.push({ setting: 'maxValue', key: 'valueConstraint.errors.durationOrder' });
+      }
+      break;
+    }
+    default:
+      break;
+  }
+  return problems;
+}
+
+/**
+ * Where a refusal from the model library belongs and what to say about it, for a draft that passed
+ * `ruleProblems`. The library names the rule it refused in its message, and that location chooses
+ * the control. Its English text is never shown: a refusal at a known control has a message of the
+ * designer's own, and any other has the general one.
+ */
+export function ruleFailure(draft: ValueConstraintDraft, error: unknown): RuleProblem {
+  const text = error instanceof Error ? error.message : String(error);
+  const rule = /_valueConstraints\/([A-Za-z]+)/.exec(text)?.[1];
+  const bound =
+    draft.family === 'duration' ? 'valueConstraint.errors.invalidRules' : 'valueConstraint.errors.numberType';
+  switch (rule) {
+    case 'regex':
+      return { setting: 'regex', key: 'valueConstraint.errors.regex' };
+    case 'minLength':
+    case 'maxLength':
+      return { setting: rule === 'minLength' ? 'minLength' : 'maxLength', key: 'valueConstraint.errors.wholeNumber' };
+    case 'minValue':
+    case 'maxValue':
+      return { setting: rule === 'minValue' ? 'minValue' : 'maxValue', key: bound };
+    case 'decimalPlace':
+    case 'decimalPlaces':
+      return { setting: 'decimalPlaces', key: 'valueConstraint.errors.numberType' };
+    case 'numberType':
+    case 'datatype':
+      return { setting: draft.family === 'numeric' ? 'datatype' : 'rules', key: 'valueConstraint.errors.numberType' };
+    default:
+      return { setting: 'rules', key: 'valueConstraint.errors.invalidRules' };
+  }
+}
+
+/** The tabs of the designer that hold controls a finding can concern. */
+export type FindingTab = 'rules' | 'annotations' | 'metadata';
+
+/** Where a finding is shown: the setting of the control it concerns and the tab that holds it. */
+export interface FindingTarget {
+  readonly setting: string;
+  readonly tab: FindingTab;
+}
+
+/** The setting each rule key of `_valueConstraints` is edited by, per value constraint type. */
+const RULE_SETTINGS: Readonly<Record<ValueConstraintFamilyId, Readonly<Record<string, string>>>> = {
+  iri: { datatype: 'rules', values: 'controlledTerms', includeInactive: 'controlledTerms' },
+  text: { datatype: 'rules', minLength: 'minLength', maxLength: 'maxLength', regex: 'regex' },
+  numeric: {
+    datatype: 'datatype',
+    numberType: 'datatype',
+    minValue: 'minValue',
+    maxValue: 'maxValue',
+    decimalPlaces: 'decimalPlaces',
+    decimalPlace: 'decimalPlaces',
+    unit: 'unit',
+    unitOfMeasure: 'unit',
+  },
+  temporal: {
+    datatype: 'temporalType',
+    temporalType: 'temporalType',
+    granularity: 'granularity',
+    temporalGranularity: 'granularity',
+    timezoneEnabled: 'timezoneEnabled',
+  },
+  duration: {
+    datatype: 'rules',
+    coarsestGranularity: 'coarsestGranularity',
+    finestGranularity: 'finestGranularity',
+    minValue: 'minValue',
+    maxValue: 'maxValue',
+  },
+  boolean: { datatype: 'rules' },
+};
+
+/**
+ * The control a host's finding concerns, from the JSON Pointer it gives into the artifact, such as
+ * `/schema:identifier`, `/_annotations/<name>` or `/_valueConstraints/minValue`. Null for a
+ * location the draft has no control for, which a host's finding is then shown without.
+ */
+export function locateFinding(location: string, draft: ValueConstraintDraft): FindingTarget | null {
+  if (typeof location !== 'string' || !location.startsWith('/')) return null;
+  const path = location
+    .slice(1)
+    .split('/')
+    .map((segment) => segment.replace(/~1/g, '/').replace(/~0/g, '~'));
+  const [head, next, last] = path;
+  switch (head) {
+    case 'schema:name':
+      return path.length === 1 ? { setting: 'name', tab: 'rules' } : null;
+    case 'schema:description':
+      return path.length === 1 ? { setting: 'description', tab: 'rules' } : null;
+    case 'schema:identifier':
+      return path.length === 1 ? { setting: 'schemaIdentifier', tab: 'metadata' } : null;
+    case '@context':
+      return next === '@language' && path.length === 2 ? { setting: 'language', tab: 'metadata' } : null;
+    case '_annotations': {
+      if (next === undefined) return { setting: 'annotations', tab: 'annotations' };
+      const index = draft.annotations.findIndex((row) => row.name === next);
+      if (index < 0 || path.length > 3 || (last !== undefined && last !== '@value' && last !== '@id')) return null;
+      const control = last === '@value' || last === '@id' ? 'value' : 'name';
+      return { setting: `annotation-${index}-${control}`, tab: 'annotations' };
+    }
+    case '_valueConstraints': {
+      if (next === undefined) return { setting: 'rules', tab: 'rules' };
+      if (path.length > 2) {
+        if (next !== 'values' || !last || !/^(0|[1-9][0-9]*)$/.test(last)) return null;
+        const entry = draft.controlledTermSet.constraints[Number(last)];
+        if (!entry || path.length > 4) return null;
+        if (
+          path.length === 4 &&
+          (entry.sourceType !== 'ontology-branch' || !['termMaxDepth', 'operator'].includes(path[3]!))
+        )
+          return null;
+      }
+      if (next === 'timezoneEnabled' && (draft.datatype === 'xsd:date' || draft.granularity === 'day')) return null;
+      const settings = RULE_SETTINGS[draft.family];
+      const setting = Object.hasOwn(settings, next) ? settings[next] : undefined;
+      return setting ? { setting, tab: 'rules' } : null;
+    }
+    default:
+      return null;
+  }
+}
+
+/**
+ * A draft's content as text, for telling whether it changed. A number JSON cannot hold, such as
+ * the NaN of a cleared depth or length, is written as its name rather than refused, so an invalid
+ * draft is still compared rather than throwing.
+ */
+export function draftFingerprint(draft: ValueConstraintDraft): string {
+  return JSON.stringify(draft, (_key, value: unknown) =>
+    typeof value === 'number' && !Number.isFinite(value) ? `#${String(value)}` : value,
+  );
 }
 
 export function defaultDatatypeForFamily(family: ValueConstraintFamilyId): string {
@@ -183,7 +428,8 @@ export function draftHasRules(draft: ValueConstraintDraft): boolean {
     case 'iri':
       return draft.controlledTermSet.constraints.length > 0 || draft.controlledTermSet.includeInactive === true;
     case 'text':
-      return draft.minLength !== null || draft.maxLength !== null || draft.regex.trim() !== '';
+      // A pattern of spaces alone is still a pattern, and is kept as written.
+      return draft.minLength !== null || draft.maxLength !== null || draft.regex !== '';
     case 'numeric':
       return (
         draft.datatype !== 'xsd:decimal' ||
@@ -218,10 +464,16 @@ function versionRefOf(entry: {
   };
 }
 
+/**
+ * The constraint set an IRI rule holds, in the order its `values` state them. The order is the
+ * author's: a set read as classes then branches is written back as classes then branches, so a
+ * clean draft writes the artifact it was given.
+ */
 function rulesToControlledTermSet(rules: ValueConstraintRules): ControlledTermSet {
-  const common = (
-    entry: (typeof rules.ontologies)[number] | (typeof rules.branches)[number] | (typeof rules.classes)[number],
-  ) => {
+  type Ontology = (typeof rules.ontologies)[number];
+  type Branch = (typeof rules.branches)[number];
+  type Class = (typeof rules.classes)[number];
+  const common = (entry: Ontology | Branch | Class) => {
     const iri = entry.iri?.getValue();
     const version = versionRefOf(entry);
     return {
@@ -231,43 +483,46 @@ function rulesToControlledTermSet(rules: ValueConstraintRules): ControlledTermSe
       ...(entry.links ? { links: { ...entry.links } } : {}),
     };
   };
-
-  const constraints: ControlledTermConfig[] = [
-    ...rules.ontologies.map((entry): ControlledTermConfig => {
-      const uri = entry.uri.getValue();
-      return {
-        sourceType: 'ontology',
-        ...common(entry),
-        ontologyId: entry.acronym ?? '',
-        ...(entry.name ? { ontologyName: entry.name } : {}),
-        ...(uri ? { uri } : {}),
-        numTerms: entry.numTerms,
-        ...(entry.exclusions.length ? { exclusions: [...entry.exclusions] } : {}),
-      };
-    }),
-    ...rules.branches.map((entry): ControlledTermConfig => ({
-      sourceType: 'ontology-branch',
+  const ontology = (entry: Ontology): ControlledTermConfig => {
+    const uri = entry.uri.getValue();
+    return {
+      sourceType: 'ontology',
       ...common(entry),
-      branchRootId: entry.uri.getValue() ?? '',
-      ...(entry.name ? { branchRootName: entry.name } : {}),
-      ...(entry.acronym ? { sourceId: entry.acronym } : {}),
-      ...(entry.source ? { source: entry.source } : {}),
-      searchDepth: entry.maxDepth ?? 0,
-      ...(entry.operator ? { operator: entry.operator } : {}),
-    })),
-    ...rules.classes.map((entry): ControlledTermConfig => {
-      const sourceName = entry.prefLabel ?? entry.label;
-      return {
-        sourceType: 'ontology-term',
-        ...common(entry),
-        sourceId: entry.uri.getValue() ?? '',
-        ...(sourceName ? { sourceName } : {}),
-        ...(entry.label ? { label: entry.label } : {}),
-        ...(entry.source ? { source: entry.source, ontologyId: entry.source } : {}),
-        termType: (entry.type.getJsonValue() as 'OntologyClass' | 'Value') ?? 'OntologyClass',
-      };
-    }),
-  ];
+      ontologyId: entry.acronym ?? '',
+      ...(entry.name ? { ontologyName: entry.name } : {}),
+      ...(uri ? { uri } : {}),
+      numTerms: entry.numTerms,
+      ...(entry.exclusions.length ? { exclusions: [...entry.exclusions] } : {}),
+    };
+  };
+  const branch = (entry: Branch): ControlledTermConfig => ({
+    sourceType: 'ontology-branch',
+    ...common(entry),
+    branchRootId: entry.uri.getValue() ?? '',
+    ...(entry.name ? { branchRootName: entry.name } : {}),
+    ...(entry.acronym ? { sourceId: entry.acronym } : {}),
+    ...(entry.source ? { source: entry.source } : {}),
+    searchDepth: entry.maxDepth ?? 0,
+    ...(entry.operator ? { operator: entry.operator } : {}),
+  });
+  const term = (entry: Class): ControlledTermConfig => {
+    const sourceName = entry.prefLabel ?? entry.label;
+    return {
+      sourceType: 'ontology-term',
+      ...common(entry),
+      sourceId: entry.uri.getValue() ?? '',
+      ...(sourceName ? { sourceName } : {}),
+      ...(entry.label ? { label: entry.label } : {}),
+      ...(entry.source ? { source: entry.source, ontologyId: entry.source } : {}),
+      termType: (entry.type.getJsonValue() as 'OntologyClass' | 'Value') ?? 'OntologyClass',
+    };
+  };
+
+  const constraints = rules.values.map((entry) => {
+    if ('exclusions' in entry) return ontology(entry);
+    if ('maxDepth' in entry) return branch(entry);
+    return term(entry);
+  });
   return { constraints, actions: [], ...(rules.includeInactive ? { includeInactive: true } : {}) };
 }
 
@@ -451,7 +706,7 @@ export function buildValueConstraint(draft: ValueConstraintDraft): ValueConstrai
     case 'text':
       builder.withMinLength(draft.minLength);
       builder.withMaxLength(draft.maxLength);
-      builder.withRegex(draft.regex.trim() ? draft.regex : null);
+      builder.withRegex(draft.regex !== '' ? draft.regex : null);
       break;
     case 'numeric':
       builder.withMinValue(draft.minValue.trim() ? draft.minValue.trim() : null);

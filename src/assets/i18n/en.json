@@ -310,6 +310,10 @@
       "one": "{{count}} error — fix before saving",
       "many": "{{count}} errors — fix before saving"
     },
+    "warningSummary": {
+      "one": "{{count}} warning — warnings do not block saving",
+      "many": "{{count}} warnings — warnings do not block saving"
+    },
     "inspectionSummary": "Validation issues ({{count}})"
   },
   "fieldTypes": {
@@ -396,14 +400,29 @@
       "rules": "Constraint",
       "annotations": "Annotations",
       "metadata": "Metadata",
-      "version": "Version"
+      "version": "Version",
+      "containsErrors": "Contains errors"
     },
     "booleanNote": "This value constraint permits Boolean (true or false) values. A default value can be configured at the field level.",
     "errors": {
       "nameRequired": "Enter a name for this value constraint.",
-      "emptyControlledTerms": "Select at least one controlled-term source."
+      "emptyControlledTerms": "Select at least one controlled-term source.",
+      "invalidControlledTerms": "Correct or remove the invalid constraint in the table before saving.",
+      "wholeNumber": "Enter a whole number of 0 or more.",
+      "lengthOrder": "The maximum length must not be less than the minimum length.",
+      "number": "Enter a number, such as 12 or 0.5.",
+      "valueOrder": "The maximum value must not be less than the minimum value.",
+      "numberType": "This value does not fit the selected value constraint type.",
+      "regex": "Enter a valid regular expression.",
+      "patternEvaluation": "The regular expression could not be checked within the allowed time or browser resources. Simplify it and try again.",
+      "granularityOrder": "The finest granularity must not be coarser than the coarsest granularity.",
+      "durationOrder": "The maximum duration must not be less than the minimum duration.",
+      "durationIncomparable": "The minimum and maximum durations cannot be compared, because a month has no fixed number of days. State both in years and months, or both in days and smaller units.",
+      "invalidRules": "These rules cannot be saved. Check the values entered."
     },
     "annotations": {
+      "rowKey": "Annotation {{number}} property",
+      "rowValue": "Annotation {{number}} value",
       "key": "Annotation property",
       "keyPlaceholder": "Property IRI or CURIE",
       "kind": "Annotation value kind",

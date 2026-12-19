@@ -310,6 +310,10 @@
       "one": "{{count}} hiba – javítsa mentés előtt",
       "many": "{{count}} hiba – javítsa mentés előtt"
     },
+    "warningSummary": {
+      "one": "{{count}} figyelmeztetés – a figyelmeztetések nem akadályozzák a mentést",
+      "many": "{{count}} figyelmeztetés – a figyelmeztetések nem akadályozzák a mentést"
+    },
     "inspectionSummary": "Ellenőrzési problémák ({{count}})"
   },
   "fieldTypes": {
@@ -396,14 +400,29 @@
       "rules": "Megkötés",
       "annotations": "Annotációk",
       "metadata": "Metaadatok",
-      "version": "Verzió"
+      "version": "Verzió",
+      "containsErrors": "Hibákat tartalmaz"
     },
     "booleanNote": "Ez az értékmegkötés logikai (igaz vagy hamis) értékeket enged meg. Alapértelmezett érték a mező szintjén állítható be.",
     "errors": {
       "nameRequired": "Adjon nevet ennek az értékmegkötésnek.",
-      "emptyControlledTerms": "Válasszon legalább egy ellenőrzött fogalomforrást."
+      "emptyControlledTerms": "Válasszon legalább egy ellenőrzött fogalomforrást.",
+      "invalidControlledTerms": "Mentés előtt javítsa ki vagy távolítsa el a táblázat érvénytelen megkötését.",
+      "wholeNumber": "Adjon meg 0 vagy nagyobb egész számot.",
+      "lengthOrder": "A maximális hossz nem lehet kisebb a minimális hossznál.",
+      "number": "Adjon meg egy számot tizedesponttal, például 12 vagy 0.5.",
+      "valueOrder": "A maximális érték nem lehet kisebb a minimális értéknél.",
+      "numberType": "Ez az érték nem felel meg a kiválasztott értékmegkötés-típusnak.",
+      "regex": "Adjon meg érvényes reguláris kifejezést.",
+      "patternEvaluation": "A reguláris kifejezés ellenőrzése nem fejeződött be az engedélyezett időn vagy böngésző-erőforrásokon belül. Egyszerűsítse, és próbálja újra.",
+      "granularityOrder": "A legkisebb időegység nem lehet nagyobb a legnagyobb időegységnél.",
+      "durationOrder": "A maximális időtartam nem lehet kisebb a minimális időtartamnál.",
+      "durationIncomparable": "A minimális és a maximális időtartam nem hasonlítható össze, mert a hónap napjainak száma nem állandó. Mindkettőt években és hónapokban, vagy mindkettőt napokban és kisebb egységekben adja meg.",
+      "invalidRules": "Ezek a szabályok nem menthetők. Ellenőrizze a megadott értékeket."
     },
     "annotations": {
+      "rowKey": "{{number}}. annotáció tulajdonsága",
+      "rowValue": "{{number}}. annotáció értéke",
       "key": "Annotációs tulajdonság",
       "keyPlaceholder": "Tulajdonság IRI vagy CURIE",
       "kind": "Annotációs érték típusa",

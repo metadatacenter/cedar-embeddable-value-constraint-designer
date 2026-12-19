@@ -27,10 +27,15 @@ import { BUNDLES, HOST_FONTS_OUT, OUT, readManifest, sha256 } from './make-bundl
 // and sibling `<cedar-embeddable-term-picker>` with cedar-model-typescript-library value-constraint
 // JSON/YAML readers and writers (without SchemaArtifactValidator).
 // Measured baseline: 1,015,050 raw (335,547 gzip-9) standalone; 892,410 raw (243,315 gzip-9) host-fonts.
-const RAW_LIMIT = 1_040_000;
+
+// 2026-12-18: Inline localized feedback, accessible navigation and retention of pending edits
+// take the standalone script from 1,039,882 to 1,063,769 raw bytes (348,073 gzip-9) and the
+// host-fonts script from 917,242 to 941,129 (255,069 gzip-9). Allow 6–7 kB of headroom
+// on each raw script. Both stay within the original compressed limits.
+const RAW_LIMIT = 1_070_000;
 const GZIP_LIMIT = 355_000;
 
-const HOST_FONTS_RAW_LIMIT = 918_000;
+const HOST_FONTS_RAW_LIMIT = 948_000;
 const HOST_FONTS_GZIP_LIMIT = 262_000;
 
 const LIMITS = {

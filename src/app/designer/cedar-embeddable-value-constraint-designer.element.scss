@@ -339,6 +339,18 @@ textarea[cevcdWrappingName] {
   button {
     @include patterns.tab;
   }
+  // As in CED's settings tabs: a tab holding an error takes the error colour and the warning icon,
+  // since hue alone would not tell it from the open tab, and only the open tab is underlined.
+  button.has-errors {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--cedar-space-1);
+    --cedar-icon-color: var(--cedar-control-error, var(--cedar-status-error-text));
+    color: var(--cedar-control-error, var(--cedar-status-error-text));
+  }
+  button.has-errors[aria-selected='true'] {
+    border-bottom-color: var(--cedar-control-error, var(--cedar-status-error-text));
+  }
 }
 
 .vc-family-bar {
@@ -409,9 +421,6 @@ textarea[cevcdWrappingName] {
     flex-direction: column;
     gap: var(--cedar-space-1);
     @include authoring.label-text;
-    &.vc-wide {
-      grid-column: 1 / -1;
-    }
   }
   input:not([type='checkbox']),
   select {
@@ -421,6 +430,25 @@ textarea[cevcdWrappingName] {
   }
   select:not([multiple]):not([size]) {
     @include authoring.select-arrow;
+  }
+  // The pattern grows from one line, like the inputs beside it, to show every line it holds.
+  textarea {
+    width: 100%;
+    box-sizing: border-box;
+    @include authoring.compact-text-area;
+    field-sizing: content;
+    resize: none;
+    overflow-wrap: anywhere;
+  }
+}
+
+// One control of the grid with the message beneath it, which stays outside the control's label.
+.vc-rule-cell {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  &.vc-wide {
+    grid-column: 1 / -1;
   }
 }
 
@@ -445,6 +473,10 @@ textarea[cevcdWrappingName] {
     background: var(--cedar-surface-raised);
     font-size: inherit;
     overflow-wrap: anywhere;
+  }
+  // A pattern is shown as written, its spaces and line breaks included.
+  .vc-regex-literal {
+    white-space: pre-wrap;
   }
 }
 
@@ -476,17 +508,37 @@ textarea[cevcdWrappingName] {
   }
 }
 
+// The tracks may shrink below what an input asks for by default, so a row never widens the page.
 .vc-annotation-row {
   display: grid;
-  grid-template-columns: 1fr auto 2fr auto;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 2fr) auto;
   gap: var(--cedar-space-2);
   align-items: center;
   input,
   select {
     @include authoring.compact-control;
+    min-width: 0;
+  }
+  input {
+    width: 100%;
   }
   select:not([multiple]):not([size]) {
     @include authoring.select-arrow;
+  }
+}
+
+// A narrow host wraps a row as CED's annotation editor does: the property beside its kind, the
+// value beneath them at full width, and Remove at the start of its own line.
+@container (max-width: 500px) {
+  .vc-annotation-row {
+    grid-template-columns: minmax(0, 1fr) auto;
+    > input:nth-of-type(2),
+    > .vc-annotation-remove {
+      grid-column: 1 / -1;
+    }
+    > .vc-annotation-remove {
+      justify-self: start;
+    }
   }
 }
 

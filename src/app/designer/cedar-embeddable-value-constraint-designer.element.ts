@@ -1,4 +1,5 @@
 import {
+  afterNextRender,
   booleanAttribute,
   ChangeDetectionStrategy,
   Component,
@@ -9,6 +10,7 @@ import {
   EnvironmentInjector,
   EventEmitter,
   inject,
+  Injector,
   Input,
   Output,
   signal,
@@ -21,6 +23,7 @@ import {
   DurationRules,
   durationComponentUnits,
   JsonSourcePolicy,
+  RegexChecks,
   TemporalDefaultPolicy,
 } from 'cedar-model-typescript-library';
 import {
@@ -39,18 +42,26 @@ import { FontRegistrar } from '../font-registrar/font-registrar';
 import { countKey, languageOf, Localizer, provideLocalization } from '../i18n/localization';
 import { Icon } from '../icon';
 import type { ControlledTermSet } from '../search/constraint-set';
+import { validateConstraints } from '../search/constraint-validation';
+import { plainCopy } from '../search/plain-copy';
 import type { SearchKind } from '../search/search-types';
 import { DurationInputComponent, durationUnits } from './controls/duration-input.component';
 import { TemporalRulesComponent } from './controls/temporal-rules.component';
 import { WrappingNameDirective } from './controls/wrapping-name.directive';
 import {
+  annotationProblems,
   buildValueConstraint,
   defaultGranularityForTemporal,
+  draftFingerprint,
   draftHasRules,
+  FindingTarget,
+  locateFinding,
   newValueConstraintDraft,
   NUMERIC_TYPES,
   readValueConstraint,
   resetDraftRulesForFamily,
+  ruleFailure,
+  ruleProblems,
   TemporalDatatype,
   TemporalGranularity,
   validateValueConstraintArtifact,
@@ -64,8 +75,38 @@ import { publicationStatusLabel } from './publication-status';
 
 type VcTab = 'rules' | 'annotations' | 'metadata' | 'version';
 
+const TABS: readonly VcTab[] = ['rules', 'annotations', 'metadata', 'version'];
 const FAMILIES: readonly ValueConstraintFamilyId[] = ['iri', 'text', 'numeric', 'temporal', 'duration', 'boolean'];
 const CONTROLLED_TERM_TYPES: readonly SearchKind[] = ['class', 'branch', 'ontology'];
+
+/** The settings edited in the header card, which stays in view above every tab. */
+const HEADER_SETTINGS: ReadonlySet<string> = new Set(['name', 'description']);
+
+/** The translation key of each setting's label, as an issue names it. */
+const SETTING_LABELS: Readonly<Record<string, string>> = {
+  name: 'valueConstraint.name',
+  rules: 'valueConstraint.tabs.rules',
+  annotations: 'valueConstraint.tabs.annotations',
+  controlledTerms: 'valueConstraint.families.iri',
+  minLength: 'fieldSettings.text.minLength',
+  maxLength: 'fieldSettings.text.maxLength',
+  regex: 'fieldSettings.text.regex',
+  datatype: 'fieldSettings.numeric.datatype',
+  minValue: 'fieldSettings.numeric.min',
+  maxValue: 'fieldSettings.numeric.max',
+  decimalPlaces: 'fieldSettings.numeric.decimalPlaces',
+  unit: 'fieldSettings.numeric.unit',
+  temporalType: 'fieldSettings.temporal.type',
+  granularity: 'fieldSettings.temporal.precision',
+  timezoneEnabled: 'fieldSettings.temporal.showTimezone',
+  coarsestGranularity: 'fieldSettings.duration.coarsestGranularity',
+  finestGranularity: 'fieldSettings.duration.finestGranularity',
+  schemaIdentifier: 'valueConstraint.metadata.identifier',
+  language: 'valueConstraint.metadata.language',
+};
+
+/** The three controls edited by the temporal rules component. */
+const TEMPORAL_SETTINGS: readonly string[] = ['temporalType', 'granularity', 'timezoneEnabled'];
 
 /** The translation keys of each temporal datatype's name and of the ISO 8601 shape its values take. */
 const TEMPORAL_KEYS: Readonly<Record<TemporalDatatype, { readonly type: string; readonly shape: string }>> = {
@@ -107,7 +148,10 @@ interface DurationBoundView {
 })
 export class CedarEmbeddableValueConstraintDesignerElementComponent {
   private readonly localizer = inject(Localizer);
+  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
+  private readonly injector = inject(Injector);
 
+  readonly tabs = TABS;
   readonly families = FAMILIES;
   readonly controlledTermTypes = CONTROLLED_TERM_TYPES;
   readonly numericTypes = NUMERIC_TYPES;
@@ -117,7 +161,7 @@ export class CedarEmbeddableValueConstraintDesignerElementComponent {
   readonly previewMode = signal(false);
 
   readonly draft = signal<ValueConstraintDraft>(newValueConstraintDraft('iri'));
-  private readonly baseline = signal<string>(JsonSourcePolicy.stringify(newValueConstraintDraft('iri')));
+  private readonly baseline = signal<string>(draftFingerprint(newValueConstraintDraft('iri')));
   private readonly hostReadOnly = signal(false);
   private readonly hostFindings = signal<CevcdHostFinding[]>([]);
   readonly nameTouched = signal(false);
@@ -125,10 +169,19 @@ export class CedarEmbeddableValueConstraintDesignerElementComponent {
   readonly activeTab = signal<VcTab>('rules');
   readonly pendingFamilySwitch = signal<ValueConstraintFamilyId | null>(null);
   readonly durationDrafts = signal<Partial<Record<'minValue' | 'maxValue', string>>>({});
+  /**
+   * The constraint set the inline picker last reported while it holds an edit the model cannot
+   * take, such as a branch depth cleared to nothing. Kept apart from the draft, which holds only
+   * a set the model can write, and given back to the picker so the edit survives a change of tab.
+   */
+  readonly invalidTermSet = signal<ControlledTermSet | null>(null);
   readonly exchangeFormat = signal<'json' | 'yaml'>('json');
   readonly importText = signal('');
   readonly importError = signal<string | null>(null);
   readonly copyNotice = signal<string | null>(null);
+
+  /** The control that asked to switch the value constraint type, which focus returns to. */
+  private switchInvoker: HTMLElement | null = null;
 
   private readonly switchDialog = viewChild<ElementRef<HTMLDialogElement>>('switchDialog');
 
@@ -155,7 +208,7 @@ export class CedarEmbeddableValueConstraintDesignerElementComponent {
     const current = this.draft();
     switch (current.family) {
       case 'text':
-        return current.minLength !== null || current.maxLength !== null || current.regex.trim() !== '';
+        return current.minLength !== null || current.maxLength !== null || current.regex !== '';
       case 'numeric':
         return (
           current.minValue.trim() !== '' ||
@@ -175,6 +228,9 @@ export class CedarEmbeddableValueConstraintDesignerElementComponent {
     }
   });
 
+  /** The lines a regular expression spans, so one written over several lines shows each of them. */
+  readonly regexRows = computed(() => Math.max(1, this.draft().regex.split('\n').length));
+
   readonly durationBounds = computed(() => {
     const current = this.draft();
     const rules: DurationRules = {
@@ -186,7 +242,16 @@ export class CedarEmbeddableValueConstraintDesignerElementComponent {
     return { minValue: view(current.durationMin), maxValue: view(current.durationMax) };
   });
 
+  /** The constraint set the inline picker edits: its own invalid edit while it holds one, else the draft's. */
+  readonly pickerConstraintSet = computed(() => this.invalidTermSet() ?? this.draft().controlledTermSet);
+
+  /** Whether the author has typed input that is not yet in the draft, and would be lost with it. */
+  private readonly hasPendingInput = computed(
+    () => Object.keys(this.durationDrafts()).length > 0 || this.invalidTermSet() !== null,
+  );
+
   readonly serializedExport = computed(() => {
+    if (this.hasPendingInput()) return '';
     try {
       const current = this.draft();
       if (this.exchangeFormat() === 'yaml') {
@@ -198,103 +263,181 @@ export class CedarEmbeddableValueConstraintDesignerElementComponent {
     }
   });
 
+  // As in CED, a pattern runs in the model's worker. Replacing the pattern or the family
+  // retires the old check, so a late answer cannot change the next draft.
+  private readonly regexRevision = signal(0);
+  private readonly regex = new RegexChecks(() => this.regexRevision.update((value) => value + 1));
+
   readonly internalValidation = computed<CevcdValidationReport>(() => {
     const current = this.draft();
     const issues: CevcdValidationIssue[] = [];
-    const nameBlank = !current.name.trim();
-    if (nameBlank) {
+    const add = (
+      setting: string,
+      tab: string,
+      code: string,
+      message: string,
+      source: CevcdValidationIssue['source'],
+      shown: boolean,
+    ) =>
       issues.push({
         nodeId: 0,
         path: [],
-        label: this.localizer.t('valueConstraint.name'),
-        setting: 'name',
-        tab: 'rules',
-        code: 'nameRequired',
-        message: this.localizer.t('valueConstraint.errors.nameRequired'),
+        label: this.settingLabel(setting, current),
+        setting,
+        tab,
+        code,
+        message,
         severity: 'error',
-        source: 'model',
-        shown: this.nameTouched(),
+        source,
+        shown,
       });
+
+    const nameBlank = !current.name.trim();
+    if (nameBlank) {
+      add(
+        'name',
+        'rules',
+        'nameRequired',
+        this.localizer.t('valueConstraint.errors.nameRequired'),
+        'model',
+        this.nameTouched(),
+      );
     }
 
     const durDrafts = this.durationDrafts();
     for (const bound of ['minValue', 'maxValue'] as const) {
       if (durDrafts[bound] !== undefined) {
-        issues.push({
-          nodeId: 0,
-          path: [],
-          label: this.localizer.t('fieldSettings.duration.' + bound),
-          setting: bound,
-          tab: 'rules',
-          code: 'invalidDuration',
-          message: this.localizer.t('fieldSettings.duration.invalid'),
-          severity: 'error',
-          source: 'draft',
-          shown: true,
-        });
+        add(bound, 'rules', 'invalidDuration', this.localizer.t('fieldSettings.duration.invalid'), 'draft', true);
       }
     }
 
-    if (current.family === 'iri' && current.controlledTermSet.constraints.length === 0) {
-      issues.push({
-        nodeId: 0,
-        path: [],
-        label: this.localizer.t('valueConstraint.families.iri'),
-        setting: 'controlledTerms',
-        tab: 'rules',
-        code: 'emptyControlledTerms',
-        message: this.localizer.t('valueConstraint.errors.emptyControlledTerms'),
-        severity: 'error',
-        source: 'model',
-        shown: this.controlledTermsTouched(),
-      });
-    } else if (issues.every((issue) => issue.setting === 'name')) {
+    const iri = current.family === 'iri';
+    if (iri && this.invalidTermSet() !== null) {
+      add(
+        'controlledTerms',
+        'rules',
+        'invalidControlledTerms',
+        this.localizer.t('valueConstraint.errors.invalidControlledTerms'),
+        'draft',
+        true,
+      );
+    } else if (iri && current.controlledTermSet.constraints.length === 0) {
+      add(
+        'controlledTerms',
+        'rules',
+        'emptyControlledTerms',
+        this.localizer.t('valueConstraint.errors.emptyControlledTerms'),
+        'model',
+        this.controlledTermsTouched(),
+      );
+    }
+
+    for (const problem of annotationProblems(current.annotations)) {
+      add(
+        `annotation-${problem.index}-${problem.control}`,
+        'annotations',
+        problem.key.slice(problem.key.indexOf('.') + 1),
+        this.localizer.t(problem.key),
+        'model',
+        true,
+      );
+    }
+
+    for (const problem of ruleProblems(current)) {
+      add(problem.setting, 'rules', 'invalidRules', this.localizer.t(problem.key), 'model', true);
+    }
+
+    this.regexRevision();
+    const pattern = this.regex.run(() =>
+      current.family === 'text' && current.regex !== '' ? RegexChecks.inspect(current.regex) : 'valid',
+    );
+    if (pattern === 'invalid') {
+      add('regex', 'rules', 'invalidRules', this.localizer.t('valueConstraint.errors.regex'), 'model', true);
+    } else if (pattern !== 'valid' && pattern !== 'match' && pattern !== 'pending') {
+      add(
+        'regex',
+        'rules',
+        'patternEvaluation',
+        this.localizer.t('valueConstraint.errors.patternEvaluation'),
+        'model',
+        true,
+      );
+    }
+
+    // The model makes the final decision. Translate any remaining failure at its control.
+    if (issues.every((issue) => issue.setting === 'name')) {
       try {
         buildValueConstraint(nameBlank ? { ...current, name: 'Placeholder' } : current);
       } catch (error: unknown) {
-        const raw = error instanceof Error ? error.message : String(error);
-        const translated = raw.startsWith('annotations.') || raw.startsWith('errors.') ? this.localizer.t(raw) : raw;
-        issues.push({
-          nodeId: 0,
-          path: [],
-          label: this.localizer.t('valueConstraint.tabs.rules'),
-          setting: 'rules',
-          tab: 'rules',
-          code: 'invalidRules',
-          message: translated,
-          severity: 'error',
-          source: 'model',
-          shown: true,
-        });
+        const failure = ruleFailure(current, error);
+        add(failure.setting, 'rules', 'invalidRules', this.localizer.t(failure.key), 'model', true);
       }
     }
 
     for (const finding of this.hostFindings()) {
+      const target = locateFinding(finding.location, current);
       issues.push({
         nodeId: 0,
         path: [],
-        label: this.localizer.t('valueConstraint.label'),
-        setting: 'host',
-        tab: 'rules',
+        label: target ? this.settingLabel(target.setting, current) : this.localizer.t('valueConstraint.label'),
+        setting: target?.setting ?? 'host',
+        tab: target?.tab ?? 'rules',
         code: 'host',
         message: finding.message,
         severity: finding.severity,
         source: 'host',
         location: finding.location,
+        unmapped: target === null,
         shown: true,
       });
     }
 
     const hasError = issues.some((issue) => issue.severity === 'error');
-    const valid = !hasError;
+    const pendingValidation = pattern === 'pending';
+    const valid = !hasError && !pendingValidation;
     return {
       valid,
       canSave: valid && !this.locked(),
+      ...(pendingValidation ? { pendingValidation: true } : {}),
       issues,
     };
   });
 
   readonly shownIssues = computed(() => this.internalValidation().issues.filter((issue) => issue.shown));
+  readonly shownErrors = computed(() => this.shownIssues().filter((issue) => issue.severity === 'error'));
+  readonly shownWarnings = computed(() => this.shownIssues().filter((issue) => issue.severity === 'warning'));
+
+  /** The message each control shows beneath it: the first shown error about it. */
+  protected readonly fieldErrors = computed(() => {
+    const errors = new Map<string, string>();
+    for (const issue of this.shownErrors()) {
+      if (!issue.unmapped && !errors.has(issue.setting)) errors.set(issue.setting, issue.message);
+    }
+    return errors;
+  });
+
+  /** The tabs holding a shown error at one of their controls. */
+  private readonly tabErrors = computed(
+    () =>
+      new Set(
+        this.shownErrors()
+          .filter((issue) => !issue.unmapped && !HEADER_SETTINGS.has(issue.setting))
+          .map((issue) => issue.tab),
+      ),
+  );
+
+  /**
+   * What the picker cannot say about the constraint set, shown beneath it. An edit the picker
+   * refuses is described by the picker itself, so it is not said twice.
+   */
+  readonly controlledTermsError = computed(() => {
+    const issue = this.shownErrors().find(
+      (candidate) => candidate.setting === 'controlledTerms' && candidate.code !== 'invalidControlledTerms',
+    );
+    return issue?.message ?? null;
+  });
+
+  readonly temporalSettings = TEMPORAL_SETTINGS;
 
   @Input() set config(value: CevcdConfig | null) {
     this.terminologyBaseUrl.set(value?.terminologyBaseUrl ?? null);
@@ -312,6 +455,11 @@ export class CedarEmbeddableValueConstraintDesignerElementComponent {
   @Input({ transform: booleanAttribute })
   set readOnly(value: boolean) {
     this.hostReadOnly.set(value);
+    // A locked draft takes no switch of type, so a confirmation still open is withdrawn.
+    if (value) {
+      this.pendingFamilySwitch.set(null);
+      this.switchInvoker = null;
+    }
   }
   get readOnly(): boolean {
     return this.hostReadOnly();
@@ -337,8 +485,9 @@ export class CedarEmbeddableValueConstraintDesignerElementComponent {
     const parsed = readValueConstraint(source);
     const keepTab = options?.preserveView ? this.activeTab() : 'rules';
     this.draft.set(parsed);
-    this.baseline.set(JsonSourcePolicy.stringify(parsed));
+    this.baseline.set(draftFingerprint(parsed));
     this.durationDrafts.set({});
+    this.invalidTermSet.set(null);
     this.hostFindings.set([]);
     this.nameTouched.set(true);
     this.controlledTermsTouched.set(true);
@@ -350,8 +499,9 @@ export class CedarEmbeddableValueConstraintDesignerElementComponent {
   readonly newArtifact = (family?: CevcdValueConstraintFamily): void => {
     const next = newValueConstraintDraft(family ?? 'iri');
     this.draft.set(next);
-    this.baseline.set(JsonSourcePolicy.stringify(next));
+    this.baseline.set(draftFingerprint(next));
     this.durationDrafts.set({});
+    this.invalidTermSet.set(null);
     this.hostFindings.set([]);
     this.nameTouched.set(false);
     this.controlledTermsTouched.set(false);
@@ -371,9 +521,7 @@ export class CedarEmbeddableValueConstraintDesignerElementComponent {
   }
 
   get isDirty(): boolean {
-    return (
-      JsonSourcePolicy.stringify(this.draft()) !== this.baseline() || Object.keys(this.durationDrafts()).length > 0
-    );
+    return draftFingerprint(this.draft()) !== this.baseline() || this.hasPendingInput();
   }
 
   get canSave(): boolean {
@@ -393,12 +541,14 @@ export class CedarEmbeddableValueConstraintDesignerElementComponent {
   readonly validateArtifact = (artifact: CevcdJsonObject, _kind?: 'value-constraint'): CevcdArtifactVerdict =>
     validateValueConstraintArtifact(artifact);
 
+  /**
+   * Opens the tab holding the control a host's finding names by its JSON Pointer, and focuses the
+   * control. False for a location the designer has no control for, which it leaves as it is.
+   */
   readonly revealValidationFinding = (location: string): boolean => {
-    if (location.includes('annotations')) {
-      this.activeTab.set('annotations');
-      return true;
-    }
-    this.activeTab.set('rules');
+    const target = locateFinding(location, this.draft());
+    if (!target) return false;
+    this.reveal(target);
     return true;
   };
 
@@ -408,6 +558,7 @@ export class CedarEmbeddableValueConstraintDesignerElementComponent {
 
   constructor() {
     const destroyRef = inject(DestroyRef);
+    destroyRef.onDestroy(() => this.regex.dispose());
     const injector = inject(EnvironmentInjector);
 
     for (const callback of [
@@ -435,8 +586,143 @@ export class CedarEmbeddableValueConstraintDesignerElementComponent {
     }
   }
 
-  protected validationSummaryText(count: number): string {
-    return this.localizer.plural('validation.summary', count);
+  readonly summaries = computed(() => {
+    if (this.locked()) {
+      const issues = this.shownIssues();
+      return issues.length
+        ? [
+            {
+              kind: 'inspection',
+              issues,
+              title: this.localizer.t('validation.inspectionSummary', { count: issues.length }),
+            },
+          ]
+        : [];
+    }
+    const errors = this.shownErrors();
+    const warnings = this.shownWarnings();
+    return [
+      { kind: 'error', issues: errors, title: this.localizer.plural('validation.summary', errors.length) },
+      { kind: 'warning', issues: warnings, title: this.localizer.plural('validation.warningSummary', warnings.length) },
+    ].filter((group) => group.issues.length);
+  });
+
+  /** The shown error about a control, which it is marked invalid by and described by. */
+  errorFor(setting: string): string | null {
+    return this.fieldErrors().get(setting) ?? null;
+  }
+
+  /** Whether a tab holds a shown error. */
+  tabHasErrors(tab: VcTab): boolean {
+    return this.tabErrors().has(tab);
+  }
+
+  selectTab(tab: VcTab): void {
+    this.activeTab.set(tab);
+  }
+
+  /** Arrow keys move between the tabs and open the one reached; Home and End reach the first and last. */
+  onTabKey(event: KeyboardEvent, index: number): void {
+    if (event.isComposing || event.altKey || event.metaKey || event.ctrlKey) return;
+    const count = this.tabs.length;
+    let next: number;
+    if (event.key === 'ArrowRight') next = (index + 1) % count;
+    else if (event.key === 'ArrowLeft') next = (index + count - 1) % count;
+    else if (event.key === 'Home') next = 0;
+    else if (event.key === 'End') next = count - 1;
+    else return;
+    const tab = this.tabs[next];
+    if (!tab) return;
+    event.preventDefault();
+    this.selectTab(tab);
+    const list = (event.currentTarget as HTMLElement).parentElement;
+    list?.querySelectorAll<HTMLElement>('[role="tab"]')[next]?.focus();
+  }
+
+  /** Opens the tab holding an issue's control and focuses the control. */
+  revealIssue(issue: CevcdValidationIssue): void {
+    if (issue.unmapped) return;
+    this.reveal({ setting: issue.setting, tab: issue.tab as FindingTarget['tab'] });
+  }
+
+  private reveal(target: FindingTarget): void {
+    if (!this.locked()) {
+      if (target.setting === 'name') this.nameTouched.set(true);
+      if (target.setting === 'controlledTerms') this.controlledTermsTouched.set(true);
+    }
+    // The header stays in view above every tab, so its controls are reached without leaving one.
+    if (!HEADER_SETTINGS.has(target.setting) && TABS.includes(target.tab)) this.activeTab.set(target.tab);
+    afterNextRender(
+      () => {
+        const control =
+          this.controlFor(target.setting) ??
+          this.host.nativeElement.shadowRoot?.querySelector<HTMLElement>('#vc-tabpanel');
+        control?.focus();
+      },
+      { injector: this.injector },
+    );
+  }
+
+  /** The element that edits a setting, if this mode draws one. */
+  private controlFor(setting: string): HTMLElement | null {
+    const root = this.host.nativeElement.shadowRoot ?? this.host.nativeElement;
+    const focusable = 'input:not([disabled]), select:not([disabled]), textarea:not([disabled]), button:not([disabled])';
+    switch (setting) {
+      case 'rules':
+        return root.querySelector<HTMLElement>('.vc-family-btn.active');
+      case 'annotations':
+        return root.querySelector<HTMLElement>('.vc-annotation-row input, .vc-annotation-add');
+      case 'controlledTerms': {
+        const picker = root.querySelector('cetp-term-picker')?.shadowRoot;
+        const invalid = this.invalidTermSet();
+        const row = invalid && validateConstraints(invalid).find((issue) => issue.code === 'depth')?.row;
+        if (row != null && picker) {
+          const selector = '#branch-depth-' + (row - 1);
+          const depth = picker.querySelector<HTMLElement>(selector);
+          if (depth) return depth;
+          // A change of tab recreates the picker with its rows collapsed.
+          const toggle = picker.querySelectorAll<HTMLButtonElement>('.constraint-toggle')[row - 1];
+          if (toggle?.getAttribute('aria-expanded') === 'false') {
+            toggle.click();
+            afterNextRender(() => picker.querySelector<HTMLElement>(selector)?.focus(), { injector: this.injector });
+            return toggle;
+          }
+        }
+        return picker?.querySelector<HTMLElement>('input[type="search"]') ?? null;
+      }
+      case 'temporalType':
+      case 'granularity':
+        return root.querySelector<HTMLElement>(`cevcd-temporal-rules select[name="${setting}"]`);
+      case 'timezoneEnabled':
+        return root.querySelector<HTMLElement>('cevcd-temporal-rules input[name="timezone"]');
+    }
+    const element = root.querySelector<HTMLElement>(`#${this.controlId(setting)}`);
+    if (!element || element.matches(focusable)) return element;
+    return (
+      element.querySelector<HTMLElement>('input[aria-invalid="true"]') ?? element.querySelector<HTMLElement>(focusable)
+    );
+  }
+
+  /** The id of the element that edits a setting. */
+  private controlId(setting: string): string {
+    if (setting === 'name') return 'vc-name-input';
+    if (setting === 'description') return 'vc-description-input';
+    return `vc-${setting}`;
+  }
+
+  /** The label an issue about a setting is listed under. */
+  private settingLabel(setting: string, draft: ValueConstraintDraft): string {
+    if (setting === 'description') return this.localizer.t('valueConstraint.description');
+    const row = /^annotation-(\d+)-(name|value)$/.exec(setting);
+    if (row) {
+      const number = Number(row[1]) + 1;
+      return row[2] === 'name'
+        ? this.localizer.t('valueConstraint.annotations.rowKey', { number })
+        : this.localizer.t('valueConstraint.annotations.rowValue', { number });
+    }
+    if (draft.family === 'duration' && (setting === 'minValue' || setting === 'maxValue'))
+      return this.localizer.t('fieldSettings.duration.' + setting);
+    return this.localizer.t(SETTING_LABELS[setting] ?? 'valueConstraint.label');
   }
 
   /**
@@ -472,9 +758,12 @@ export class CedarEmbeddableValueConstraintDesignerElementComponent {
     this.patchDraft({ description: value });
   }
 
-  requestFamilyChange(family: ValueConstraintFamilyId): void {
+  requestFamilyChange(family: ValueConstraintFamilyId, invoker?: HTMLElement | null): void {
     if (this.locked() || family === this.draft().family) return;
-    if (draftHasRules(this.draft())) {
+    // Input the draft does not hold yet, such as a duration of "x" days, is lost with the rules.
+    if (draftHasRules(this.draft()) || this.hasPendingInput()) {
+      // Safari does not focus a button it clicks, so the button is named by the click.
+      this.switchInvoker = invoker ?? this.focusedElement();
       this.pendingFamilySwitch.set(family);
       return;
     }
@@ -484,25 +773,61 @@ export class CedarEmbeddableValueConstraintDesignerElementComponent {
   confirmFamilySwitch(): void {
     const target = this.pendingFamilySwitch();
     this.pendingFamilySwitch.set(null);
-    if (target) this.applyFamilyChange(target);
+    // A draft locked while the confirmation was open keeps its type.
+    if (target && !this.locked()) this.applyFamilyChange(target);
+    this.restoreSwitchFocus();
   }
 
   cancelFamilySwitch(): void {
     this.pendingFamilySwitch.set(null);
+    this.restoreSwitchFocus();
+  }
+
+  private restoreSwitchFocus(): void {
+    const invoker = this.switchInvoker;
+    this.switchInvoker = null;
+    if (!invoker) return;
+    afterNextRender(
+      () => {
+        if (invoker.isConnected) invoker.focus();
+      },
+      { injector: this.injector },
+    );
+  }
+
+  private focusedElement(): HTMLElement | null {
+    const root = this.host.nativeElement.shadowRoot;
+    const active = root?.activeElement ?? null;
+    return active instanceof HTMLElement ? active : null;
   }
 
   private applyFamilyChange(family: ValueConstraintFamilyId): void {
     this.durationDrafts.set({});
+    this.invalidTermSet.set(null);
     this.hostFindings.set([]);
     this.controlledTermsTouched.set(false);
     this.draft.update((current) => resetDraftRulesForFamily(current, family));
   }
 
+  /**
+   * The inline picker reports its whole set after every edit, including one the model cannot take,
+   * such as a branch depth cleared to nothing. Such a set is held apart, which keeps the draft
+   * writable, marks the designer unsaved and unsavable, and gives the set back to the picker so
+   * later edits, a branch scope among them, build on it. The first valid set replaces the draft.
+   */
   onControlledTermsSelected(detail: ControlledTermSet): void {
     if (this.locked()) return;
     if (!detail || !Array.isArray(detail.constraints)) return;
+    // Copied by reading, as the picker copies: a cleared depth is NaN, which a JSON copy refuses.
+    const set = plainCopy(detail);
     this.controlledTermsTouched.set(true);
-    this.patchDraft({ controlledTermSet: JsonSourcePolicy.clone(detail) });
+    if (validateConstraints(set, undefined, CONTROLLED_TERM_TYPES).length > 0) {
+      this.hostFindings.set([]);
+      this.invalidTermSet.set(set);
+      return;
+    }
+    this.invalidTermSet.set(null);
+    this.patchDraft({ controlledTermSet: set });
   }
 
   onNumberInput(field: 'minLength' | 'maxLength' | 'decimalPlaces', raw: string): void {
@@ -562,6 +887,7 @@ export class CedarEmbeddableValueConstraintDesignerElementComponent {
   }
 
   setDurationDraft(bound: 'minValue' | 'maxValue', draft: string | null): void {
+    if (this.locked()) return;
     this.durationDrafts.update((current) => {
       const next = { ...current };
       if (draft === null) delete next[bound];
@@ -583,9 +909,23 @@ export class CedarEmbeddableValueConstraintDesignerElementComponent {
     this.patchDraft({ annotations: next });
   }
 
+  /**
+   * Removes one annotation and keeps focus in the list: on the Remove button of the row that takes
+   * its place, else of the row before it, else on Add annotation.
+   */
   removeAnnotation(index: number): void {
     if (this.locked()) return;
     this.patchDraft({ annotations: this.draft().annotations.filter((_, i) => i !== index) });
+    const remaining = this.draft().annotations.length;
+    afterNextRender(
+      () => {
+        const root = this.host.nativeElement.shadowRoot;
+        const removes = root?.querySelectorAll<HTMLElement>('.vc-annotation-remove') ?? [];
+        const target = remaining > 0 ? removes[Math.min(index, remaining - 1)] : null;
+        (target ?? root?.querySelector<HTMLElement>('.vc-annotation-add'))?.focus();
+      },
+      { injector: this.injector },
+    );
   }
 
   async copyExport(): Promise<void> {
@@ -634,6 +974,8 @@ export class CedarEmbeddableValueConstraintDesignerElementComponent {
         lastUpdatedOn: current.lastUpdatedOn,
         modifiedBy: current.modifiedBy,
       });
+      this.durationDrafts.set({});
+      this.invalidTermSet.set(null);
       this.importError.set(null);
       this.importText.set('');
       this.activeTab.set('rules');

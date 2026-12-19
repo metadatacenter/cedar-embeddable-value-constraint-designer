@@ -107,6 +107,7 @@ export interface CevcdValidationIssue {
   severity: 'error' | 'warning';
   source: 'model' | 'draft' | 'host';
   location?: string;
+  /** True for a host finding whose location the designer has no control for. */
   unmapped?: boolean;
   shown: boolean;
 }
@@ -115,6 +116,8 @@ export interface CevcdValidationIssue {
 export interface CevcdValidationReport {
   valid: boolean;
   canSave: boolean;
+  /** A pattern check is running. Saving resumes after the updated validationChange report. */
+  pendingValidation?: boolean;
   issues: CevcdValidationIssue[];
 }
 
@@ -153,6 +156,11 @@ export interface CedarEmbeddableValueConstraintDesignerElement extends HTMLEleme
   readonly isDirty: boolean;
   readonly canSave: boolean;
   set validationFindings(findings: CevcdHostFinding[]);
+  /**
+   * Opens the tab holding the control that a JSON Pointer into the artifact identifies, such as
+   * `/schema:identifier`, `/_annotations/<name>` or `/_valueConstraints/minValue`, and focuses the
+   * control. Returns false, and changes nothing, for a location the designer has no control for.
+   */
   revealValidationFinding(location: string): boolean;
   readonly validationReport: CevcdValidationReport;
   validate(): CevcdValidationReport;
