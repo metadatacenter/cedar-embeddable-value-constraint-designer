@@ -498,7 +498,10 @@
     "composition": {
       "references": "Hivatkozott értékmegkötések",
       "referenceKind": "értékmegkötés",
-      "versionBadge": "{{version}} verzió",
+      "sharedReference": "Megosztott értékmegkötés",
+      "privateReference": "Privát értékmegkötés",
+      "open": "Megnyitás",
+      "openTitle": "Az értékmegkötés megnyitása a tárban",
       "addReference": "Értékmegkötés hivatkozása…",
       "addGroup": "Metszetcsoport hozzáadása…",
       "allOf": "Mindegyik:",

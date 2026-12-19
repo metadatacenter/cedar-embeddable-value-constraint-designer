@@ -53,13 +53,15 @@ export interface ValueConstraintAnnotation {
 
 /**
  * The exact published revision `{ id, version }` of another controlled-term value constraint. The
- * name is what the author saw when choosing it. The artifact does not store it, so a reloaded
- * reference shows its identifier.
+ * name, description and status are what the author saw when choosing it. The artifact does not
+ * store them, so a reloaded reference reads them from the host.
  */
 export interface ValueConstraintReferenceDraft {
   id: string;
   version: string;
   name?: string;
+  description?: string;
+  status?: string;
 }
 
 /** One operand of an intersection group: a term, branch or ontology, or a referenced revision. */

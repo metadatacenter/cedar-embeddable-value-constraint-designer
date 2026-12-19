@@ -42,11 +42,16 @@ Or use the host-fonts variant when the host page already registers `@org.metadat
 
 A controlled-term value constraint can also reference other published value constraints, admit only the terms that every member of an intersection group admits, and exclude terms or whole value constraints. A curator names a referenced value constraint by its IRI and exact version. When the host supplies `searchValueConstraints`, the designer searches with it instead and offers only results whose `status` is `bibo:published` and whose `datatype` is `iri`.
 
+The artifact stores only a reference's identifier and version. A host that supplies `loadValueConstraint` lets the designer show each reference by its name, version, publication status and description. The designer reads each revision once per page. A reference the host cannot read shows as a shared value constraint, or as a private one when the host rejects with `status` 401 or 403, with its IRI as a tooltip. A host that supplies `openValueConstraint` adds an Open button to each reference.
+
 ```js
 designer.config = {
   terminologyBaseUrl: '/terminology/',
-  // Resolves to [{ id, version, name, status, datatype }, …].
+  // Resolves to [{ id, version, name, description, status, datatype }, …].
   searchValueConstraints: (query) => fetchPublishedValueConstraints(query),
+  // Resolves to { id, version, name, description, status, datatype }, or null for no such revision.
+  loadValueConstraint: (id, version) => fetchValueConstraintSummary(id, version),
+  openValueConstraint: (id) => window.open(valueConstraintPage(id), '_blank', 'noopener'),
 };
 ```
 

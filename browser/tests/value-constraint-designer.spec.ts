@@ -196,6 +196,21 @@ test('composes a reference, an intersection group and exclusions, and shows them
           { id: tumours, version: '1.1.0', name: 'Tumours', status: 'bibo:draft', datatype: 'iri' },
           { id: benign, version: '2.0.0', name: 'Benign neoplasms', status: 'bibo:published', datatype: 'iri' },
         ],
+        // The artifact stores no reference's name, so a reloaded reference reads it from the host.
+        loadValueConstraint: async (id: string, version?: string) => ({
+          id,
+          version: version ?? '',
+          name: id === tumours ? 'Tumours' : 'Benign neoplasms',
+          description: id === tumours ? 'Malignant and benign tumours.' : null,
+          status: 'bibo:published',
+          datatype: 'iri',
+        }),
+        openValueConstraint: (id: string) => {
+          (window as unknown as { opened: string[] }).opened = [
+            ...((window as unknown as { opened?: string[] }).opened ?? []),
+            id,
+          ];
+        },
       };
       document.body.appendChild(el);
       el.newArtifact('iri');
@@ -224,8 +239,10 @@ test('composes a reference, an intersection group and exclusions, and shows them
   await referenceDialog.getByRole('button', { name: 'Select Tumours, version 1.0.0' }).click();
   await expect(referenceDialog).toHaveCount(0);
   const references = host.locator('.vc-composition-part');
-  await expect(references.locator('.vc-operand-label')).toContainText('Tumours');
-  await expect(references.locator('.vc-version-badge')).toHaveText('Version 1.0.0');
+  await expect(references.locator('.vc-reference-name')).toHaveText('Tumours');
+  await expect(references.locator('.vc-reference-meta')).toHaveText('1.0.0 · Published');
+  await references.getByRole('button', { name: 'Open', exact: true }).click();
+  expect(await page.evaluate(() => (window as unknown as { opened: string[] }).opened)).toEqual([TUMOURS]);
 
   // An intersection group: one term chosen in the dialog's picker, which is not yet enough.
   await host.getByRole('button', { name: 'Add intersection group…' }).click();
@@ -295,8 +312,15 @@ test('composes a reference, an intersection group and exclusions, and shows them
     'All of:',
     'Excluding:',
   ]);
-  await expect(published.locator('.vc-version-badge')).toHaveText(['Version 1.0.0', 'Version 1.0.0', 'Version 2.0.0']);
-  await expect(published.getByRole('button')).toHaveCount(0);
+  await expect(published.locator('.vc-reference-name')).toHaveText(['Tumours', 'Tumours', 'Benign neoplasms']);
+  await expect(published.locator('.vc-reference-meta')).toHaveText([
+    '1.0.0 · Published',
+    '1.0.0 · Published',
+    '2.0.0 · Published',
+  ]);
+  await expect(published.locator('.vc-reference-description').first()).toHaveText('Malignant and benign tumours.');
+  // Open is the one control a published composition offers, on each reference.
+  await expect(published.getByRole('button')).toHaveText(['Open', 'Open', 'Open']);
   await expect(host.locator('details.vc-exclude')).toHaveCount(0);
   await expect(host.locator('cetp-term-picker')).toHaveCount(0);
 });

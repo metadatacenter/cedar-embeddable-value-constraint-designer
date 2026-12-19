@@ -62,8 +62,10 @@ export interface CevcdValueConstraintSummary {
   /** The exact published version, such as `1.0.0`. */
   version: string;
   name?: string;
+  /** The revision's `schema:description`, shown under its name. */
+  description?: string | null;
   /** The revision's `bibo:status`. */
-  status?: string;
+  status?: string | null;
   /** The revision's datatype: `iri` for a controlled-term value constraint. */
   datatype?: string;
 }
@@ -201,6 +203,15 @@ export interface CevcdConfig {
    * Unset, the Version tab offers no comparison.
    */
   diffValueConstraints?: (id: string, againstId: string, lang?: string) => Promise<ValueConstraintDiffResponse>;
+  /**
+   * Reads the name, description and status of a referenced revision, which the artifact does not
+   * store. Resolves null when there is no such revision; rejects, with `status` 401 or 403 where the
+   * user may not read it, when it cannot be read. Unset, a reference the author did not choose from
+   * a search shows as a shared value constraint, with its identifier as a tooltip.
+   */
+  loadValueConstraint?: (id: string, version?: string) => Promise<CevcdValueConstraintSummary | null>;
+  /** Opens a referenced value constraint, typically in a new tab. Unset, a reference offers no Open button. */
+  openValueConstraint?: (id: string) => void;
 }
 
 /** Options for adopting a saved value constraint without resetting inspection state. */

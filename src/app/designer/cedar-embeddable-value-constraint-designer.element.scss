@@ -644,6 +644,51 @@ textarea[cevcdWrappingName] {
   color: var(--cedar-text-primary);
 }
 
+.vc-reference-identity {
+  display: flex;
+  flex: 1 1 auto;
+  align-items: flex-start;
+  gap: var(--cedar-space-2);
+  min-width: 0;
+}
+
+.vc-reference-icon {
+  flex: none;
+  color: var(--cedar-text-muted);
+}
+
+.vc-reference-text {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.vc-reference-name {
+  font-weight: var(--cedar-font-weight-medium);
+}
+
+.vc-reference-meta,
+.vc-reference-description {
+  color: var(--cedar-text-muted);
+  font-size: var(--cedar-font-size-small);
+}
+
+.vc-reference-description {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+}
+
+.vc-reference-open {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: var(--cedar-space-1);
+}
+
 .vc-operand-iri {
   color: var(--cedar-text-muted);
   font-size: var(--cedar-font-size-small);

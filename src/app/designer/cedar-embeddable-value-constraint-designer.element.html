@@ -199,7 +199,7 @@
           <ul class="vc-operand-list">
             @for (ref of draft().references; track referenceKey(ref)) {
             <li class="vc-operand">
-              <ng-container *ngTemplateOutlet="referenceView; context: { $implicit: ref }" />
+              <ng-container *ngTemplateOutlet="referenceView; context: { $implicit: ref, openable: true }" />
             </li>
             }
           </ul>
@@ -219,7 +219,7 @@
             </li>
             } @for (ref of draft().exclude.references; track referenceKey(ref)) {
             <li class="vc-operand">
-              <ng-container *ngTemplateOutlet="referenceView; context: { $implicit: ref }" />
+              <ng-container *ngTemplateOutlet="referenceView; context: { $implicit: ref, openable: true }" />
             </li>
             } @for (group of draft().exclude.intersections; track $index) {
             <li class="vc-operand vc-operand--group">
@@ -239,11 +239,11 @@
           <ul class="vc-operand-list">
             @for (ref of draft().references; track referenceKey(ref)) {
             <li class="vc-operand">
-              <ng-container *ngTemplateOutlet="referenceView; context: { $implicit: ref }" />
+              <ng-container *ngTemplateOutlet="referenceView; context: { $implicit: ref, openable: true }" />
               <button
                 type="button"
                 class="vc-icon-btn"
-                [attr.aria-label]="'valueConstraint.composition.removeItem' | translate: { name: ref.name || ref.id }"
+                [attr.aria-label]="'valueConstraint.composition.removeItem' | translate: { name: referenceName(ref) }"
                 [title]="'valueConstraint.composition.remove' | translate"
                 (click)="removeReference('include', $index)"
               >
@@ -272,7 +272,9 @@
               @if (operand.kind === 'term') {
               <ng-container *ngTemplateOutlet="termView; context: { $implicit: operand.term }" />
               } @else {
-              <ng-container *ngTemplateOutlet="referenceView; context: { $implicit: operand.reference }" />
+              <ng-container
+                *ngTemplateOutlet="referenceView; context: { $implicit: operand.reference, openable: true }"
+              />
               }
               <button
                 type="button"
@@ -284,7 +286,7 @@
                           name:
                             operand.kind === 'term'
                               ? constraintLabel(operand.term)
-                              : operand.reference.name || operand.reference.id,
+                              : referenceName(operand.reference),
                         }
                 "
                 [title]="'valueConstraint.composition.remove' | translate"
@@ -343,11 +345,11 @@
             </li>
             } @for (ref of draft().exclude.references; track referenceKey(ref)) {
             <li class="vc-operand">
-              <ng-container *ngTemplateOutlet="referenceView; context: { $implicit: ref }" />
+              <ng-container *ngTemplateOutlet="referenceView; context: { $implicit: ref, openable: true }" />
               <button
                 type="button"
                 class="vc-icon-btn"
-                [attr.aria-label]="'valueConstraint.composition.removeItem' | translate: { name: ref.name || ref.id }"
+                [attr.aria-label]="'valueConstraint.composition.removeItem' | translate: { name: referenceName(ref) }"
                 [title]="'valueConstraint.composition.remove' | translate"
                 (click)="removeReference('exclude', $index)"
               >
@@ -1012,15 +1014,31 @@
   <span class="vc-operand-label">{{ constraintLabel(term) }}</span>
 </ng-template>
 
-<ng-template #referenceView let-ref>
-  <span class="vc-operand-kind">{{ 'valueConstraint.composition.referenceKind' | translate }}</span>
-  <span class="vc-operand-label">
-    @if (ref.name) { {{ ref.name }} <code class="vc-operand-iri">{{ ref.id }}</code> } @else {
-    <code class="vc-operand-iri">{{ ref.id }}</code> }
+<ng-template #referenceView let-ref let-openable="openable">
+  <span class="vc-reference-identity">
+    <cetp-icon class="vc-reference-icon" name="field-multi-list" size="small" />
+    <span class="vc-reference-text">
+      <span class="vc-visually-hidden">{{ 'valueConstraint.composition.referenceKind' | translate }}</span>
+      <span class="vc-operand-label vc-reference-name" [title]="ref.id">{{ referenceName(ref) }}</span>
+      <span class="vc-reference-meta"
+        >{{ ref.version }}@if (referenceStatusKey(ref); as status) {<span aria-hidden="true"> · </span>{{ status |
+        translate }}}</span
+      >
+      @if (referenceDescription(ref); as description) {
+      <span class="vc-reference-description" [title]="description">{{ description }}</span>
+      }
+    </span>
+    @if (openable && openValueConstraint()) {
+    <button
+      type="button"
+      class="vc-btn vc-reference-open"
+      [title]="'valueConstraint.composition.openTitle' | translate"
+      (click)="openReference(ref)"
+    >
+      <cetp-icon name="external" size="small" />{{ 'valueConstraint.composition.open' | translate }}
+    </button>
+    }
   </span>
-  <span class="vc-badge vc-version-badge"
-    >{{ 'valueConstraint.composition.versionBadge' | translate: { version: ref.version } }}</span
-  >
 </ng-template>
 
 <ng-template #groupView let-group>
@@ -1030,7 +1048,7 @@
       @if (operand.kind === 'term') {
       <ng-container *ngTemplateOutlet="termView; context: { $implicit: operand.term }" />
       } @else {
-      <ng-container *ngTemplateOutlet="referenceView; context: { $implicit: operand.reference }" />
+      <ng-container *ngTemplateOutlet="referenceView; context: { $implicit: operand.reference, openable: true }" />
       }
     </li>
     }

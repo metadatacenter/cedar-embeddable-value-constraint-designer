@@ -90,6 +90,18 @@ import {
   valueConstraintToYaml,
 } from './model/value-constraint-draft';
 import { publicationStatusLabel } from './publication-status';
+import {
+  cachedReferenceFailure,
+  cachedReferenceIdentity,
+  failureOf,
+  type IdentifiedReference,
+  identityFromSummary,
+  needsIdentity,
+  type ReferenceFailure,
+  type ReferenceIdentity,
+  rememberReferenceFailure,
+  rememberReferenceIdentity,
+} from './reference-identity';
 
 type VcTab = 'rules' | 'preview' | 'annotations' | 'metadata' | 'version';
 
@@ -237,6 +249,16 @@ export class CedarEmbeddableValueConstraintDesignerElementComponent {
 
   /** The host's search over published value constraints, when it offers one. */
   readonly searchValueConstraints = signal<CevcdConfig['searchValueConstraints'] | null>(null);
+  /** The host's reading of a referenced revision's name, description and status, when it offers one. */
+  readonly loadValueConstraint = signal<NonNullable<CevcdConfig['loadValueConstraint']> | null>(null);
+  /** The host's means of opening a referenced value constraint, when it offers one. */
+  readonly openValueConstraint = signal<NonNullable<CevcdConfig['openValueConstraint']> | null>(null);
+  /** What the host said of each referenced revision the draft does not describe itself, by reference key. */
+  private readonly referenceIdentities = signal<ReadonlyMap<string, ReferenceIdentity | ReferenceFailure>>(new Map());
+  /** The revisions being read, so that each is asked for once. */
+  private readonly identityRequests = new Set<string>();
+  /** Advances when the loader changes or the designer goes, so an answer for the old one is ignored. */
+  private identityRun = 0;
   /** Whether the Exclude section is open. It opens by itself for a draft that excludes anything. */
   readonly excludeExpanded = signal(false);
   /** Where the reference dialog's choice goes, while the dialog is open. */
@@ -536,6 +558,15 @@ export class CedarEmbeddableValueConstraintDesignerElementComponent {
     this.expandValueConstraint.set(typeof expand === 'function' ? expand : null);
     const diff = value?.diffValueConstraints;
     this.diffValueConstraints.set(typeof diff === 'function' ? diff : null);
+    const load = typeof value?.loadValueConstraint === 'function' ? value.loadValueConstraint : null;
+    if (load !== untracked(this.loadValueConstraint)) {
+      this.identityRun++;
+      this.identityRequests.clear();
+      this.referenceIdentities.set(new Map());
+      this.loadValueConstraint.set(load);
+    }
+    const open = value?.openValueConstraint;
+    this.openValueConstraint.set(typeof open === 'function' ? open : null);
   }
 
   /**
@@ -723,6 +754,7 @@ export class CedarEmbeddableValueConstraintDesignerElementComponent {
     const destroyRef = inject(DestroyRef);
     destroyRef.onDestroy(() => this.regex.dispose());
     destroyRef.onDestroy(() => this.preview.dispose());
+    destroyRef.onDestroy(() => this.identityRun++);
     const injector = inject(EnvironmentInjector);
 
     for (const callback of [
@@ -736,6 +768,7 @@ export class CedarEmbeddableValueConstraintDesignerElementComponent {
           // Validation already tracks invalid rule combinations.
         }
       },
+      () => this.readReferenceIdentities(this.draft(), this.loadValueConstraint()),
       () => this.syncDialog(this.switchDialog(), this.pendingFamilySwitch() !== null),
       () => this.syncDialog(this.referenceDialog(), this.referenceTarget() !== null),
       () => this.syncDialog(this.termDialog(), this.termTarget() !== null),
@@ -747,6 +780,100 @@ export class CedarEmbeddableValueConstraintDesignerElementComponent {
       const ref = effect(callback, { injector });
       destroyRef.onDestroy(() => ref.destroy());
     }
+  }
+
+  /** Every revision the draft references, in includes, excludes and intersection groups. */
+  private allReferences(draft: ValueConstraintDraft): ValueConstraintReferenceDraft[] {
+    const fromGroups = (groups: readonly IntersectionGroupDraft[]) =>
+      groups.flatMap((group) =>
+        group.of.flatMap((operand) => (operand.kind === 'reference' ? [operand.reference] : [])),
+      );
+    return [
+      ...draft.references,
+      ...fromGroups(draft.intersections),
+      ...draft.exclude.references,
+      ...fromGroups(draft.exclude.intersections),
+    ];
+  }
+
+  /** Asks the host for the identity of each referenced revision the draft does not describe. */
+  private readReferenceIdentities(
+    draft: ValueConstraintDraft,
+    load: NonNullable<CevcdConfig['loadValueConstraint']> | null,
+  ): void {
+    untracked(() => {
+      const known = new Map<string, ReferenceIdentity | ReferenceFailure>();
+      for (const reference of this.allReferences(draft).filter(needsIdentity)) {
+        const cached = cachedReferenceIdentity(reference) ?? cachedReferenceFailure(load, reference);
+        if (cached) known.set(referenceKey(reference), cached);
+      }
+      if (known.size) this.referenceIdentities.update((current) => new Map([...current, ...known]));
+      if (!load) return;
+      const run = this.identityRun;
+      for (const reference of this.allReferences(draft).filter(needsIdentity)) {
+        const key = referenceKey(reference);
+        if (this.referenceIdentities().has(key) || this.identityRequests.has(key)) continue;
+        this.identityRequests.add(key);
+        const settle = (outcome: ReferenceIdentity | ReferenceFailure) => {
+          if (run !== this.identityRun) return;
+          this.identityRequests.delete(key);
+          this.referenceIdentities.update((current) => new Map(current).set(key, outcome));
+        };
+        Promise.resolve()
+          .then(() => load(reference.id, reference.version))
+          .then(
+            (answer) => {
+              const identity = identityFromSummary(answer);
+              if (!identity) {
+                rememberReferenceFailure(load, reference, 'unavailable');
+                settle('unavailable');
+                return;
+              }
+              rememberReferenceIdentity(reference, identity);
+              settle(identity);
+            },
+            (error: unknown) => {
+              const failure = failureOf(error);
+              rememberReferenceFailure(load, reference, failure);
+              settle(failure);
+            },
+          );
+      }
+    });
+  }
+
+  private referenceIdentity(reference: IdentifiedReference): ReferenceIdentity | ReferenceFailure | undefined {
+    return this.referenceIdentities().get(referenceKey(reference));
+  }
+
+  /** The name a reference shows: its own, the host's, or a label stating why it cannot be read. */
+  referenceName(reference: IdentifiedReference): string {
+    const own = reference.name?.trim();
+    if (own) return own;
+    const found = this.referenceIdentity(reference);
+    if (typeof found === 'object' && found.name) return found.name;
+    return this.localizer.t(
+      found === 'private'
+        ? 'valueConstraint.composition.privateReference'
+        : 'valueConstraint.composition.sharedReference',
+    );
+  }
+
+  referenceDescription(reference: IdentifiedReference): string {
+    const own = reference.description?.trim();
+    if (own) return own;
+    const found = this.referenceIdentity(reference);
+    return typeof found === 'object' ? found.description : '';
+  }
+
+  /** The translation key of the reference's publication status, or the empty string when unknown. */
+  referenceStatusKey(reference: IdentifiedReference): string {
+    const found = this.referenceIdentity(reference);
+    return publicationStatusLabel(reference.status ?? (typeof found === 'object' ? found.status : null));
+  }
+
+  openReference(reference: IdentifiedReference): void {
+    this.openValueConstraint()?.(reference.id);
   }
 
   /** Opens a modal dialog that should be open, and closes one that should not. */
@@ -1142,8 +1269,14 @@ export class CedarEmbeddableValueConstraintDesignerElementComponent {
 
   chooseReference(candidate: ReferenceCandidate): void {
     if (candidate.unavailable !== null) return;
-    const { id, version, name } = candidate.summary;
-    this.addReference({ id, version, ...(name?.trim() ? { name: name.trim() } : {}) });
+    const { id, version, name, description, status } = candidate.summary;
+    this.addReference({
+      id,
+      version,
+      ...(name?.trim() ? { name: name.trim() } : {}),
+      ...(description?.trim() ? { description: description.trim() } : {}),
+      ...(status ? { status } : {}),
+    });
   }
 
   addManualReference(): void {

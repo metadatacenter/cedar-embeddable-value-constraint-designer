@@ -10,6 +10,7 @@ import {
   valueConstraintToYaml,
 } from './model/value-constraint-draft';
 import type { CevcdJsonObject } from '../cevcd-public-api';
+import { clearReferenceIdentities } from './reference-identity';
 import type { BranchConstraint, ClassConstraint } from '../search/constraint-set';
 
 describe('CedarEmbeddableValueConstraintDesignerElementComponent', () => {
@@ -718,8 +719,13 @@ describe('CedarEmbeddableValueConstraintDesignerElementComponent', () => {
       expect(comp.draft().references).toEqual([{ id: TUMOURS, version: '1.2.0' }]);
       expect(comp.isDirty).toBe(true);
       expect(comp.canSave).toBe(true);
-      expect(text(root(fixture).querySelector('.vc-composition-part .vc-version-badge'))).toBe('Version 1.2.0');
-      expect(text(root(fixture).querySelector('.vc-composition-part .vc-operand-iri'))).toBe(TUMOURS);
+      // With no host to read it from, the reference names its kind; its identifier is the tooltip.
+      const name = root(fixture).querySelector('.vc-composition-part .vc-reference-name');
+      expect(text(name)).toBe('Shared value constraint');
+      expect(name?.getAttribute('title')).toBe(TUMOURS);
+      expect(text(root(fixture).querySelector('.vc-composition-part .vc-reference-meta'))).toBe('1.2.0');
+      expect(root(fixture).querySelector('.vc-composition-part cetp-icon[name="field-multi-list"]')).not.toBeNull();
+      expect(root(fixture).querySelector('.vc-reference-open')).toBeNull();
 
       comp.openReferenceDialog({ scope: 'include', group: null });
       comp.manualReferenceId.set(TUMOURS);
@@ -736,7 +742,7 @@ describe('CedarEmbeddableValueConstraintDesignerElementComponent', () => {
       expect(comp.draft().references).toEqual([{ id: TUMOURS, version: '1.2.0' }]);
 
       root(fixture)
-        .querySelector<HTMLButtonElement>(`.vc-composition-part button[aria-label="Remove ${TUMOURS}"]`)!
+        .querySelector<HTMLButtonElement>('.vc-composition-part button[aria-label="Remove Shared value constraint"]')!
         .click();
       fixture.detectChanges();
       expect(comp.draft().references).toEqual([]);
@@ -784,14 +790,85 @@ describe('CedarEmbeddableValueConstraintDesignerElementComponent', () => {
       expect(select[0]!.getAttribute('aria-label')).toBe('Select Tumours, version 1.0.0');
       select[0]!.click();
       fixture.detectChanges();
-      expect(comp.draft().references).toEqual([{ id: TUMOURS, version: '1.0.0', name: 'Tumours' }]);
-      expect(text(root(fixture).querySelector('.vc-composition-part .vc-operand-label'))).toBe(`Tumours ${TUMOURS}`);
+      expect(comp.draft().references).toEqual([
+        { id: TUMOURS, version: '1.0.0', name: 'Tumours', status: 'bibo:published' },
+      ]);
+      expect(text(root(fixture).querySelector('.vc-composition-part .vc-reference-name'))).toBe('Tumours');
+      expect(text(root(fixture).querySelector('.vc-composition-part .vc-reference-meta'))).toBe('1.0.0 · Published');
 
       comp.config = { searchValueConstraints: () => Promise.reject(new Error('offline')) };
       comp.openReferenceDialog({ scope: 'exclude', group: null });
       await comp.runReferenceSearch();
       fixture.detectChanges();
       expect(text(root(fixture).querySelector('.vc-reference-status'))).toBe('The search failed. Try again.');
+    });
+
+    it("reads a reloaded reference's name, description and status from the host once, and opens it", async () => {
+      clearReferenceIdentities();
+      const fixture = createComponent();
+      const comp = fixture.componentInstance;
+      const loads: string[] = [];
+      const opened: string[] = [];
+      comp.config = {
+        loadValueConstraint: (id, version) => {
+          loads.push(`${id}@${version}`);
+          return Promise.resolve({
+            id,
+            version: version ?? '',
+            name: 'Count (2018392v1)',
+            description: 'Whole counts of specimens.',
+            status: 'bibo:published',
+            datatype: 'iri',
+          });
+        },
+        openValueConstraint: (id) => opened.push(id),
+      };
+      savedDraft(fixture, { references: [{ id: TUMOURS, version: '1.0.0' }] });
+      const part = root(fixture).querySelector('.vc-composition-part')!;
+      await vi.waitFor(() => {
+        fixture.detectChanges();
+        expect(text(part.querySelector('.vc-reference-name'))).toBe('Count (2018392v1)');
+      });
+      expect(part.querySelector('.vc-reference-name')?.getAttribute('title')).toBe(TUMOURS);
+      expect(text(part.querySelector('.vc-reference-meta'))).toBe('1.0.0 · Published');
+      expect(text(part.querySelector('.vc-reference-description'))).toBe('Whole counts of specimens.');
+      const open = part.querySelector<HTMLButtonElement>('.vc-reference-open')!;
+      expect(text(open)).toBe('Open');
+      expect(open.querySelector('cetp-icon[name="external"]')).not.toBeNull();
+      open.click();
+      expect(opened).toEqual([TUMOURS]);
+      expect(comp.isDirty).toBe(false);
+
+      // Another designer on the page reads the same revision from the cache.
+      const other = createComponent();
+      other.componentInstance.config = comp.config;
+      savedDraft(other, { references: [{ id: TUMOURS, version: '1.0.0' }] });
+      await vi.waitFor(() => {
+        other.detectChanges();
+        expect(text(root(other).querySelector('.vc-reference-name'))).toBe('Count (2018392v1)');
+      });
+      expect(loads).toEqual([`${TUMOURS}@1.0.0`]);
+    });
+
+    it('names a reference the host cannot read as private or shared, never by its identifier', async () => {
+      for (const [failure, label] of [
+        [() => Promise.reject(Object.assign(new Error('Forbidden'), { status: 403 })), 'Private value constraint'],
+        [() => Promise.resolve(null), 'Shared value constraint'],
+        [() => Promise.reject(new Error('offline')), 'Shared value constraint'],
+      ] as const) {
+        clearReferenceIdentities();
+        const fixture = createComponent();
+        fixture.componentInstance.config = { loadValueConstraint: failure };
+        savedDraft(fixture, { references: [{ id: BENIGN, version: '2.0.0' }] });
+        const name = root(fixture).querySelector('.vc-composition-part .vc-reference-name');
+        await vi.waitFor(() => {
+          fixture.detectChanges();
+          expect(text(name)).toBe(label);
+        });
+        expect(name?.getAttribute('title')).toBe(BENIGN);
+        expect(text(root(fixture).querySelector('.vc-reference-meta'))).toBe('2.0.0');
+        expect(root(fixture).querySelector('.vc-reference-description')).toBeNull();
+      }
     });
 
     it('opens the Exclude section for exclusions, and adds and removes excluded terms and references', () => {
@@ -827,7 +904,7 @@ describe('CedarEmbeddableValueConstraintDesignerElementComponent', () => {
       comp.addManualReference();
       fixture.detectChanges();
       expect(text(details().querySelector('summary'))).toBe('Excluded terms and value constraints');
-      expect(texts(fixture, 'details.vc-exclude .vc-operand-label')).toEqual(['melanoma', BENIGN]);
+      expect(texts(fixture, 'details.vc-exclude .vc-operand-label')).toEqual(['melanoma', 'Shared value constraint']);
 
       const saved = comp.currentArtifact!;
       expect((saved['_valueConstraints'] as Record<string, unknown>)['exclude']).toHaveLength(2);
@@ -840,7 +917,7 @@ describe('CedarEmbeddableValueConstraintDesignerElementComponent', () => {
       expect(details().open).toBe(true);
 
       details().querySelector<HTMLButtonElement>('button[aria-label="Remove melanoma"]')!.click();
-      details().querySelector<HTMLButtonElement>(`button[aria-label="Remove ${BENIGN}"]`)!.click();
+      details().querySelector<HTMLButtonElement>('button[aria-label="Remove Shared value constraint"]')!.click();
       fixture.detectChanges();
       expect(comp.draft().exclude).toEqual({ terms: [], references: [], intersections: [] });
       expect(text(details().querySelector('summary'))).toBe('Exclude terms or value constraints…');
@@ -965,12 +1042,12 @@ describe('CedarEmbeddableValueConstraintDesignerElementComponent', () => {
           'All of:',
           'Excluding:',
         ]);
-        expect(texts(fixture, '.vc-composition--readonly .vc-version-badge')).toEqual([
-          'Version 1.0.0',
-          'Version 2.0.0',
-        ]);
+        expect(texts(fixture, '.vc-composition--readonly .vc-reference-meta')).toEqual(['1.0.0', '2.0.0']);
         expect(texts(fixture, '.vc-intersection-readonly .vc-operand-label')).toEqual(['melanoma', 'Neoplasm']);
-        expect(texts(fixture, '.vc-exclude-readonly .vc-operand-label')).toEqual(['melanoma', BENIGN]);
+        expect(texts(fixture, '.vc-exclude-readonly .vc-operand-label')).toEqual([
+          'melanoma',
+          'Shared value constraint',
+        ]);
       }
     });
 

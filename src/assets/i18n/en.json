@@ -498,7 +498,10 @@
     "composition": {
       "references": "Referenced value constraints",
       "referenceKind": "value constraint",
-      "versionBadge": "Version {{version}}",
+      "sharedReference": "Shared value constraint",
+      "privateReference": "Private value constraint",
+      "open": "Open",
+      "openTitle": "Open the value constraint in the repository",
       "addReference": "Reference value constraint…",
       "addGroup": "Add intersection group…",
       "allOf": "All of:",
