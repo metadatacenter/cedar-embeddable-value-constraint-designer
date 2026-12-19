@@ -133,12 +133,6 @@ export interface ValueConstraintDraft {
   prefixes: Record<string, string>;
 }
 
-const BIOPORTAL_ONTOLOGY_BASE = 'https://data.bioontology.org/ontologies/';
-
-function ontologyUri(acronym: string): string {
-  return /^https?:\/\//.test(acronym) ? acronym : `${BIOPORTAL_ONTOLOGY_BASE}${acronym}`;
-}
-
 /** A problem with one annotation row: the row, counted from 0, the control at fault and the message key. */
 export interface AnnotationProblem {
   readonly index: number;
@@ -661,7 +655,8 @@ function flatEntryToConfig(entry: FlatCodedEntry): ControlledTermConfig {
     ...(entry.links ? { links: { ...entry.links } } : {}),
   };
   if (isOntology(entry)) {
-    const uri = entry.uri.getValue();
+    // The service address a stored entry states, kept as it is. A new entry states none.
+    const uri = entry.uri?.getValue();
     return {
       sourceType: 'ontology',
       ...common,
@@ -756,18 +751,21 @@ function flatConfigToEntry(config: ControlledTermConfig): FlatCodedEntry | null 
     : null;
 
   switch (config.sourceType) {
-    case 'ontology':
+    case 'ontology': {
       if (!config.ontologyId) return null;
-      return new ControlledTermOntologyBuilder()
+      const ontology = new ControlledTermOntologyBuilder()
         .withVersion(version)
         .withLinks(config.links ?? null)
         .withIri(config.iri ? new Iri(config.iri) : null)
         .withSourceSystem(config.sourceSystem ?? null)
-        .withUri(new Iri(config.uri ?? ontologyUri(config.ontologyId)))
         .withNumTerms(config.numTerms ?? null)
         .withAcronym(config.ontologyId)
-        .withName(config.ontologyName ?? '')
-        .build();
+        .withName(config.ontologyName ?? '');
+      // A lookup reads the source system and acronym. Only a stored entry's own address is written back;
+      // none is derived from the acronym.
+      if (config.uri) ontology.withUri(new Iri(config.uri));
+      return ontology.build();
+    }
     case 'ontology-branch':
       if (!config.branchRootId) return null;
       return new ControlledTermBranchBuilder()

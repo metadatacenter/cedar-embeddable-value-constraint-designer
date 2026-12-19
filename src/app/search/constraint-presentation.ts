@@ -47,7 +47,8 @@ export function constraintUri(c: ControlledTermConfig): string {
     case 'ontology-branch':
       return c.branchRootId;
     case 'ontology':
-      return c.uri || c.ontologyId;
+      // A stored constraint may state a service address. A new one states at most its canonical IRI.
+      return c.uri || c.iri || c.ontologyId;
     case 'ontology-property':
     case 'ontology-term':
     case 'value-set':

@@ -422,6 +422,54 @@ describe('value constraint draft: the order of controlled terms', () => {
   });
 });
 
+describe("value constraint draft: an ontology's service address", () => {
+  const authored: OntologyConstraint = {
+    sourceType: 'ontology',
+    ontologyId: 'NCIT',
+    ontologyName: 'NCI Thesaurus',
+    sourceSystem: 'bioportal',
+    iri: 'http://ncicb.nci.nih.gov/xml/owl/EVS/Thesaurus.owl',
+  };
+
+  it('writes a new ontology operand by its system, acronym, name and IRI, with no service address', () => {
+    const draft = iriDraft({ constraints: [authored], actions: [] });
+    const [entry] = writtenValues(draft);
+    expect(entry).toMatchObject({
+      type: 'ontology',
+      sourceSystem: 'bioportal',
+      sourceAcronym: 'NCIT',
+      sourceName: 'NCI Thesaurus',
+      sourceIri: 'http://ncicb.nci.nih.gov/xml/owl/EVS/Thesaurus.owl',
+    });
+    expect(entry).not.toHaveProperty('sourceUri');
+    expect(JSON.stringify(valueConstraintToJson(draft))).not.toContain('data.bioontology.org');
+    expect(valueConstraintToYaml(draft)).not.toContain('sourceUri');
+    for (const read of bothRoundTrips(draft)) {
+      expect(read.controlledTermSet.constraints).toEqual([
+        expect.objectContaining({ ontologyId: 'NCIT', iri: authored.iri, sourceSystem: 'bioportal' }),
+      ]);
+      expect(read.controlledTermSet.constraints[0]).not.toHaveProperty('uri');
+    }
+  });
+
+  it.each(['https://data.bioontology.org/ontologies/DOID', 'https://terms.example.org/doid'])(
+    'reads a stored operand that states its address (%s) and writes the address back unchanged',
+    (uri) => {
+      const stored: OntologyConstraint = {
+        sourceType: 'ontology',
+        ontologyId: 'DOID',
+        ontologyName: 'Human Disease Ontology',
+        uri,
+      };
+      const json = valueConstraintToJson(iriDraft({ constraints: [stored], actions: [] }));
+      const read = readValueConstraint(json);
+      expect(read.controlledTermSet.constraints[0]).toMatchObject({ ontologyId: 'DOID', uri });
+      expect(writtenValues(read)[0]).toMatchObject({ sourceAcronym: 'DOID', sourceUri: uri });
+      expect(valueConstraintToJson(read)).toEqual(json);
+    },
+  );
+});
+
 describe('value constraint draft: problems named at their control', () => {
   const text = (changes: Partial<ValueConstraintDraft>) => ({
     ...newValueConstraintDraft('text'),

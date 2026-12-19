@@ -92,10 +92,9 @@ describe('the constraint each kind of pick becomes', () => {
     });
   });
 
-  it('records an ontology by its acronym, and keeps the IRI the source gave as its uri', () => {
+  it('records an ontology by its system and acronym, with the IRI the source gave and no service address', () => {
     expect(toControlledTermConfig({ ...base, type: 'ontology', sourceName: 'Human Disease Ontology' })).toEqual({
       sourceType: 'ontology',
-      uri: 'http://purl.obolibrary.org/obo/doid',
       sourceId: 'DOID',
       ontologyId: 'DOID',
       ontologyName: 'Human Disease Ontology',
@@ -106,12 +105,16 @@ describe('the constraint each kind of pick becomes', () => {
     });
   });
 
-  it("derives an ontology's uri from its BioPortal address when the source gives no IRI", () => {
-    const config = toControlledTermConfig({ type: 'ontology', sourceAcronym: 'NCIT' });
-    expect(config.sourceType === 'ontology' ? config.uri : undefined).toBe(
-      'https://data.bioontology.org/ontologies/NCIT',
-    );
-    expect(config.iri).toBeUndefined();
+  it('derives no service address for an ontology when the source gives no IRI', () => {
+    const config = toControlledTermConfig({ type: 'ontology', sourceAcronym: 'NCIT', sourceSystem: 'bioportal' });
+    expect(config).toEqual({
+      sourceType: 'ontology',
+      sourceId: 'NCIT',
+      ontologyId: 'NCIT',
+      ontologyName: 'NCIT',
+      sourceSystem: 'bioportal',
+    });
+    expect(JSON.stringify(config)).not.toContain('data.bioontology.org');
   });
 
   it('records a value set by its IRI, in the collection it belongs to', () => {
@@ -150,11 +153,10 @@ describe('the constraint each kind of pick becomes', () => {
     expect(Object.keys(config)).not.toContain('version');
   });
 
-  it("escapes an acronym in the BioPortal address an ontology's uri is derived from", () => {
+  it('keeps an acronym with reserved characters as it is, with no address built from it', () => {
     const config = toControlledTermConfig({ type: 'ontology', sourceAcronym: 'A/B?C' });
-    expect(config.sourceType === 'ontology' ? config.uri : undefined).toBe(
-      'https://data.bioontology.org/ontologies/A%2FB%3FC',
-    );
+    expect(config).toMatchObject({ ontologyId: 'A/B?C', sourceId: 'A/B?C' });
+    expect(config).not.toHaveProperty('uri');
   });
 
   it('records a property with its kind and the ontology it belongs to', () => {
@@ -211,10 +213,11 @@ describe('the constraint each kind of pick becomes', () => {
     });
   });
 
-  it.each(['', '   '])('ignores a blank sourceIri (%j) and falls back for an ontology URI', (sourceIri) => {
+  it.each(['', '   '])('ignores a blank sourceIri (%j) and states neither an IRI nor an address', (sourceIri) => {
     const config = toControlledTermConfig({ type: 'ontology', sourceAcronym: 'DOID', sourceIri });
-    expect(config).toMatchObject({ uri: 'https://data.bioontology.org/ontologies/DOID' });
+    expect(config).toMatchObject({ ontologyId: 'DOID' });
     expect(config).not.toHaveProperty('iri');
+    expect(config).not.toHaveProperty('uri');
   });
 });
 
