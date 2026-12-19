@@ -213,6 +213,22 @@
         }
       ],
       "test": "browser/tests/surfaces.spec.ts"
+    },
+    {
+      "id": "cevcd.vc-warning-summary",
+      "name": "Value Constraint Warning Summary",
+      "section": "Confirmation / Warning / Error",
+      "contract": "warning-summary",
+      "scenario": "vc-warning",
+      "selector": "cedar-embeddable-value-constraint-designer .validation-summary--warning",
+      "states": ["collapsed", "expanded"],
+      "source": [
+        {
+          "file": "src/app/designer/cedar-embeddable-value-constraint-designer.element.html",
+          "anchor": "[class.validation-summary--warning]"
+        }
+      ],
+      "test": "browser/tests/surfaces.spec.ts"
     }
   ]
 }

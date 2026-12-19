@@ -1,4 +1,6 @@
 import { TestBed } from '@angular/core/testing';
+import { RegexPolicy } from 'cedar-model-typescript-library';
+import { vi } from 'vitest';
 import { CedarEmbeddableValueConstraintDesignerElementComponent } from './cedar-embeddable-value-constraint-designer.element';
 import {
   newValueConstraintDraft,
@@ -11,13 +13,16 @@ import type { CevcdJsonObject } from '../cevcd-public-api';
 import type { BranchConstraint, ClassConstraint } from '../search/constraint-set';
 
 describe('CedarEmbeddableValueConstraintDesignerElementComponent', () => {
+  // Headless unit tests control worker completion. The browser tests run the model's real worker.
+  afterEach(() => vi.restoreAllMocks());
+
   const createComponent = () => {
     const fixture = TestBed.createComponent(CedarEmbeddableValueConstraintDesignerElementComponent);
     fixture.detectChanges();
     return fixture;
   };
 
-  it('authors and serializes text, numeric, temporal, duration, boolean, and controlled-term constraints', () => {
+  it('authors and serializes text, numeric, temporal, duration, boolean, and controlled-term constraints', async () => {
     const fixture = createComponent();
     const comp = fixture.componentInstance;
 
@@ -26,8 +31,12 @@ describe('CedarEmbeddableValueConstraintDesignerElementComponent', () => {
     comp.onNameChange('Specimen code');
     comp.onNumberInput('minLength', '3');
     comp.onNumberInput('maxLength', '12');
+    vi.spyOn(RegexPolicy.prototype, 'evaluate').mockResolvedValue('valid');
     comp.onTextField('regex', '^SP-[0-9]+$');
-    expect(comp.canSave).toBe(true);
+    expect(comp.validationReport.pendingValidation).toBe(true);
+    expect(comp.canSave).toBe(false);
+    expect(comp.currentArtifact).toBeNull();
+    await expect.poll(() => comp.canSave).toBe(true);
     const textJson = comp.currentArtifact!;
     expect(textJson['@type']).toBe('https://schema.metadatacenter.org/core/ValueConstraint');
     expect(textJson['schema:name']).toBe('Specimen code');
@@ -975,6 +984,559 @@ describe('CedarEmbeddableValueConstraintDesignerElementComponent', () => {
       const shadow = root(fixture);
       expect(shadow.querySelector('cetp-term-picker')?.hasAttribute('cetp-read-only')).toBe(true);
       expect(texts(fixture, '.vc-composition--readonly .vc-composition-heading')).toEqual(['Excluding:']);
+    });
+  });
+
+  describe('drafts the model cannot take yet', () => {
+    type Fixture = ReturnType<typeof createComponent>;
+    const shadowOf = (fixture: Fixture) => fixture.nativeElement.shadowRoot as ShadowRoot;
+    const select = (fixture: Fixture, selector: string) =>
+      shadowOf(fixture).querySelector<HTMLSelectElement>(selector)!;
+    const constraintsOf = (artifact: CevcdJsonObject | null) =>
+      (artifact?.['_valueConstraints'] ?? {}) as Record<string, unknown>;
+    const branch: BranchConstraint = {
+      sourceType: 'ontology-branch',
+      sourceId: 'NCIT',
+      source: 'NCIT',
+      branchRootId: 'http://ncicb.nci.nih.gov/xml/owl/EVS/Thesaurus.owl#C3262',
+      branchRootName: 'Neoplasm',
+      searchDepth: 0,
+    };
+
+    it('shows the option each select holds, whose options are drawn after the select, through edits and redraws', () => {
+      const fixture = createComponent();
+      const comp = fixture.componentInstance;
+      const redraw = () => {
+        comp.selectTab('annotations');
+        fixture.detectChanges();
+        comp.selectTab('rules');
+        fixture.detectChanges();
+        comp.readOnly = true;
+        fixture.detectChanges();
+        comp.readOnly = false;
+        fixture.detectChanges();
+      };
+
+      comp.newArtifact('temporal');
+      comp.onNameChange('Visit date');
+      fixture.detectChanges();
+      const granularity = () => select(fixture, 'cevcd-temporal-rules select[name="granularity"]');
+      // Day is not the first option, so a select that fell back to its first would show Year.
+      expect(granularity().options[0]?.value).toBe('year');
+      expect(granularity().value).toBe('day');
+      expect(constraintsOf(comp.currentArtifact)['granularity']).toBe('day');
+      comp.onTemporalDatatypeChange('xsd:time');
+      fixture.detectChanges();
+      expect(granularity().value).toBe(comp.draft().granularity);
+      expect(constraintsOf(comp.currentArtifact)['granularity']).toBe(granularity().value);
+      expect(granularity().value).not.toBe(granularity().options[0]?.value);
+      redraw();
+      expect(granularity().value).toBe(comp.draft().granularity);
+
+      comp.loadArtifact(
+        valueConstraintToJson({ ...newValueConstraintDraft('numeric'), name: 'Count', datatype: 'xsd:int' }),
+      );
+      fixture.detectChanges();
+      expect(select(fixture, '#vc-datatype').value).toBe('xsd:int');
+      redraw();
+      expect(select(fixture, '#vc-datatype').value).toBe('xsd:int');
+      expect(constraintsOf(comp.currentArtifact)['datatype']).toBe('xsd:int');
+
+      comp.newArtifact('duration');
+      comp.onNameChange('Window');
+      comp.onDurationEndpointChange('coarsestGranularity', 'day');
+      comp.onDurationEndpointChange('finestGranularity', 'hour');
+      fixture.detectChanges();
+      redraw();
+      expect(select(fixture, '#vc-coarsestGranularity').value).toBe('day');
+      expect(select(fixture, '#vc-finestGranularity').value).toBe('hour');
+      expect(constraintsOf(comp.currentArtifact)).toMatchObject({
+        coarsestGranularity: 'day',
+        finestGranularity: 'hour',
+      });
+      comp.onDurationEndpointChange('coarsestGranularity', '');
+      fixture.detectChanges();
+      expect(select(fixture, '#vc-coarsestGranularity').value).toBe('');
+    });
+
+    it('holds a cleared branch depth apart without throwing, keeps later edits and recovers', () => {
+      const fixture = createComponent();
+      const comp = fixture.componentInstance;
+      comp.loadArtifact(
+        valueConstraintToJson({
+          ...newValueConstraintDraft('iri'),
+          name: 'Neoplasms',
+          controlledTermSet: { constraints: [branch], actions: [] },
+        }),
+      );
+      fixture.detectChanges();
+      const saved = comp.currentArtifact;
+      const loaded = comp.draft().controlledTermSet.constraints[0] as BranchConstraint;
+      const dirty: boolean[] = [];
+      comp.dirtyChange.subscribe((value) => dirty.push(value));
+
+      // The inline picker reports a cleared depth as NaN, which a JSON copy refuses.
+      expect(() =>
+        comp.onControlledTermsSelected({ constraints: [{ ...loaded, searchDepth: Number.NaN }], actions: [] }),
+      ).not.toThrow();
+      fixture.detectChanges();
+      expect(comp.isDirty).toBe(true);
+      expect(dirty.at(-1)).toBe(true);
+      expect(comp.canSave).toBe(false);
+      expect(comp.currentArtifact).toBeNull();
+      expect(comp.validationReport.issues).toContainEqual(
+        expect.objectContaining({ setting: 'controlledTerms', code: 'invalidControlledTerms', shown: true }),
+      );
+      // The draft itself keeps the last set the model could write.
+      expect(comp.draft().controlledTermSet.constraints[0]).toMatchObject({ searchDepth: 0 });
+
+      // A scope chosen while the depth is still empty is kept, and the edit outlives a change of tab.
+      comp.onControlledTermsSelected({
+        constraints: [{ ...loaded, searchDepth: Number.NaN, operator: 'descendant-leaf' }],
+        actions: [],
+      });
+      comp.selectTab('metadata');
+      fixture.detectChanges();
+      comp.selectTab('rules');
+      fixture.detectChanges();
+      expect(comp.pickerConstraintSet().constraints[0]).toMatchObject({ operator: 'descendant-leaf' });
+      expect(Number.isNaN((comp.pickerConstraintSet().constraints[0] as BranchConstraint).searchDepth)).toBe(true);
+      expect(comp.canSave).toBe(false);
+
+      comp.onControlledTermsSelected({
+        constraints: [{ ...loaded, searchDepth: 3, operator: 'descendant-leaf' }],
+        actions: [],
+      });
+      fixture.detectChanges();
+      expect(comp.canSave).toBe(true);
+      expect(comp.invalidTermSet()).toBeNull();
+      expect((constraintsOf(comp.currentArtifact)['values'] as Record<string, unknown>[])[0]).toMatchObject({
+        type: 'branch',
+        termMaxDepth: 3,
+        operator: 'descendant-leaf',
+      });
+
+      // Put back as it was loaded, the draft is clean again.
+      comp.onControlledTermsSelected({ constraints: [loaded], actions: [] });
+      expect(comp.isDirty).toBe(false);
+      expect(comp.currentArtifact).toEqual(saved);
+    });
+
+    it('asks before a switch of type discards a pending invalid duration, and withdraws the question when locked', () => {
+      const fixture = createComponent();
+      const comp = fixture.componentInstance;
+      comp.newArtifact('duration');
+      comp.onNameChange('Window');
+      comp.setDurationDraft('minValue', JSON.stringify({ parts: { day: 'x' }, negative: false }));
+      fixture.detectChanges();
+      expect(comp.isDirty).toBe(true);
+
+      comp.requestFamilyChange('text');
+      expect(comp.pendingFamilySwitch()).toBe('text');
+      comp.cancelFamilySwitch();
+      expect(comp.draft().family).toBe('duration');
+      expect(comp.durationDrafts().minValue).toBeDefined();
+
+      comp.requestFamilyChange('text');
+      expect(comp.pendingFamilySwitch()).toBe('text');
+      comp.readOnly = true;
+      fixture.detectChanges();
+      expect(comp.pendingFamilySwitch()).toBeNull();
+      expect(shadowOf(fixture).querySelector('dialog')).toBeNull();
+      comp.pendingFamilySwitch.set('text');
+      comp.confirmFamilySwitch();
+      expect(comp.draft().family).toBe('duration');
+      expect(comp.durationDrafts().minValue).toBeDefined();
+
+      comp.readOnly = false;
+      comp.requestFamilyChange('text');
+      comp.confirmFamilySwitch();
+      expect(comp.draft().family).toBe('text');
+      expect(comp.durationDrafts()).toEqual({});
+    });
+
+    it('keeps controlled terms in the order the artifact states them, through reading, editing and writing', () => {
+      const fixture = createComponent();
+      const comp = fixture.componentInstance;
+      const yaml = [
+        'type: value-constraint',
+        'name: "Mixed"',
+        'status: draft',
+        'version: 0.0.1',
+        'modelVersion: 1.7.0',
+        'datatype: iri',
+        'values:',
+        '  - type: class',
+        '    sourceSystem: "bioportal"',
+        '    sourceAcronym: "DOID"',
+        '    termIri: "http://purl.obolibrary.org/obo/DOID_4"',
+        '    termType: class',
+        '    termLabel: "disease"',
+        '  - type: branch',
+        '    sourceSystem: "bioportal"',
+        '    sourceAcronym: "DOID"',
+        '    sourceName: "DOID"',
+        '    termBaseIri: "http://purl.obolibrary.org/obo/DOID_162"',
+        '    termBaseLabel: "cancer"',
+        '    termMaxDepth: 0',
+        '',
+      ].join('\n');
+      comp.loadArtifact(yaml);
+      const kinds = () => comp.draft().controlledTermSet.constraints.map((entry) => entry.sourceType);
+      const written = () =>
+        (constraintsOf(comp.currentArtifact)['values'] as Record<string, unknown>[]).map((entry) => entry['type']);
+      expect(kinds()).toEqual(['ontology-term', 'ontology-branch']);
+      expect(comp.isDirty).toBe(false);
+      expect(written()).toEqual(['class', 'branch']);
+
+      const [term, cancer] = comp.draft().controlledTermSet.constraints;
+      comp.onControlledTermsSelected({
+        constraints: [term!, { ...(cancer as BranchConstraint), operator: 'descendant-of' }],
+        actions: [],
+      });
+      expect(written()).toEqual(['class', 'branch']);
+      comp.loadArtifact(comp.currentArtifact!);
+      expect(kinds()).toEqual(['ontology-term', 'ontology-branch']);
+      comp.loadArtifact(valueConstraintToYaml(comp.draft()));
+      expect(written()).toEqual(['class', 'branch']);
+    });
+  });
+
+  describe('validation feedback', () => {
+    type Fixture = ReturnType<typeof createComponent>;
+    const shadowOf = (fixture: Fixture) => fixture.nativeElement.shadowRoot as ShadowRoot;
+    const words = (node: Element | null | undefined) => node?.textContent?.replace(/\s+/g, ' ').trim() ?? null;
+    const settle = async (fixture: Fixture) => {
+      fixture.detectChanges();
+      await fixture.whenStable();
+      fixture.detectChanges();
+    };
+    const focused = (fixture: Fixture) => shadowOf(fixture).activeElement;
+
+    it('marks the annotation control at fault, its tab and its summary line, and reveals it from the summary', async () => {
+      const fixture = createComponent();
+      const comp = fixture.componentInstance;
+      comp.newArtifact('boolean');
+      comp.onNameChange('Flag');
+      comp.addAnnotation();
+      comp.updateAnnotation(0, { name: 'rdfs:comment', value: 'Yes' });
+      comp.addAnnotation();
+      comp.updateAnnotation(1, { name: 'rdfs:seeAlso', kind: 'iri', value: 'not an iri' });
+      fixture.detectChanges();
+      const shadow = shadowOf(fixture);
+
+      expect(comp.validationReport.issues).toEqual([
+        expect.objectContaining({ setting: 'annotation-1-value', tab: 'annotations', label: 'Annotation 2 value' }),
+      ]);
+      const annotationsTab = shadow.querySelector('#vc-tab-annotations')!;
+      expect(annotationsTab.classList.contains('has-errors')).toBe(true);
+      expect(annotationsTab.getAttribute('aria-description')).toBe('Contains errors');
+      expect(shadow.querySelector('#vc-tab-rules')!.classList.contains('has-errors')).toBe(false);
+      const line = shadow.querySelector<HTMLButtonElement>('details.validation-summary li button')!;
+      expect(words(line)).toBe('Annotation 2 value: Annotation value must be a valid IRI.');
+
+      line.click();
+      await settle(fixture);
+      expect(comp.activeTab()).toBe('annotations');
+      const value = shadow.querySelector<HTMLInputElement>('#vc-annotation-1-value')!;
+      expect(focused(fixture)).toBe(value);
+      expect(value.getAttribute('aria-invalid')).toBe('true');
+      const message = shadow.querySelector(`#${value.getAttribute('aria-describedby')}`);
+      expect(words(message)).toBe('Annotation value must be a valid IRI.');
+      expect(shadow.querySelector('#vc-annotation-0-value')!.hasAttribute('aria-invalid')).toBe(false);
+    });
+
+    it('states rule problems at their control in the active language, never as the model exception', () => {
+      const fixture = createComponent();
+      const comp = fixture.componentInstance;
+      comp.language = 'hu';
+      comp.newArtifact('numeric');
+      comp.onNameChange('Súly');
+      comp.onTextField('minValue', 'sok');
+      fixture.detectChanges();
+      const shadow = shadowOf(fixture);
+      expect(comp.validationReport.issues).toEqual([
+        expect.objectContaining({
+          setting: 'minValue',
+          label: 'Minimális érték',
+          message: 'Adjon meg egy számot tizedesponttal, például 12 vagy 0.5.',
+        }),
+      ]);
+      const min = shadow.querySelector<HTMLInputElement>('#vc-minValue')!;
+      expect(min.getAttribute('aria-invalid')).toBe('true');
+      expect(words(shadow.querySelector('#vc-minValue-error'))).toBe(
+        'Adjon meg egy számot tizedesponttal, például 12 vagy 0.5.',
+      );
+      expect(shadow.querySelector('#vc-maxValue')!.hasAttribute('aria-invalid')).toBe(false);
+
+      comp.onTextField('minValue', '1.5');
+      comp.onNumericDatatypeChange('xsd:int');
+      fixture.detectChanges();
+      // The model refuses a fractional bound on an integer type in English; the designer says it in Hungarian.
+      expect(comp.validationReport.issues).toEqual([
+        expect.objectContaining({
+          setting: 'minValue',
+          message: 'Ez az érték nem felel meg a kiválasztott értékmegkötés-típusnak.',
+        }),
+      ]);
+
+      comp.newArtifact('text');
+      comp.onNameChange('Kód');
+      comp.onNumberInput('minLength', '5');
+      comp.onNumberInput('maxLength', '2');
+      fixture.detectChanges();
+      expect(comp.validationReport.issues).toEqual([
+        expect.objectContaining({
+          setting: 'maxLength',
+          label: 'Maximális hossz',
+          message: 'A maximális hossz nem lehet kisebb a minimális hossznál.',
+        }),
+      ]);
+      expect(shadow.querySelector('#vc-tab-rules')!.classList.contains('has-errors')).toBe(true);
+      comp.onNumberInput('maxLength', '9');
+      fixture.detectChanges();
+      expect(comp.validationReport.issues).toEqual([]);
+      expect(shadow.querySelector('#vc-tab-rules')!.classList.contains('has-errors')).toBe(false);
+    });
+
+    it('opens the control a host finding names by its JSON Pointer, and refuses a location it has none for', async () => {
+      const fixture = createComponent();
+      const comp = fixture.componentInstance;
+      comp.newArtifact('numeric');
+      comp.onNameChange('Weight');
+      comp.addAnnotation();
+      comp.updateAnnotation(0, { name: 'http://www.w3.org/2000/01/rdf-schema#comment', value: 'Mass' });
+      fixture.detectChanges();
+      const shadow = shadowOf(fixture);
+
+      expect(comp.revealValidationFinding('/schema:identifier')).toBe(true);
+      await settle(fixture);
+      expect(comp.activeTab()).toBe('metadata');
+      expect(focused(fixture)).toBe(shadow.querySelector('#vc-schemaIdentifier'));
+
+      const annotationValue = '/_annotations/http:~1~1www.w3.org~12000~101~1rdf-schema#comment/@value';
+      expect(comp.revealValidationFinding(annotationValue)).toBe(true);
+      await settle(fixture);
+      expect(comp.activeTab()).toBe('annotations');
+      expect(focused(fixture)).toBe(shadow.querySelector('#vc-annotation-0-value'));
+
+      expect(comp.revealValidationFinding('/_valueConstraints/minValue')).toBe(true);
+      await settle(fixture);
+      expect(comp.activeTab()).toBe('rules');
+      expect(focused(fixture)).toBe(shadow.querySelector('#vc-minValue'));
+
+      comp.selectTab('version');
+      fixture.detectChanges();
+      for (const unknown of ['/properties/x', '/_valueConstraints/regex', 'schema:identifier', '', '/']) {
+        expect(comp.revealValidationFinding(unknown)).toBe(false);
+      }
+      expect(comp.activeTab()).toBe('version');
+
+      comp.validationFindings = [
+        { location: '/schema:identifier', message: 'The identifier is taken.', severity: 'error' },
+        { location: '/properties/x', message: 'Unknown.', severity: 'error' },
+      ];
+      fixture.detectChanges();
+      const [identifier, unknown] = comp.validationReport.issues;
+      expect(identifier).toMatchObject({ setting: 'schemaIdentifier', tab: 'metadata', unmapped: false });
+      expect(unknown).toMatchObject({ setting: 'host', unmapped: true });
+      expect(shadow.querySelector('#vc-tab-metadata')!.classList.contains('has-errors')).toBe(true);
+      const items = [...shadow.querySelectorAll('details.validation-summary li')];
+      expect(items.map((item) => item.firstElementChild?.tagName)).toEqual(['BUTTON', 'SPAN']);
+      expect(words(items[1])).toBe('/properties/x: Unknown.');
+      items[0]!.querySelector('button')!.click();
+      await settle(fixture);
+      const input = shadow.querySelector('#vc-schemaIdentifier')!;
+      expect(focused(fixture)).toBe(input);
+      expect(input.getAttribute('aria-invalid')).toBe('true');
+      expect(words(shadow.querySelector('#vc-schemaIdentifier-error'))).toBe('The identifier is taken.');
+    });
+
+    it('does not mark an untouched name before the author leaves it', () => {
+      const fixture = createComponent();
+      const comp = fixture.componentInstance;
+      comp.newArtifact('text');
+      fixture.detectChanges();
+      const shadow = shadowOf(fixture);
+      expect(shadow.querySelector('#vc-name-input')!.hasAttribute('aria-invalid')).toBe(false);
+      expect(shadow.querySelector('details.validation-summary')).toBeNull();
+      expect(shadow.querySelector('#vc-tab-rules')!.classList.contains('has-errors')).toBe(false);
+      comp.nameTouched.set(true);
+      fixture.detectChanges();
+      expect(shadow.querySelector('#vc-name-input')!.getAttribute('aria-invalid')).toBe('true');
+      // The name sits above the tabs, so no tab claims its error.
+      expect(shadow.querySelector('#vc-tab-rules')!.classList.contains('has-errors')).toBe(false);
+    });
+
+    it('summarizes a host warning as a warning that leaves saving open, and counts errors and warnings apart', () => {
+      const fixture = createComponent();
+      const comp = fixture.componentInstance;
+      comp.newArtifact('text');
+      comp.onNameChange('Code');
+      comp.validationFindings = [
+        { location: '/_valueConstraints/minLength', message: 'Short codes are discouraged.', severity: 'warning' },
+      ];
+      fixture.detectChanges();
+      const shadow = shadowOf(fixture);
+      expect(comp.canSave).toBe(true);
+      let summaries = [...shadow.querySelectorAll('details.validation-summary')];
+      expect(summaries).toHaveLength(1);
+      expect(summaries[0]!.classList.contains('validation-summary--warning')).toBe(true);
+      expect(words(summaries[0]!.querySelector('summary'))).toBe('1 warning — warnings do not block saving');
+      // A warning marks neither its control nor its tab invalid.
+      expect(shadow.querySelector('#vc-minLength')!.hasAttribute('aria-invalid')).toBe(false);
+      expect(shadow.querySelector('#vc-tab-rules')!.classList.contains('has-errors')).toBe(false);
+
+      comp.validationFindings = [
+        { location: '/_valueConstraints/minLength', message: 'Short codes are discouraged.', severity: 'warning' },
+        { location: '/_valueConstraints/regex', message: 'Use a stricter pattern.', severity: 'warning' },
+        { location: '/schema:name', message: 'The name is taken.', severity: 'error' },
+      ];
+      fixture.detectChanges();
+      expect(comp.canSave).toBe(false);
+      summaries = [...shadow.querySelectorAll('details.validation-summary')];
+      expect(summaries.map((summary) => words(summary.querySelector('summary')))).toEqual([
+        '1 error — fix before saving',
+        '2 warnings — warnings do not block saving',
+      ]);
+      expect(summaries.map((summary) => summary.querySelectorAll('li').length)).toEqual([1, 2]);
+      expect(words(shadow.querySelector('#vc-name-error'))).toBe('The name is taken.');
+
+      comp.language = 'hu';
+      comp.validationFindings = [{ location: '/schema:name', message: 'Figyelem.', severity: 'warning' }];
+      fixture.detectChanges();
+      expect(words(shadow.querySelector('details.validation-summary summary'))).toBe(
+        '1 figyelmeztetés – a figyelmeztetések nem akadályozzák a mentést',
+      );
+    });
+  });
+
+  describe('tabs and focus', () => {
+    type Fixture = ReturnType<typeof createComponent>;
+    const shadowOf = (fixture: Fixture) => fixture.nativeElement.shadowRoot as ShadowRoot;
+    const tabs = (fixture: Fixture) => [...shadowOf(fixture).querySelectorAll<HTMLButtonElement>('[role=tab]')];
+    const press = (target: Element, key: string) =>
+      target.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true }));
+
+    it('moves between the tabs with the arrow keys, Home and End, with one tab stop tied to its panel', () => {
+      const fixture = createComponent();
+      fixture.componentInstance.newArtifact('text');
+      fixture.detectChanges();
+      const panel = shadowOf(fixture).querySelector('[role=tabpanel]')!;
+      const state = () =>
+        tabs(fixture).map((tab) => [
+          tab.id,
+          tab.tabIndex,
+          tab.getAttribute('aria-selected'),
+          tab.getAttribute('aria-controls'),
+        ]);
+      expect(state()).toEqual([
+        ['vc-tab-rules', 0, 'true', panel.id],
+        ['vc-tab-annotations', -1, 'false', panel.id],
+        ['vc-tab-metadata', -1, 'false', panel.id],
+        ['vc-tab-version', -1, 'false', panel.id],
+      ]);
+      expect(panel.getAttribute('aria-labelledby')).toBe('vc-tab-rules');
+
+      for (const [key, expected] of [
+        ['ArrowRight', 'vc-tab-annotations'],
+        ['End', 'vc-tab-version'],
+        ['ArrowRight', 'vc-tab-rules'],
+        ['ArrowLeft', 'vc-tab-version'],
+        ['Home', 'vc-tab-rules'],
+      ] as const) {
+        const current = tabs(fixture).find((tab) => tab.tabIndex === 0)!;
+        current.focus();
+        press(current, key);
+        fixture.detectChanges();
+        expect(shadowOf(fixture).activeElement?.id).toBe(expected);
+        expect(
+          tabs(fixture)
+            .filter((tab) => tab.tabIndex === 0)
+            .map((tab) => tab.id),
+        ).toEqual([expected]);
+        expect(panel.getAttribute('aria-labelledby')).toBe(expected);
+      }
+    });
+
+    it('keeps focus in the annotation list when a row is removed', async () => {
+      const fixture = createComponent();
+      const comp = fixture.componentInstance;
+      comp.newArtifact('boolean');
+      comp.onNameChange('Flag');
+      comp.addAnnotation();
+      comp.addAnnotation();
+      comp.selectTab('annotations');
+      fixture.detectChanges();
+      const removes = () => [...shadowOf(fixture).querySelectorAll<HTMLButtonElement>('.vc-annotation-remove')];
+
+      removes()[1]!.click();
+      fixture.detectChanges();
+      await fixture.whenStable();
+      expect(shadowOf(fixture).activeElement).toBe(removes()[0]);
+      removes()[0]!.click();
+      fixture.detectChanges();
+      await fixture.whenStable();
+      expect(shadowOf(fixture).activeElement).toBe(shadowOf(fixture).querySelector('.vc-annotation-add'));
+    });
+  });
+
+  describe('text as written', () => {
+    type Fixture = ReturnType<typeof createComponent>;
+    const shadowOf = (fixture: Fixture) => fixture.nativeElement.shadowRoot as ShadowRoot;
+
+    it('does not treat an unavailable pattern check as a pass and recovers when cleared', async () => {
+      vi.spyOn(RegexPolicy.prototype, 'evaluate').mockResolvedValue('unavailable');
+      const comp = createComponent().componentInstance;
+      comp.newArtifact('text');
+      comp.onNameChange('Code');
+      comp.onTextField('regex', '[0-9]+');
+      expect(comp.validationReport.pendingValidation).toBe(true);
+      await expect.poll(() => comp.validationReport.issues[0]?.code).toBe('patternEvaluation');
+      expect(comp.canSave).toBe(false);
+      comp.onTextField('regex', '');
+      expect(comp.canSave).toBe(true);
+    });
+
+    it('keeps a pattern of spaces alone, asks before a switch discards it and shows it when read only', async () => {
+      const fixture = createComponent();
+      const comp = fixture.componentInstance;
+      comp.newArtifact('text');
+      comp.onNameChange('Spaced');
+      vi.spyOn(RegexPolicy.prototype, 'evaluate').mockResolvedValue('valid');
+      comp.onTextField('regex', '  ');
+      await expect.poll(() => comp.canSave).toBe(true);
+      expect(comp.currentArtifact!['_valueConstraints']).toMatchObject({ regex: '  ' });
+      expect(readValueConstraint(valueConstraintToYaml(comp.draft())).regex).toBe('  ');
+
+      comp.requestFamilyChange('boolean');
+      expect(comp.pendingFamilySwitch()).toBe('boolean');
+      comp.cancelFamilySwitch();
+      expect(comp.draft().regex).toBe('  ');
+
+      comp.readOnly = true;
+      fixture.detectChanges();
+      const code = shadowOf(fixture).querySelector('.vc-readonly-rules code.vc-regex-literal');
+      expect(code?.textContent).toBe('  ');
+    });
+
+    it('keeps the line breaks of a pattern in the editor and in read-only mode', async () => {
+      const fixture = createComponent();
+      const comp = fixture.componentInstance;
+      vi.spyOn(RegexPolicy.prototype, 'evaluate').mockResolvedValue('valid');
+      comp.loadArtifact(valueConstraintToJson({ ...newValueConstraintDraft('text'), name: 'Lines', regex: 'x\ny' }));
+      fixture.detectChanges();
+      const shadow = shadowOf(fixture);
+      const editor = shadow.querySelector<HTMLTextAreaElement>('textarea#vc-regex')!;
+      expect(editor.value).toBe('x\ny');
+      expect(editor.rows).toBe(2);
+      await expect.poll(() => comp.canSave).toBe(true);
+      expect(comp.isDirty).toBe(false);
+      expect(comp.currentArtifact!['_valueConstraints']).toMatchObject({ regex: 'x\ny' });
+
+      comp.readOnly = true;
+      fixture.detectChanges();
+      expect(shadow.querySelector('code.vc-regex-literal')?.textContent).toBe('x\ny');
     });
   });
 });

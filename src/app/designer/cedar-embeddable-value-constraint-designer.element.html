@@ -1,20 +1,24 @@
 <cetp-font-registrar />
 <div class="vc-shell" [attr.lang]="language">
-  @if (shownIssues().length; as count) {
-  <details class="validation-summary" [class.validation-summary--readonly]="locked()">
+  @for (group of summaries(); track group.kind) {
+  <details
+    class="validation-summary"
+    [class.validation-summary--warning]="group.kind === 'warning'"
+    [class.validation-summary--readonly]="group.kind === 'inspection'"
+  >
     <summary>
       <cetp-icon name="chevron-down" size="small" class="validation-disclosure" />
-      @if (locked()) {
-      <span>{{ 'validation.inspectionSummary' | translate: { count: count } }}</span>
-      } @else {
-      <cetp-icon name="warning" size="small" />
-      <span>{{ validationSummaryText(count) }}</span>
-      }
+      @if (group.kind !== 'inspection') { <cetp-icon name="warning" size="small" /> }
+      <span>{{ group.title }}</span>
     </summary>
     <ul>
-      @for (issue of shownIssues(); track $index) {
+      @for (issue of group.issues; track $index) {
       <li>
-        <span>{{ issue.label }}: {{ issue.message }}</span>
+        @if (issue.unmapped) {
+        <span>{{ issue.location }}: {{ issue.message }}</span>
+        } @else {
+        <button type="button" (click)="revealIssue(issue)">{{ issue.label }}: {{ issue.message }}</button>
+        }
       </li>
       }
     </ul>
@@ -47,16 +51,14 @@
               aria-required="true"
               [value]="draft().name"
               [placeholder]="'valueConstraint.namePlaceholder' | translate"
-              [attr.aria-invalid]="nameTouched() && !draft().name.trim() ? 'true' : null"
-              [attr.aria-describedby]="nameTouched() && !draft().name.trim() ? 'vc-name-error' : null"
+              [attr.aria-invalid]="errorFor('name') ? 'true' : null"
+              [attr.aria-describedby]="errorFor('name') ? 'vc-name-error' : null"
               class="vc-input vc-input--name"
               (input)="onNameChange($any($event.target).value)"
               (blur)="nameTouched.set(true)"
             ></textarea>
-            @if (nameTouched() && !draft().name.trim()) {
-            <p class="ced-field-error" id="vc-name-error" role="alert">
-              {{ 'valueConstraint.errors.nameRequired' | translate }}
-            </p>
+            @if (errorFor('name'); as message) {
+            <p class="ced-field-error" id="vc-name-error" role="alert">{{ message }}</p>
             } }
           </div>
 
@@ -103,9 +105,14 @@
             name="vcDescription"
             [value]="draft().description"
             [placeholder]="'valueConstraint.descriptionPlaceholder' | translate"
+            [attr.aria-invalid]="errorFor('description') ? 'true' : null"
+            [attr.aria-describedby]="errorFor('description') ? 'vc-description-error' : null"
             class="vc-input vc-input--description"
             (input)="onDescriptionChange($any($event.target).value)"
           ></textarea>
+          @if (errorFor('description'); as message) {
+          <p class="ced-field-error" id="vc-description-error" role="alert">{{ message }}</p>
+          }
         </div>
         } @else if (draft().description.trim()) {
         <p class="vc-description-group vc-description-text">{{ draft().description }}</p>
@@ -119,45 +126,34 @@
 
   <section class="vc-editor" [attr.aria-label]="'valueConstraint.label' | translate">
     <nav class="vc-tabs" role="tablist" [attr.aria-label]="'valueConstraint.tabs.label' | translate">
+      @for (tab of tabs; track tab; let index = $index) {
       <button
         type="button"
         role="tab"
-        [attr.aria-selected]="activeTab() === 'rules'"
-        [class.active]="activeTab() === 'rules'"
-        (click)="activeTab.set('rules')"
+        [id]="'vc-tab-' + tab"
+        aria-controls="vc-tabpanel"
+        [attr.aria-selected]="activeTab() === tab"
+        [tabIndex]="activeTab() === tab ? 0 : -1"
+        [class.active]="activeTab() === tab"
+        [class.has-errors]="tabHasErrors(tab)"
+        [attr.aria-description]="tabHasErrors(tab) ? ('valueConstraint.tabs.containsErrors' | translate) : null"
+        (click)="selectTab(tab)"
+        (keydown)="onTabKey($event, index)"
       >
-        {{ 'valueConstraint.tabs.rules' | translate }}
+        @if (tabHasErrors(tab)) {
+        <cetp-icon name="warning" size="small" />
+        } {{ 'valueConstraint.tabs.' + tab | translate }}
       </button>
-      <button
-        type="button"
-        role="tab"
-        [attr.aria-selected]="activeTab() === 'annotations'"
-        [class.active]="activeTab() === 'annotations'"
-        (click)="activeTab.set('annotations')"
-      >
-        {{ 'valueConstraint.tabs.annotations' | translate }}
-      </button>
-      <button
-        type="button"
-        role="tab"
-        [attr.aria-selected]="activeTab() === 'metadata'"
-        [class.active]="activeTab() === 'metadata'"
-        (click)="activeTab.set('metadata')"
-      >
-        {{ 'valueConstraint.tabs.metadata' | translate }}
-      </button>
-      <button
-        type="button"
-        role="tab"
-        [attr.aria-selected]="activeTab() === 'version'"
-        [class.active]="activeTab() === 'version'"
-        (click)="activeTab.set('version')"
-      >
-        {{ 'valueConstraint.tabs.version' | translate }}
-      </button>
+      }
     </nav>
 
-    <div class="vc-panel" role="tabpanel">
+    <div
+      class="vc-panel"
+      role="tabpanel"
+      tabindex="-1"
+      id="vc-tabpanel"
+      [attr.aria-labelledby]="'vc-tab-' + activeTab()"
+    >
       @switch (activeTab()) { @case ('rules') { @if (locked()) {
       <p class="vc-family-current">
         <span class="vc-field-label">{{ 'valueConstraint.datatypeFamily' | translate }}</span>
@@ -172,7 +168,7 @@
             class="vc-family-btn"
             [class.active]="draft().family === fam"
             [attr.aria-pressed]="draft().family === fam"
-            (click)="requestFamilyChange(fam)"
+            (click)="requestFamilyChange(fam, $any($event.currentTarget))"
           >
             {{ 'valueConstraint.families.' + fam | translate }}
           </button>
@@ -190,10 +186,12 @@
         [terminologyBaseUrl]="terminologyBaseUrl()"
         [termTypes]="controlledTermTypes"
         [ontologyExclusions]="false"
-        [constraintSet]="draft().controlledTermSet"
+        [constraintSet]="pickerConstraintSet()"
         (constraintsSelected)="onControlledTermsSelected($event)"
       />
-      } @if (locked()) { @if (composes()) {
+      @if (controlledTermsError(); as message) {
+      <p class="ced-field-error" id="vc-controlledTerms-error" role="alert">{{ message }}</p>
+      } } @if (locked()) { @if (composes()) {
       <div class="vc-composition vc-composition--readonly">
         @if (draft().references.length) {
         <section class="vc-composition-part" [attr.aria-label]="'valueConstraint.composition.references' | translate">
@@ -395,9 +393,9 @@
           } @if (draft().maxLength !== null) {
           <dt>{{ 'fieldSettings.text.maxLength' | translate }}</dt>
           <dd>{{ draft().maxLength }}</dd>
-          } @if (draft().regex.trim()) {
+          } @if (draft().regex !== '') {
           <dt>{{ 'fieldSettings.text.regex' | translate }}</dt>
-          <dd><code>{{ draft().regex }}</code></dd>
+          <dd><code class="vc-regex-literal">{{ draft().regex }}</code></dd>
           }
         </dl>
         } } @case ('numeric') {
@@ -467,99 +465,167 @@
       } @else { @switch (draft().family) { @case ('text') {
       <div class="vc-settings-box">
         <fieldset class="vc-rule-grid">
-          <label>
-            {{ 'fieldSettings.text.minLength' | translate }}
-            <input
-              type="number"
-              autocomplete="off"
-              spellcheck="false"
-              min="0"
-              step="1"
-              [value]="draft().minLength ?? ''"
-              (input)="onNumberInput('minLength', $any($event.target).value)"
-            />
-          </label>
-          <label>
-            {{ 'fieldSettings.text.maxLength' | translate }}
-            <input
-              type="number"
-              autocomplete="off"
-              spellcheck="false"
-              min="0"
-              step="1"
-              [value]="draft().maxLength ?? ''"
-              (input)="onNumberInput('maxLength', $any($event.target).value)"
-            />
-          </label>
-          <label class="vc-wide">
-            {{ 'fieldSettings.text.regex' | translate }}
-            <input
-              type="text"
-              autocomplete="off"
-              spellcheck="false"
-              [value]="draft().regex"
-              [placeholder]="'fieldSettings.text.regexPlaceholder' | translate"
-              (input)="onTextField('regex', $any($event.target).value)"
-            />
-          </label>
+          <div class="vc-rule-cell">
+            <label>
+              {{ 'fieldSettings.text.minLength' | translate }}
+              <input
+                id="vc-minLength"
+                type="number"
+                autocomplete="off"
+                spellcheck="false"
+                min="0"
+                step="1"
+                [value]="draft().minLength ?? ''"
+                [attr.aria-invalid]="errorFor('minLength') ? 'true' : null"
+                [attr.aria-describedby]="errorFor('minLength') ? 'vc-minLength-error' : null"
+                (input)="onNumberInput('minLength', $any($event.target).value)"
+              />
+            </label>
+            @if (errorFor('minLength'); as message) {
+            <p class="ced-field-error" id="vc-minLength-error" role="alert">{{ message }}</p>
+            }
+          </div>
+          <div class="vc-rule-cell">
+            <label>
+              {{ 'fieldSettings.text.maxLength' | translate }}
+              <input
+                id="vc-maxLength"
+                type="number"
+                autocomplete="off"
+                spellcheck="false"
+                min="0"
+                step="1"
+                [value]="draft().maxLength ?? ''"
+                [attr.aria-invalid]="errorFor('maxLength') ? 'true' : null"
+                [attr.aria-describedby]="errorFor('maxLength') ? 'vc-maxLength-error' : null"
+                (input)="onNumberInput('maxLength', $any($event.target).value)"
+              />
+            </label>
+            @if (errorFor('maxLength'); as message) {
+            <p class="ced-field-error" id="vc-maxLength-error" role="alert">{{ message }}</p>
+            }
+          </div>
+          <div class="vc-rule-cell vc-wide">
+            <label>
+              {{ 'fieldSettings.text.regex' | translate }}
+              <!-- A text area keeps a pattern's line breaks, which a one-line input would drop. -->
+              <textarea
+                id="vc-regex"
+                class="vc-regex"
+                autocomplete="off"
+                spellcheck="false"
+                [rows]="regexRows()"
+                [value]="draft().regex"
+                [placeholder]="'fieldSettings.text.regexPlaceholder' | translate"
+                [attr.aria-invalid]="errorFor('regex') ? 'true' : null"
+                [attr.aria-describedby]="errorFor('regex') ? 'vc-regex-error' : null"
+                (input)="onTextField('regex', $any($event.target).value)"
+              ></textarea>
+            </label>
+            @if (errorFor('regex'); as message) {
+            <p class="ced-field-error" id="vc-regex-error" role="alert">{{ message }}</p>
+            }
+          </div>
         </fieldset>
       </div>
       } @case ('numeric') {
       <div class="vc-settings-box">
         <fieldset class="vc-rule-grid">
-          <label>
-            {{ 'fieldSettings.numeric.datatype' | translate }}
-            <select [value]="draft().datatype" (change)="onNumericDatatypeChange($any($event.target).value)">
-              @for (type of numericTypes; track type) {
-              <option [value]="type">{{ type }}</option>
-              }
-            </select>
-          </label>
-          <label>
-            {{ 'fieldSettings.numeric.min' | translate }}
-            <input
-              type="text"
-              inputmode="decimal"
-              autocomplete="off"
-              spellcheck="false"
-              [value]="draft().minValue"
-              (input)="onTextField('minValue', $any($event.target).value)"
-            />
-          </label>
-          <label>
-            {{ 'fieldSettings.numeric.max' | translate }}
-            <input
-              type="text"
-              inputmode="decimal"
-              autocomplete="off"
-              spellcheck="false"
-              [value]="draft().maxValue"
-              (input)="onTextField('maxValue', $any($event.target).value)"
-            />
-          </label>
-          <label>
-            {{ 'fieldSettings.numeric.decimalPlaces' | translate }}
-            <input
-              type="number"
-              autocomplete="off"
-              spellcheck="false"
-              min="0"
-              step="1"
-              [value]="draft().decimalPlaces ?? ''"
-              (input)="onNumberInput('decimalPlaces', $any($event.target).value)"
-            />
-          </label>
-          <label>
-            {{ 'fieldSettings.numeric.unit' | translate }}
-            <input
-              type="text"
-              autocomplete="off"
-              spellcheck="false"
-              [value]="draft().unit"
-              [placeholder]="'fieldSettings.numeric.unitPlaceholder' | translate"
-              (input)="onTextField('unit', $any($event.target).value)"
-            />
-          </label>
+          <div class="vc-rule-cell">
+            <label>
+              {{ 'fieldSettings.numeric.datatype' | translate }}
+              <select
+                id="vc-datatype"
+                [attr.aria-invalid]="errorFor('datatype') ? 'true' : null"
+                [attr.aria-describedby]="errorFor('datatype') ? 'vc-datatype-error' : null"
+                (change)="onNumericDatatypeChange($any($event.target).value)"
+              >
+                @for (type of numericTypes; track type) {
+                <option [value]="type" [selected]="type === draft().datatype">{{ type }}</option>
+                }
+              </select>
+            </label>
+            @if (errorFor('datatype'); as message) {
+            <p class="ced-field-error" id="vc-datatype-error" role="alert">{{ message }}</p>
+            }
+          </div>
+          <div class="vc-rule-cell">
+            <label>
+              {{ 'fieldSettings.numeric.min' | translate }}
+              <input
+                id="vc-minValue"
+                type="text"
+                inputmode="decimal"
+                autocomplete="off"
+                spellcheck="false"
+                [value]="draft().minValue"
+                [attr.aria-invalid]="errorFor('minValue') ? 'true' : null"
+                [attr.aria-describedby]="errorFor('minValue') ? 'vc-minValue-error' : null"
+                (input)="onTextField('minValue', $any($event.target).value)"
+              />
+            </label>
+            @if (errorFor('minValue'); as message) {
+            <p class="ced-field-error" id="vc-minValue-error" role="alert">{{ message }}</p>
+            }
+          </div>
+          <div class="vc-rule-cell">
+            <label>
+              {{ 'fieldSettings.numeric.max' | translate }}
+              <input
+                id="vc-maxValue"
+                type="text"
+                inputmode="decimal"
+                autocomplete="off"
+                spellcheck="false"
+                [value]="draft().maxValue"
+                [attr.aria-invalid]="errorFor('maxValue') ? 'true' : null"
+                [attr.aria-describedby]="errorFor('maxValue') ? 'vc-maxValue-error' : null"
+                (input)="onTextField('maxValue', $any($event.target).value)"
+              />
+            </label>
+            @if (errorFor('maxValue'); as message) {
+            <p class="ced-field-error" id="vc-maxValue-error" role="alert">{{ message }}</p>
+            }
+          </div>
+          <div class="vc-rule-cell">
+            <label>
+              {{ 'fieldSettings.numeric.decimalPlaces' | translate }}
+              <input
+                id="vc-decimalPlaces"
+                type="number"
+                autocomplete="off"
+                spellcheck="false"
+                min="0"
+                step="1"
+                [value]="draft().decimalPlaces ?? ''"
+                [attr.aria-invalid]="errorFor('decimalPlaces') ? 'true' : null"
+                [attr.aria-describedby]="errorFor('decimalPlaces') ? 'vc-decimalPlaces-error' : null"
+                (input)="onNumberInput('decimalPlaces', $any($event.target).value)"
+              />
+            </label>
+            @if (errorFor('decimalPlaces'); as message) {
+            <p class="ced-field-error" id="vc-decimalPlaces-error" role="alert">{{ message }}</p>
+            }
+          </div>
+          <div class="vc-rule-cell">
+            <label>
+              {{ 'fieldSettings.numeric.unit' | translate }}
+              <input
+                id="vc-unit"
+                type="text"
+                autocomplete="off"
+                spellcheck="false"
+                [value]="draft().unit"
+                [placeholder]="'fieldSettings.numeric.unitPlaceholder' | translate"
+                [attr.aria-invalid]="errorFor('unit') ? 'true' : null"
+                [attr.aria-describedby]="errorFor('unit') ? 'vc-unit-error' : null"
+                (input)="onTextField('unit', $any($event.target).value)"
+              />
+            </label>
+            @if (errorFor('unit'); as message) {
+            <p class="ced-field-error" id="vc-unit-error" role="alert">{{ message }}</p>
+            }
+          </div>
         </fieldset>
       </div>
       } @case ('temporal') {
@@ -568,53 +634,68 @@
           [type]="temporalDatatype()"
           [granularity]="draft().granularity"
           [timezoneEnabled]="!!draft().timezoneEnabled"
+          [errors]="fieldErrors()"
           (typeChange)="onTemporalDatatypeChange($event)"
           (granularityChange)="onTemporalGranularityChange($event)"
           (timezoneChange)="onTimezoneChange($event)"
         />
+        @for (setting of temporalSettings; track setting) { @if (errorFor(setting); as message) {
+        <p class="ced-field-error" [id]="'vc-' + setting + '-error'" role="alert">{{ message }}</p>
+        } }
       </div>
       } @case ('duration') {
       <div class="vc-settings-box">
         <fieldset class="vc-rule-grid">
-          <label>
-            {{ 'fieldSettings.duration.coarsestGranularity' | translate }}
-            <select
-              [value]="draft().coarsestGranularity ?? ''"
-              (change)="onDurationEndpointChange('coarsestGranularity', $any($event.target).value)"
-            >
-              <option value="">{{ 'fieldSettings.duration.unrestricted' | translate }}</option>
-              @for (unit of durationUnits; track unit) {
-              <option [value]="unit">{{ 'fieldSettings.temporal.granularity.' + unit | translate }}</option>
-              }
-            </select>
-          </label>
-          <label>
-            {{ 'fieldSettings.duration.finestGranularity' | translate }}
-            <select
-              [value]="draft().finestGranularity ?? ''"
-              (change)="onDurationEndpointChange('finestGranularity', $any($event.target).value)"
-            >
-              <option value="">{{ 'fieldSettings.duration.unrestricted' | translate }}</option>
-              @for (unit of durationUnits; track unit) {
-              <option [value]="unit">{{ 'fieldSettings.temporal.granularity.' + unit | translate }}</option>
-              }
-            </select>
-          </label>
+          @for (endpoint of durationEndpoints; track endpoint) { @let error = errorFor(endpoint);
+          <div class="vc-rule-cell">
+            <label>
+              {{ ('fieldSettings.duration.' + endpoint) | translate }}
+              <select
+                [id]="'vc-' + endpoint"
+                [attr.aria-invalid]="error ? 'true' : null"
+                [attr.aria-describedby]="error ? 'vc-' + endpoint + '-error' : null"
+                (change)="onDurationEndpointChange(endpoint, $any($event.target).value)"
+              >
+                <option value="" [selected]="!draft()[endpoint]">
+                  {{ 'fieldSettings.duration.unrestricted' | translate }}
+                </option>
+                @for (unit of durationUnits; track unit) {
+                <option [value]="unit" [selected]="unit === draft()[endpoint]">
+                  {{ 'fieldSettings.temporal.granularity.' + unit | translate }}
+                </option>
+                }
+              </select>
+            </label>
+            @if (error) {
+            <p class="ced-field-error" [id]="'vc-' + endpoint + '-error'" role="alert">{{ error }}</p>
+            }
+          </div>
+          }
         </fieldset>
         <cevcd-duration-input
+          id="vc-minValue"
           [label]="'fieldSettings.duration.minValue' | translate"
           [value]="draft().durationMin"
           [draft]="durationDrafts().minValue"
+          [describedBy]="errorFor('minValue') ? 'vc-minValue-error' : null"
           (invalidDraft)="setDurationDraft('minValue', $event)"
           (changed)="onDurationBoundChange('minValue', $event)"
         />
+        @if (errorFor('minValue'); as message) {
+        <p class="ced-field-error" id="vc-minValue-error" role="alert">{{ message }}</p>
+        }
         <cevcd-duration-input
+          id="vc-maxValue"
           [label]="'fieldSettings.duration.maxValue' | translate"
           [value]="draft().durationMax"
           [draft]="durationDrafts().maxValue"
+          [describedBy]="errorFor('maxValue') ? 'vc-maxValue-error' : null"
           (invalidDraft)="setDurationDraft('maxValue', $event)"
           (changed)="onDurationBoundChange('maxValue', $event)"
         />
+        @if (errorFor('maxValue'); as message) {
+        <p class="ced-field-error" id="vc-maxValue-error" role="alert">{{ message }}</p>
+        }
       </div>
       } @case ('boolean') {
       <p class="vc-boolean-note">{{ 'valueConstraint.booleanNote' | translate }}</p>
@@ -635,43 +716,57 @@
         </dl>
         } @else {
         <p class="vc-muted">{{ 'valueConstraint.annotations.empty' | translate }}</p>
-        } } @else { @for (ann of draft().annotations; track $index) {
-        <div class="vc-annotation-row">
-          <input
-            type="text"
-            autocomplete="off"
-            spellcheck="false"
-            [value]="ann.name"
-            [placeholder]="'valueConstraint.annotations.keyPlaceholder' | translate"
-            [attr.aria-label]="'valueConstraint.annotations.key' | translate"
-            (input)="updateAnnotation($index, { name: $any($event.target).value })"
-          />
-          <select
-            [value]="ann.kind"
-            [attr.aria-label]="'valueConstraint.annotations.kind' | translate"
-            (change)="updateAnnotation($index, { kind: $any($event.target).value })"
-          >
-            <option value="literal">{{ 'valueConstraint.annotations.literal' | translate }}</option>
-            <option value="iri">{{ 'valueConstraint.annotations.iri' | translate }}</option>
-          </select>
-          <input
-            type="text"
-            autocomplete="off"
-            spellcheck="false"
-            [value]="ann.value"
-            [placeholder]="'valueConstraint.annotations.valuePlaceholder' | translate"
-            [attr.aria-label]="'valueConstraint.annotations.value' | translate"
-            (input)="updateAnnotation($index, { value: $any($event.target).value })"
-          />
-          <button type="button" class="vc-btn" (click)="removeAnnotation($index)">
-            {{ 'valueConstraint.annotations.remove' | translate }}
-          </button>
+        } } @else { @for (ann of draft().annotations; track $index) { @let nameError = errorFor('annotation-' + $index +
+        '-name'); @let valueError = errorFor('annotation-' + $index + '-value');
+        <div class="vc-annotation">
+          <div class="vc-annotation-row">
+            <input
+              type="text"
+              autocomplete="off"
+              spellcheck="false"
+              [id]="'vc-annotation-' + $index + '-name'"
+              [value]="ann.name"
+              [placeholder]="'valueConstraint.annotations.keyPlaceholder' | translate"
+              [attr.aria-label]="'valueConstraint.annotations.key' | translate"
+              [attr.aria-invalid]="nameError ? 'true' : null"
+              [attr.aria-describedby]="nameError ? 'vc-annotation-' + $index + '-name-error' : null"
+              (input)="updateAnnotation($index, { name: $any($event.target).value })"
+            />
+            <select
+              [value]="ann.kind"
+              [attr.aria-label]="'valueConstraint.annotations.kind' | translate"
+              (change)="updateAnnotation($index, { kind: $any($event.target).value })"
+            >
+              <option value="literal">{{ 'valueConstraint.annotations.literal' | translate }}</option>
+              <option value="iri">{{ 'valueConstraint.annotations.iri' | translate }}</option>
+            </select>
+            <input
+              type="text"
+              autocomplete="off"
+              spellcheck="false"
+              [id]="'vc-annotation-' + $index + '-value'"
+              [value]="ann.value"
+              [placeholder]="'valueConstraint.annotations.valuePlaceholder' | translate"
+              [attr.aria-label]="'valueConstraint.annotations.value' | translate"
+              [attr.aria-invalid]="valueError ? 'true' : null"
+              [attr.aria-describedby]="valueError ? 'vc-annotation-' + $index + '-value-error' : null"
+              (input)="updateAnnotation($index, { value: $any($event.target).value })"
+            />
+            <button type="button" class="vc-btn vc-annotation-remove" (click)="removeAnnotation($index)">
+              {{ 'valueConstraint.annotations.remove' | translate }}
+            </button>
+          </div>
+          @if (nameError) {
+          <p class="ced-field-error" [id]="'vc-annotation-' + $index + '-name-error'" role="alert">{{ nameError }}</p>
+          } @if (valueError) {
+          <p class="ced-field-error" [id]="'vc-annotation-' + $index + '-value-error'" role="alert">{{ valueError }}</p>
+          }
         </div>
         } @empty {
         <p class="vc-muted">{{ 'valueConstraint.annotations.empty' | translate }}</p>
         }
         <div>
-          <button type="button" class="vc-btn" (click)="addAnnotation()">
+          <button type="button" class="vc-btn vc-annotation-add" (click)="addAnnotation()">
             {{ 'valueConstraint.annotations.add' | translate }}
           </button>
         </div>
@@ -697,27 +792,43 @@
         </dl>
         @if (!locked()) {
         <fieldset class="vc-rule-grid">
-          <label>
-            {{ 'valueConstraint.metadata.identifier' | translate }}
-            <input
-              type="text"
-              autocomplete="off"
-              spellcheck="false"
-              [value]="draft().schemaIdentifier"
-              (input)="onTextField('schemaIdentifier', $any($event.target).value)"
-            />
-          </label>
-          <label>
-            {{ 'valueConstraint.metadata.language' | translate }}
-            <input
-              type="text"
-              autocomplete="off"
-              spellcheck="false"
-              [value]="draft().language"
-              [placeholder]="'valueConstraint.metadata.languagePlaceholder' | translate"
-              (input)="onTextField('language', $any($event.target).value)"
-            />
-          </label>
+          <div class="vc-rule-cell">
+            <label>
+              {{ 'valueConstraint.metadata.identifier' | translate }}
+              <input
+                id="vc-schemaIdentifier"
+                type="text"
+                autocomplete="off"
+                spellcheck="false"
+                [value]="draft().schemaIdentifier"
+                [attr.aria-invalid]="errorFor('schemaIdentifier') ? 'true' : null"
+                [attr.aria-describedby]="errorFor('schemaIdentifier') ? 'vc-schemaIdentifier-error' : null"
+                (input)="onTextField('schemaIdentifier', $any($event.target).value)"
+              />
+            </label>
+            @if (errorFor('schemaIdentifier'); as message) {
+            <p class="ced-field-error" id="vc-schemaIdentifier-error" role="alert">{{ message }}</p>
+            }
+          </div>
+          <div class="vc-rule-cell">
+            <label>
+              {{ 'valueConstraint.metadata.language' | translate }}
+              <input
+                id="vc-language"
+                type="text"
+                autocomplete="off"
+                spellcheck="false"
+                [value]="draft().language"
+                [placeholder]="'valueConstraint.metadata.languagePlaceholder' | translate"
+                [attr.aria-invalid]="errorFor('language') ? 'true' : null"
+                [attr.aria-describedby]="errorFor('language') ? 'vc-language-error' : null"
+                (input)="onTextField('language', $any($event.target).value)"
+              />
+            </label>
+            @if (errorFor('language'); as message) {
+            <p class="ced-field-error" id="vc-language-error" role="alert">{{ message }}</p>
+            }
+          </div>
         </fieldset>
         }
       </div>

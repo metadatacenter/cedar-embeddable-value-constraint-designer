@@ -1028,6 +1028,21 @@ test('the narrowing panel floats over the results, and Escape closes it and noth
 
   // Filtering the list leaves its height alone, so the panel's foot does not follow every keystroke.
   const list = panel.locator('.candidates');
+  const rows = list.locator('.candidate');
+  await expect(rows).toHaveCount(2);
+  // A fresh offscreen row uses its intrinsic size until first paint. Compare it with the
+  // rendered row without depending on when the browser decides to paint the list.
+  const heights = await rows.first().evaluate((row) => {
+    const copy = row.cloneNode(true) as HTMLElement;
+    copy.style.contentVisibility = 'hidden';
+    row.after(copy);
+    const deferred = copy.getBoundingClientRect().height;
+    copy.style.contentVisibility = 'visible';
+    const rendered = copy.getBoundingClientRect().height;
+    copy.remove();
+    return { deferred, rendered };
+  });
+  expect(heights.deferred).toBe(heights.rendered);
   const tall = (await list.boundingBox())!.height;
   await panel.locator('input[type=search]').fill('BERO');
   await expect(page.locator('cedar-embeddable-term-picker .candidate')).toHaveCount(1);

@@ -464,7 +464,8 @@ button {
   white-space: nowrap;
   cursor: pointer;
   content-visibility: auto;
-  contain-intrinsic-size: auto var(--cedar-control-height-default);
+  // A deferred row reserves one line. The menu item already adds its vertical padding.
+  contain-intrinsic-block-size: auto 1lh;
 
   &.on {
     background: var(--_cetp-selection-surface);

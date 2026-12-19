@@ -1,16 +1,22 @@
 import { JsonSourcePolicy } from 'cedar-model-typescript-library';
 import {
+  annotationProblems,
   buildValueConstraint,
   compositionError,
   draftComposes,
   draftHasRules,
   draftHasValues,
   liftOntologyExclusions,
+  draftFingerprint,
+  locateFinding,
   newValueConstraintDraft,
   readValueConstraint,
   resetDraftRulesForFamily,
+  ruleFailure,
+  ruleProblems,
   valueConstraintToJson,
   valueConstraintToYaml,
+  type IntersectionGroupDraft,
   type ValueConstraintDraft,
 } from './value-constraint-draft';
 import type {
@@ -195,6 +201,39 @@ describe('value constraint draft: composition', () => {
     }
   });
 
+  it('preserves interleaved values and exclusions when editing a branch', () => {
+    const group: IntersectionGroupDraft = {
+      of: [
+        { kind: 'term', term: melanoma },
+        { kind: 'term', term: doid },
+      ],
+    };
+    const initial = valueConstraintToJson(
+      composedDraft({
+        controlledTermSet: { constraints: [melanoma, branch()], actions: [] },
+        references: [{ id: TUMOURS, version: '1.0.0' }],
+        intersections: [group],
+        exclude: { terms: [doid, branch()], references: [{ id: BENIGN, version: '2.0.0' }], intersections: [group] },
+      }),
+    );
+    const rules = initial['_valueConstraints'] as Record<string, unknown[]>;
+    for (const key of ['values', 'exclude']) {
+      const entries = rules[key]!;
+      rules[key] = [entries[2], entries[0], entries[3], entries[1]];
+    }
+    const loaded = readValueConstraint(initial);
+    expect(writtenConstraints(loaded)).toEqual(rules);
+    const edited = {
+      ...loaded,
+      controlledTermSet: { constraints: [melanoma, branch('descendant-leaf')], actions: [] },
+    };
+    const written = writtenValues(edited);
+    expect(written.map((entry) => entry['type'])).toEqual(['reference', 'class', 'intersection', 'branch']);
+    expect(written[3]?.['operator']).toBe('descendant-leaf');
+    expect(writtenConstraints(edited)['exclude']).toEqual(rules['exclude']);
+    expect(writtenConstraints(readValueConstraint(valueConstraintToYaml(edited)))).toEqual(writtenConstraints(edited));
+  });
+
   it('writes a top-level exclude of every kind and reads it back through JSON and YAML', () => {
     const draft = composedDraft({
       exclude: {
@@ -356,5 +395,182 @@ describe('value constraint draft: composition', () => {
     const values = (json['_valueConstraints'] as Record<string, unknown>)['values'] as Array<Record<string, unknown>>;
     values[0]!['exclusions'] = ['http://purl.obolibrary.org/obo/DOID_4'];
     expect(() => readValueConstraint(json)).toThrow();
+  });
+});
+
+describe('value constraint draft: the order of controlled terms', () => {
+  it('reads mixed values in the order the artifact states them and writes them back so', () => {
+    const term = {
+      sourceType: 'ontology-term' as const,
+      sourceId: 'http://purl.obolibrary.org/obo/DOID_4',
+      sourceName: 'disease',
+      label: 'disease',
+      source: 'DOID',
+      ontologyId: 'DOID',
+      termType: 'OntologyClass' as const,
+    };
+    const draft = iriDraft({ constraints: [term, branch(), { ...term, sourceId: `${ROOT}0` }], actions: [] });
+    expect(writtenValues(draft).map((entry) => entry['type'])).toEqual(['class', 'branch', 'class']);
+    const read = readValueConstraint(valueConstraintToJson(draft));
+    expect(read.controlledTermSet.constraints.map((entry) => entry.sourceType)).toEqual([
+      'ontology-term',
+      'ontology-branch',
+      'ontology-term',
+    ]);
+    expect(valueConstraintToJson(read)).toEqual(valueConstraintToJson(draft));
+    expect(readValueConstraint(valueConstraintToYaml(read)).controlledTermSet).toEqual(read.controlledTermSet);
+  });
+});
+
+describe('value constraint draft: problems named at their control', () => {
+  const text = (changes: Partial<ValueConstraintDraft>) => ({
+    ...newValueConstraintDraft('text'),
+    name: 'T',
+    ...changes,
+  });
+  const numeric = (changes: Partial<ValueConstraintDraft>) => ({
+    ...newValueConstraintDraft('numeric'),
+    name: 'N',
+    ...changes,
+  });
+
+  it('names length, number, order and duration problems before the model is asked', () => {
+    expect(ruleProblems(text({ minLength: Number.NaN, maxLength: -1 }))).toEqual([
+      { setting: 'minLength', key: 'valueConstraint.errors.wholeNumber' },
+      { setting: 'maxLength', key: 'valueConstraint.errors.wholeNumber' },
+    ]);
+    expect(ruleProblems(text({ minLength: 5, maxLength: 2 }))).toEqual([
+      { setting: 'maxLength', key: 'valueConstraint.errors.lengthOrder' },
+    ]);
+    expect(ruleProblems(numeric({ minValue: 'ten', maxValue: '1e' }))).toEqual([
+      { setting: 'minValue', key: 'valueConstraint.errors.number' },
+      { setting: 'maxValue', key: 'valueConstraint.errors.number' },
+    ]);
+    expect(ruleProblems(numeric({ minValue: '10', maxValue: '9.5', decimalPlaces: 1.5 }))).toEqual([
+      { setting: 'maxValue', key: 'valueConstraint.errors.valueOrder' },
+      { setting: 'decimalPlaces', key: 'valueConstraint.errors.wholeNumber' },
+    ]);
+    const duration = { ...newValueConstraintDraft('duration'), name: 'D' };
+    expect(ruleProblems({ ...duration, coarsestGranularity: 'hour', finestGranularity: 'day' })).toEqual([
+      { setting: 'finestGranularity', key: 'valueConstraint.errors.granularityOrder' },
+    ]);
+    expect(ruleProblems({ ...duration, durationMin: 'P2D', durationMax: 'P1D' })).toEqual([
+      { setting: 'maxValue', key: 'valueConstraint.errors.durationOrder' },
+    ]);
+    expect(ruleProblems({ ...duration, durationMin: 'P1M', durationMax: 'P30D' })).toEqual([
+      { setting: 'maxValue', key: 'valueConstraint.errors.durationIncomparable' },
+    ]);
+    // Every draft these checks pass, the model accepts or refuses for a reason it names.
+    expect(ruleProblems(numeric({ minValue: '1', maxValue: '2', decimalPlaces: 0 }))).toEqual([]);
+  });
+
+  it('places a refusal from the model at the rule it names and states it in a key, never in its English', () => {
+    const refusal = (draft: ValueConstraintDraft) => {
+      try {
+        buildValueConstraint(draft);
+      } catch (error: unknown) {
+        return ruleFailure(draft, error);
+      }
+      return null;
+    };
+    expect(refusal(numeric({ datatype: 'xsd:int', minValue: '1.5' }))).toEqual({
+      setting: 'minValue',
+      key: 'valueConstraint.errors.numberType',
+    });
+    expect(ruleFailure(text({}), new Error('Invalid regex "(" at _valueConstraints/regex: unbalanced.'))).toEqual({
+      setting: 'regex',
+      key: 'valueConstraint.errors.regex',
+    });
+    expect(ruleFailure(numeric({}), new Error('Something unforeseen.'))).toEqual({
+      setting: 'rules',
+      key: 'valueConstraint.errors.invalidRules',
+    });
+  });
+
+  it('places each annotation problem at its row and control', () => {
+    expect(
+      annotationProblems([
+        { name: 'rdfs:label', kind: 'literal', value: 'A' },
+        { name: 'rdfs:label', kind: 'iri', value: 'not an iri' },
+        { name: ' ', kind: 'literal', value: '' },
+      ]),
+    ).toEqual([
+      { index: 1, control: 'name', key: 'annotations.nameUnique' },
+      { index: 1, control: 'value', key: 'annotations.valueIri' },
+      { index: 2, control: 'name', key: 'annotations.nameRequired' },
+      { index: 2, control: 'value', key: 'annotations.valueRequired' },
+    ]);
+  });
+
+  it('compares a draft holding a number JSON cannot hold without throwing', () => {
+    const draft = text({ minLength: Number.NaN });
+    expect(() => draftFingerprint(draft)).not.toThrow();
+    expect(draftFingerprint(draft)).not.toBe(draftFingerprint(text({ minLength: null })));
+  });
+
+  it('keeps a pattern of spaces as written and counts it as a rule', () => {
+    const draft = text({ regex: ' ' });
+    expect(draftHasRules(draft)).toBe(true);
+    expect(writtenConstraints(draft)['regex']).toBe(' ');
+    expect(readValueConstraint(valueConstraintToYaml(draft)).regex).toBe(' ');
+    expect(readValueConstraint(valueConstraintToJson(text({ regex: 'x\ny' }))).regex).toBe('x\ny');
+  });
+});
+
+describe('value constraint draft: where a host finding points', () => {
+  const draft: ValueConstraintDraft = {
+    ...newValueConstraintDraft('numeric'),
+    name: 'N',
+    annotations: [{ name: 'http://www.w3.org/2000/01/rdf-schema#comment', kind: 'literal', value: 'C' }],
+  };
+
+  it.each([
+    ['/schema:name', { setting: 'name', tab: 'rules' }],
+    ['/schema:description', { setting: 'description', tab: 'rules' }],
+    ['/schema:identifier', { setting: 'schemaIdentifier', tab: 'metadata' }],
+    ['/@context/@language', { setting: 'language', tab: 'metadata' }],
+    ['/_annotations', { setting: 'annotations', tab: 'annotations' }],
+    [
+      '/_annotations/http:~1~1www.w3.org~12000~101~1rdf-schema#comment',
+      { setting: 'annotation-0-name', tab: 'annotations' },
+    ],
+    [
+      '/_annotations/http:~1~1www.w3.org~12000~101~1rdf-schema#comment/@value',
+      { setting: 'annotation-0-value', tab: 'annotations' },
+    ],
+    ['/_valueConstraints', { setting: 'rules', tab: 'rules' }],
+    ['/_valueConstraints/minValue', { setting: 'minValue', tab: 'rules' }],
+    ['/_valueConstraints/decimalPlace', { setting: 'decimalPlaces', tab: 'rules' }],
+    ['/_valueConstraints/datatype', { setting: 'datatype', tab: 'rules' }],
+  ])('maps %s', (location, target) => {
+    expect(locateFinding(location, draft)).toEqual(target);
+  });
+
+  it.each([
+    '',
+    '/',
+    'schema:name',
+    '/properties/x',
+    '/schema:name/x',
+    '/_valueConstraints/regex',
+    '/_valueConstraints/constructor',
+    '/_valueConstraints/minValue/unknown',
+    '/_annotations/missing',
+    '/_annotations/http:~1~1www.w3.org~12000~101~1rdf-schema#comment/unknown',
+    '/@context',
+  ])('leaves %j unmapped', (location) => {
+    expect(locateFinding(location, draft)).toBeNull();
+  });
+
+  it('follows the type the draft holds', () => {
+    const duration = { ...newValueConstraintDraft('duration'), name: 'D' };
+    expect(locateFinding('/_valueConstraints/finestGranularity', duration)).toEqual({
+      setting: 'finestGranularity',
+      tab: 'rules',
+    });
+    expect(locateFinding('/_valueConstraints/values/0', iriDraft({ constraints: [branch()], actions: [] }))).toEqual({
+      setting: 'controlledTerms',
+      tab: 'rules',
+    });
   });
 });
