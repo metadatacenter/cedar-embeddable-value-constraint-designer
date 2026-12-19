@@ -1929,7 +1929,7 @@ describe('CedarEmbeddableValueConstraintDesignerElementComponent', () => {
         openVersion(fixture);
         buttonNamed(fixture, 'Compare with previous version').click();
         fixture.detectChanges();
-        expect(diffValueConstraints).toHaveBeenCalledWith(SELF, PREVIOUS);
+        expect(diffValueConstraints).toHaveBeenCalledWith(SELF, PREVIOUS, 'en');
         expect(text(root(fixture).querySelector('.vc-diff-status'))).toBe('Comparing versions…');
         expect(buttonNamed(fixture, 'Compare with previous version').disabled).toBe(true);
 

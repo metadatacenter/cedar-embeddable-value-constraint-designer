@@ -13,7 +13,8 @@ export const TERM_SECTIONS = ['added', 'removed', 'newlyObsolete'] as const;
 export interface DiffTarget {
   readonly id: string;
   readonly against: string;
-  readonly diff: (id: string, againstId: string) => Promise<unknown>;
+  readonly lang?: string;
+  readonly diff: (id: string, againstId: string, lang?: string) => Promise<unknown>;
 }
 
 /**
@@ -34,7 +35,7 @@ export class VersionDiffState {
     this.phase.set('loading');
     this.failure.set(null);
     try {
-      const raw = await target.diff(target.id, target.against);
+      const raw = await target.diff(target.id, target.against, target.lang);
       if (run !== this.run) return;
       this.result.set(readDiff(raw));
       this.phase.set('done');
@@ -61,5 +62,5 @@ export class VersionDiffState {
 }
 
 function pairKey(target: DiffTarget): string {
-  return `${target.id}\n${target.against}`;
+  return `${target.id}\n${target.against}\n${target.lang ?? ''}`;
 }

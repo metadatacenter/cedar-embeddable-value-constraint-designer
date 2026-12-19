@@ -587,7 +587,13 @@ export class CedarEmbeddableValueConstraintDesignerElementComponent {
     const current = this.draft();
     const diff = this.diffValueConstraints();
     if (current.family !== 'iri' || !current.id || !current.previousVersion || !diff) return null;
-    return { id: current.id, against: current.previousVersion, diff: (id, againstId) => diff(id, againstId) };
+    const lang = this.localizer.language();
+    return {
+      id: current.id,
+      against: current.previousVersion,
+      lang,
+      diff: (id, againstId, language) => diff(id, againstId, language),
+    };
   });
 
   @Input()

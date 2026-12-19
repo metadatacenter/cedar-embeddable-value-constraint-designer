@@ -197,10 +197,10 @@ export interface CevcdConfig {
   expandValueConstraint?: (query: ExpandValueConstraintQuery) => Promise<ValueConstraintExpansionResponse>;
   /**
    * Compares the terms a saved revision admits with those its previous version admits, for the
-   * Version tab, typically through `GET /value-constraints/{id}/diff?against={againstId}`. Unset,
-   * the Version tab offers no comparison.
+   * Version tab, typically through `GET /value-constraints/{id}/diff?against={againstId}&lang={lang}`.
+   * Unset, the Version tab offers no comparison.
    */
-  diffValueConstraints?: (id: string, againstId: string) => Promise<ValueConstraintDiffResponse>;
+  diffValueConstraints?: (id: string, againstId: string, lang?: string) => Promise<ValueConstraintDiffResponse>;
 }
 
 /** Options for adopting a saved value constraint without resetting inspection state. */

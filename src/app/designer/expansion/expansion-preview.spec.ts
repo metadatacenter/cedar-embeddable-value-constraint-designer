@@ -189,14 +189,17 @@ describe('VersionDiffState', () => {
   it('compares a pair, forgets the comparison for another pair, and reports a failure', async () => {
     const diff = vi.fn(async () => ({ status: 'complete', addedCount: 1, added: [{ iri: 'http://x.org/a' }] }));
     const state = new VersionDiffState();
-    const target = { id: 'https://repo.example.org/vc/2', against: 'https://repo.example.org/vc/1', diff };
+    const target = { id: 'https://repo.example.org/vc/2', against: 'https://repo.example.org/vc/1', lang: 'hu', diff };
     await state.compare(target);
-    expect(diff).toHaveBeenCalledWith(target.id, target.against);
+    expect(diff).toHaveBeenCalledWith(target.id, target.against, 'hu');
     expect(state.phase()).toBe('done');
     expect(state.result()?.addedCount).toBe(1);
 
     state.retarget(target);
     expect(state.phase()).toBe('done');
+    state.retarget({ ...target, lang: 'en' });
+    expect([state.phase(), state.result()]).toEqual(['idle', null]);
+    await state.compare(target);
     state.retarget({ ...target, against: 'https://repo.example.org/vc/0' });
     expect([state.phase(), state.result()]).toEqual(['idle', null]);
 
