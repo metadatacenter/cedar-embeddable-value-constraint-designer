@@ -265,7 +265,24 @@
     "removeAction": "Remove action {{number}}",
     "added": "Added {{label}}.",
     "removed": "Removed {{label}}.",
-    "actionRemoved": "Removed action {{number}}."
+    "actionRemoved": "Removed action {{number}}.",
+    "branchScope": {
+      "label": "Branch scope",
+      "isA": "Include root and descendants",
+      "descendantOf": "Descendants only (exclude root)",
+      "descendantLeaf": "Leaf terms only"
+    },
+    "branchScopeBadge": {
+      "descendantOf": "Descendants only",
+      "descendantLeaf": "Leaf terms only"
+    },
+    "includeInactive": "Include retired / obsolete terms",
+    "includeInactiveHint": "Admit terms their source marks as obsolete or retired.",
+    "includesInactive": "Includes retired / obsolete terms",
+    "obsoleteWarning": {
+      "one": "{{labels}} is marked obsolete, and this constraint excludes obsolete terms.",
+      "many": "{{labels}} are marked obsolete, and this constraint excludes obsolete terms."
+    }
   },
   "property": {
     "details": "Property details",

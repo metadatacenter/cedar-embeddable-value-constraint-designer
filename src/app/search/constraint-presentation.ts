@@ -1,4 +1,4 @@
-import type { ControlledTermConfig } from './constraint-set';
+import { DEFAULT_BRANCH_OPERATOR, type ControlledTermConfig } from './constraint-set';
 import { systemOf } from './source-key';
 
 /** The translation key of the word a constraint row uses for its kind. */
@@ -101,6 +101,8 @@ export function constraintIdentity(c: ControlledTermConfig): string {
     c.sourceType === 'ontology' ? acronym : constraintUri(c),
     c.version?.id ?? null,
     c.sourceType === 'ontology-branch' ? (c.searchDepth ?? 0) : null,
+    // One root selected two ways is two constraints: with its root, and without it.
+    c.sourceType === 'ontology-branch' ? (c.operator ?? DEFAULT_BRANCH_OPERATOR) : null,
     c.sourceType === 'ontology-term' ? (c.termType ?? 'OntologyClass') : null,
     // OWL lets one IRI name a property of two kinds, and the server keeps each kind apart.
     c.sourceType === 'ontology-property' ? c.propertyKind : null,

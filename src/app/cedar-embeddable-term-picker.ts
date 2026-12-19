@@ -36,7 +36,14 @@ import {
   untracked,
 } from '@angular/core';
 import type { CetpDiagnostic, CetpValidationReport } from './cevcd-public-api';
-import { ControlledTermSet, ControlledTermConfig, ControlledTermAction } from './search/constraint-set';
+import {
+  BranchOperator,
+  ControlledTermSet,
+  ControlledTermConfig,
+  ControlledTermAction,
+  DEFAULT_BRANCH_OPERATOR,
+  isBranchOperator,
+} from './search/constraint-set';
 import { toControlledTermConfig, valueSetName } from './search/picked-constraint';
 import { plainCopy } from './search/plain-copy';
 import { serverBase } from './search/server-base';
@@ -625,6 +632,45 @@ export class CedarEmbeddableTermPicker {
       ),
     }));
   }
+
+  /** How one branch selects beneath its root. `is-a` is what a branch stating none selects, so it is left unstated. */
+  protected updateBranchOperator(index: number, operator: BranchOperator): void {
+    if (!isBranchOperator(operator)) return;
+    this.editDraft((d) => ({
+      ...d,
+      constraints: d.constraints.map((c, i) => {
+        if (i !== index || c?.sourceType !== 'ontology-branch') return c;
+        if (operator === DEFAULT_BRANCH_OPERATOR) {
+          const rest = { ...c };
+          delete rest.operator;
+          return rest;
+        }
+        return { ...c, operator };
+      }),
+    }));
+  }
+
+  /** Whether the set admits obsolete and retired terms. False is what a set stating nothing means, so it is left unstated. */
+  protected updateIncludeInactive(includeInactive: boolean): void {
+    this.editDraft((d) => {
+      if (includeInactive) return { ...d, includeInactive: true };
+      const rest = { ...d };
+      delete rest.includeInactive;
+      return rest;
+    });
+  }
+
+  /**
+   * The terms the picker has seen marked obsolete: those an author added from a result that said
+   * so, and those on the page of results shown now. The table warns about a set naming one of them
+   * that does not admit inactive terms.
+   */
+  private readonly pickedObsolete = signal<ReadonlySet<string>>(new Set());
+  protected readonly obsoleteTerms = computed<ReadonlySet<string>>(() => {
+    const seen = new Set(this.pickedObsolete());
+    for (const hit of this.classHits()) if (isClassHit(hit) && hit.obsolete) seen.add(hit.termIri);
+    return seen;
+  });
 
   protected updateSourceExclusions(index: number, exclusions: string[]): void {
     this.editDraft((d) => ({
@@ -4116,6 +4162,7 @@ export class CedarEmbeddableTermPicker {
       return;
     }
     this.recordHitSelection(hit);
+    if (hit.type === 'class' && hit.obsolete) this.pickedObsolete.update((seen) => new Set(seen).add(hit.termIri));
     this.editDraft((d) => ({
       ...d,
       constraints:

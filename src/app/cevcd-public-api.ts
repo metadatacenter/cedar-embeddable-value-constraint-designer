@@ -1,5 +1,6 @@
 export type {
   BranchConstraint,
+  BranchOperator,
   ClassConstraint,
   ControlledTermAction,
   ControlledTermConfig,

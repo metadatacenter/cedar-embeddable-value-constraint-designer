@@ -181,7 +181,7 @@ export function resetDraftRulesForFamily(
 export function draftHasRules(draft: ValueConstraintDraft): boolean {
   switch (draft.family) {
     case 'iri':
-      return draft.controlledTermSet.constraints.length > 0;
+      return draft.controlledTermSet.constraints.length > 0 || draft.controlledTermSet.includeInactive === true;
     case 'text':
       return draft.minLength !== null || draft.maxLength !== null || draft.regex.trim() !== '';
     case 'numeric':
@@ -253,6 +253,7 @@ function rulesToControlledTermSet(rules: ValueConstraintRules): ControlledTermSe
       ...(entry.acronym ? { sourceId: entry.acronym } : {}),
       ...(entry.source ? { source: entry.source } : {}),
       searchDepth: entry.maxDepth ?? 0,
+      ...(entry.operator ? { operator: entry.operator } : {}),
     })),
     ...rules.classes.map((entry): ControlledTermConfig => {
       const sourceName = entry.prefLabel ?? entry.label;
@@ -267,7 +268,7 @@ function rulesToControlledTermSet(rules: ValueConstraintRules): ControlledTermSe
       };
     }),
   ];
-  return { constraints, actions: [] };
+  return { constraints, actions: [], ...(rules.includeInactive ? { includeInactive: true } : {}) };
 }
 
 function addControlledTermToBuilder(builder: ValueConstraintBuilder, config: ControlledTermConfig): void {
@@ -310,6 +311,7 @@ function addControlledTermToBuilder(builder: ValueConstraintBuilder, config: Con
             .withAcronym(config.sourceId ?? '')
             .withName(config.branchRootName ?? '')
             .withMaxDepth(config.searchDepth ?? 0)
+            .withOperator(config.operator ?? null)
             .build(),
         );
       }
@@ -473,6 +475,7 @@ export function buildValueConstraint(draft: ValueConstraintDraft): ValueConstrai
       for (const config of draft.controlledTermSet.constraints) {
         addControlledTermToBuilder(builder, config);
       }
+      builder.withIncludeInactive(draft.controlledTermSet.includeInactive === true);
       break;
     case 'boolean':
       break;

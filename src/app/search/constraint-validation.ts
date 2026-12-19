@@ -1,5 +1,5 @@
 import { TextPolicy, IdentifierPolicy, readConstraintLinks } from 'cedar-model-typescript-library/policy';
-import { ControlledTermSet } from './constraint-set';
+import { ControlledTermSet, isBranchOperator } from './constraint-set';
 import { constraintIdentity } from './constraint-presentation';
 import { SearchKind } from './search-types';
 
@@ -60,6 +60,8 @@ export function validateConstraints(
   const issues: ConstraintIssue[] = [];
   if (!record(value) || !Array.isArray(value['constraints']) || !Array.isArray(value['actions']))
     return [{ path: '', code: 'shape' }];
+  if (value['includeInactive'] !== undefined && typeof value['includeInactive'] !== 'boolean')
+    return [{ path: 'includeInactive', code: 'shape' }];
   if (maximum !== undefined && value['constraints'].length > maximum)
     issues.push({ path: 'constraints', code: 'maximum' });
   const identities = new Set<string>();
@@ -111,6 +113,8 @@ export function validateConstraints(
     if (c['version'] !== undefined && !validVersion(c['version'])) add('version');
     if (c['sourceType'] === 'ontology-branch' && c['searchDepth'] !== undefined && !position(c['searchDepth']))
       add('depth');
+    if (c['sourceType'] === 'ontology-branch' && c['operator'] !== undefined && !isBranchOperator(c['operator']))
+      add('operator');
     if (
       c['sourceType'] === 'ontology-property' &&
       (!text(c['ontologyId']) || !['object', 'datatype', 'annotation'].includes(c['propertyKind'] as string))
@@ -143,5 +147,6 @@ export function displayConstraints(value: unknown): ControlledTermSet {
   return {
     constraints: (Array.isArray(value['constraints']) ? value['constraints'] : []).map((c) => (record(c) ? c : {})),
     actions: (Array.isArray(value['actions']) ? value['actions'] : []).map((a) => (record(a) ? a : {})),
+    ...(value['includeInactive'] === true ? { includeInactive: true } : {}),
   } as unknown as ControlledTermSet;
 }

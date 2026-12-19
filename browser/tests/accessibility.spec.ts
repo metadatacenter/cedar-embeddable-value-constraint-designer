@@ -398,6 +398,52 @@ test('a constraint set in its tables', async ({ page }) => {
   await expectAccessible(page, 'constraint set');
 });
 
+test("a branch's scope, the inactive-term toggle and the obsolete-term warning", async ({ page }) => {
+  // Tall enough that both open rows fit the table's scrolling region, so nothing covers its heading.
+  await page.setViewportSize({ width: 1280, height: 1800 });
+  await stubSearch(page, (body) => ({
+    ...ANSWER,
+    results: {
+      class: results([
+        { ...classHit('DOID', 'retired disease', { obsolete: true }), termIri: body.query || 'urn:retired' },
+      ]),
+    },
+  }));
+  await stubHierarchy(page, () => null);
+  await openPicker(page);
+  await picker(page).evaluate((node) => {
+    const element = node as HTMLElement & { selectionMode: string; constraintSet: object };
+    element.selectionMode = 'constraints';
+    element.constraintSet = {
+      constraints: [
+        {
+          sourceType: 'ontology-branch',
+          sourceId: 'DOID',
+          sourceSystem: 'bioportal',
+          branchRootId: 'urn:doid:cancer',
+          branchRootName: 'cancer',
+          searchDepth: 0,
+          operator: 'descendant-of',
+        },
+        {
+          sourceType: 'ontology-term',
+          sourceId: 'urn:doid:retired',
+          sourceName: 'retired disease',
+          ontologyId: 'DOID',
+          sourceSystem: 'bioportal',
+        },
+      ],
+      actions: [],
+    };
+  });
+  const table = picker(page).locator('cetp-constraint-table');
+  await table.getByRole('button', { name: /cancer/ }).click();
+  await table.getByRole('button', { name: /retired disease/ }).click();
+  await expect(table.locator('.obsolete-warning')).toBeVisible();
+  await expect(table.getByLabel('Branch scope')).toHaveValue('descendant-of');
+  await expectAccessible(page, 'branch scope and inactive terms');
+});
+
 test('a control that shows a value is named by that value, then by what it is for', async ({ page }) => {
   await stubSearch(page, () => ANSWER);
   await stubHierarchy(page, () => null);

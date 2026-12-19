@@ -39,6 +39,8 @@ export function integratedSearchRequest(query: string, set: ControlledTermSet, l
     classes: [] as object[],
     valueSets: [] as object[],
     actions: set.actions.map(wireAction),
+    // Stated only where it admits inactive terms: absent and false read the same to the server.
+    ...(set.includeInactive === true ? { includeInactive: true } : {}),
   };
   for (const constraint of set.constraints) {
     const wire = wireConstraint(constraint);
@@ -88,6 +90,7 @@ function wireConstraint(c: ControlledTermConfig): { list: WireList; entry: objec
               source: c.source || acronym,
               ...(c.branchRootName ? { name: c.branchRootName } : {}),
               ...(c.searchDepth !== undefined ? { maxDepth: c.searchDepth } : {}),
+              ...(c.operator !== undefined ? { operator: c.operator } : {}),
               ...common,
             },
           }

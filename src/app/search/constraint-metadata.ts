@@ -1,4 +1,4 @@
-import { Directive, effect, inject, input, signal } from '@angular/core';
+import { Directive, effect, inject, input, output, signal } from '@angular/core';
 import { TerminologyClient } from './terminology-client';
 import { selectorOf, sourceKey } from './source-key';
 import { servedAcronym } from './constraint-presentation';
@@ -14,6 +14,8 @@ export class ConstraintMetadata {
   readonly endpoint = input<string | null | undefined>();
   private readonly client = inject(TerminologyClient);
   readonly result = signal<{ hit: ClassHit; version?: VersionInfo | undefined } | null>(null);
+  /** The class record each read finds, so a row can learn what it says, such as that the term is obsolete. */
+  readonly resolved = output<ClassHit>();
 
   constructor() {
     effect((onCleanup) => {
@@ -37,7 +39,10 @@ export class ConstraintMetadata {
           const hit = response.results.class?.collection.find(
             (item) => isClassHit(item) && item.termIri === iri && sourceKey(item) === key,
           );
-          if (hit && isClassHit(hit)) this.result.set({ hit, version: block.version });
+          if (hit && isClassHit(hit)) {
+            this.result.set({ hit, version: block.version });
+            this.resolved.emit(hit);
+          }
         })
         .catch(() => {
           // Optional metadata must not block editing or retry against a different release.

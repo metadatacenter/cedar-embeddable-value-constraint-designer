@@ -265,7 +265,24 @@
     "removeAction": "{{number}}. művelet törlése",
     "added": "{{label}} hozzáadva.",
     "removed": "{{label}} eltávolítva.",
-    "actionRemoved": "{{number}}. művelet törölve."
+    "actionRemoved": "{{number}}. művelet törölve.",
+    "branchScope": {
+      "label": "Ág hatóköre",
+      "isA": "A gyökér és a leszármazottak",
+      "descendantOf": "Csak a leszármazottak (a gyökér nélkül)",
+      "descendantLeaf": "Csak a levélfogalmak"
+    },
+    "branchScopeBadge": {
+      "descendantOf": "Csak leszármazottak",
+      "descendantLeaf": "Csak levélfogalmak"
+    },
+    "includeInactive": "Visszavont / elavult fogalmak bevonása",
+    "includeInactiveHint": "A forrásuk által elavultnak vagy visszavontnak jelölt fogalmak is megengedettek.",
+    "includesInactive": "Visszavont / elavult fogalmakat is tartalmaz",
+    "obsoleteWarning": {
+      "one": "Elavultként jelölt fogalom: {{labels}}. Ez a megkötés kizárja az elavult fogalmakat.",
+      "many": "Elavultként jelölt fogalmak: {{labels}}. Ez a megkötés kizárja az elavult fogalmakat."
+    }
   },
   "property": {
     "details": "Tulajdonság részletei",

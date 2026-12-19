@@ -8,6 +8,7 @@ import {
   valueConstraintToYaml,
 } from './model/value-constraint-draft';
 import type { CevcdJsonObject } from '../cevcd-public-api';
+import type { BranchConstraint } from '../search/constraint-set';
 
 describe('CedarEmbeddableValueConstraintDesignerElementComponent', () => {
   const createComponent = () => {
@@ -91,6 +92,59 @@ describe('CedarEmbeddableValueConstraintDesignerElementComponent', () => {
       ontologyId: 'DOID',
       exclusions: ['http://purl.obolibrary.org/obo/DOID_4'],
     });
+  });
+
+  it('tracks branch operator and includeInactive edits as unsaved changes and keeps them through save and reload', () => {
+    const fixture = createComponent();
+    const comp = fixture.componentInstance;
+    const branch = {
+      sourceType: 'ontology-branch' as const,
+      sourceId: 'NCIT',
+      source: 'NCIT',
+      branchRootId: 'http://ncicb.nci.nih.gov/xml/owl/EVS/Thesaurus.owl#C3262',
+      branchRootName: 'Neoplasm',
+      searchDepth: 0,
+    };
+    comp.loadArtifact(
+      valueConstraintToJson({
+        ...newValueConstraintDraft('iri'),
+        name: 'Neoplasms',
+        controlledTermSet: { constraints: [branch], actions: [] },
+      }),
+    );
+    expect(comp.isDirty).toBe(false);
+    const loaded = comp.draft().controlledTermSet.constraints[0] as BranchConstraint;
+    expect(loaded.sourceType).toBe('ontology-branch');
+
+    comp.onControlledTermsSelected({ constraints: [{ ...loaded, operator: 'descendant-leaf' }], actions: [] });
+    expect(comp.isDirty).toBe(true);
+    comp.onControlledTermsSelected({ constraints: [loaded], actions: [] });
+    expect(comp.isDirty).toBe(false);
+
+    comp.onControlledTermsSelected({
+      constraints: [{ ...loaded, operator: 'descendant-of' }],
+      actions: [],
+      includeInactive: true,
+    });
+    expect(comp.isDirty).toBe(true);
+    const saved = comp.currentArtifact!;
+    expect((saved['_valueConstraints'] as Record<string, unknown>)['includeInactive']).toBe(true);
+
+    comp.loadArtifact(saved);
+    expect(comp.isDirty).toBe(false);
+    expect(comp.draft().controlledTermSet.includeInactive).toBe(true);
+    expect(comp.draft().controlledTermSet.constraints[0]).toMatchObject({ operator: 'descendant-of' });
+    comp.loadArtifact(valueConstraintToYaml(comp.draft()));
+    expect(comp.draft().controlledTermSet.includeInactive).toBe(true);
+    expect(comp.draft().controlledTermSet.constraints[0]).toMatchObject({ operator: 'descendant-of' });
+
+    // A set that admits inactive terms holds a rule, so leaving the family asks first and resets it.
+    comp.onControlledTermsSelected({ constraints: [], actions: [], includeInactive: true });
+    comp.requestFamilyChange('text');
+    expect(comp.pendingFamilySwitch()).toBe('text');
+    comp.confirmFamilySwitch();
+    comp.requestFamilyChange('iri');
+    expect(comp.draft().controlledTermSet.includeInactive).toBeUndefined();
   });
 
   it('confirms before switching datatype family when draft rules exist, and locks published revisions', () => {
@@ -409,6 +463,39 @@ describe('CedarEmbeddableValueConstraintDesignerElementComponent', () => {
       const table = pickerRoot.querySelector('cetp-constraint-table');
       expect(table?.querySelector('.constraint-row-actions')).toBeNull();
       expect(table?.textContent).toContain('Human Disease Ontology');
+    });
+
+    it('states the branch scope and the inactive-term policy in the published and preview tables', () => {
+      for (const previewMode of [false, true]) {
+        const fixture = createComponent();
+        fixture.componentInstance.config = { previewMode };
+        showPublished(fixture, 'iri', {
+          controlledTermSet: {
+            constraints: [
+              {
+                sourceType: 'ontology-branch',
+                sourceId: 'NCIT',
+                source: 'NCIT',
+                branchRootId: 'http://ncicb.nci.nih.gov/xml/owl/EVS/Thesaurus.owl#C3262',
+                branchRootName: 'Neoplasm',
+                searchDepth: 2,
+                operator: 'descendant-of',
+              },
+            ],
+            actions: [],
+            includeInactive: true,
+          },
+        });
+        const pickerRoot = root(fixture).querySelector('cetp-term-picker')?.shadowRoot as ShadowRoot;
+        const table = pickerRoot.querySelector('cetp-constraint-table')!;
+        expect(text(table.querySelector('.constraint-scope'))).toBe('Descendants only');
+        expect(text(table.querySelector('.include-inactive-pill'))).toBe('Includes retired / obsolete terms');
+        expect(table.querySelector('.include-inactive input')).toBeNull();
+        table.querySelector<HTMLButtonElement>('button.constraint-toggle')!.click();
+        fixture.detectChanges();
+        expect(table.querySelector('.scope-editor select')).toBeNull();
+        expect(text(table.querySelector('.scope-editor'))).toBe('Descendants only (exclude root)');
+      }
     });
 
     it('shows annotations, metadata and version as static entries', () => {

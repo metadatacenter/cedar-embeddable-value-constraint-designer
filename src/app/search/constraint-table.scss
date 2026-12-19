@@ -290,3 +290,78 @@
     }
   }
 }
+
+// A branch's scope beside its depth, a control of the same height.
+.constraint-set {
+  .scope-caption label {
+    display: flex;
+    align-items: center;
+    min-height: tokens.$row-height-compact;
+  }
+  .scope-editor select {
+    box-sizing: border-box;
+    max-width: 100%;
+    min-height: spacing.$target-size-minimum;
+    height: tokens.$row-height-compact;
+    padding: 0 var(--cedar-space-1);
+    border: 1px solid tokens.$control-border-default;
+    font-size: inherit;
+  }
+}
+
+// What a collapsed branch row says of a scope other than the root and every descendant.
+.constraint-scope {
+  flex-shrink: 0;
+  margin-inline-start: auto;
+  color: var(--_cetp-color-muted);
+  border: 1px solid var(--_cetp-color-border);
+  border-radius: var(--cedar-radius);
+  font-size: var(--_cetp-font-size-small);
+  @include spacing.apply(padding, compact-cell);
+}
+
+// Whether the set admits obsolete and retired terms, under the rows it applies to.
+.include-inactive {
+  margin-top: var(--cedar-space-2);
+  label {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--cedar-space-1);
+    min-height: spacing.$target-size-minimum;
+    cursor: pointer;
+  }
+  .include-inactive-hint {
+    margin: 0 0 var(--cedar-space-1);
+    font-size: var(--_cetp-font-size-small);
+  }
+}
+
+.include-inactive-pill {
+  display: inline-block;
+  margin: var(--cedar-space-2) 0 0;
+  border: 1px solid var(--_cetp-color-border);
+  border-radius: var(--cedar-radius);
+  background: var(--_cetp-color-surface);
+  color: var(--_cetp-color-text);
+  font-size: var(--_cetp-font-size-small);
+  @include spacing.apply(padding, compact-cell);
+}
+
+// A set naming an obsolete term that it does not admit, and the one change that admits it.
+.obsolete-warning {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--cedar-space-1) var(--cedar-space-2);
+  margin: 0 0 var(--cedar-space-2);
+  padding: var(--cedar-space-1) var(--cedar-space-2);
+  border-radius: var(--cedar-radius);
+  background: tokens.$status-warning-surface;
+  color: var(--_cetp-color-warning);
+  --cedar-icon-color: var(--_cetp-color-warning);
+  p {
+    flex: 1 1 12em;
+    margin: 0;
+    color: inherit;
+  }
+}

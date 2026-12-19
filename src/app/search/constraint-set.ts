@@ -40,6 +40,23 @@ export interface OntologyConstraint extends ControlledTermCommon {
   exclusions?: string[];
 }
 
+/**
+ * How a branch selects terms beneath its root. `is-a` admits the root and its descendants,
+ * `descendant-of` admits the descendants without the root, and `descendant-leaf` admits only the
+ * descendants that have no children of their own.
+ */
+export type BranchOperator = 'is-a' | 'descendant-of' | 'descendant-leaf';
+
+/** Every branch operator, in the order an author is offered them. */
+export const BRANCH_OPERATORS: readonly BranchOperator[] = ['is-a', 'descendant-of', 'descendant-leaf'];
+
+/** The operator a branch selects with when it states none. */
+export const DEFAULT_BRANCH_OPERATOR: BranchOperator = 'is-a';
+
+export function isBranchOperator(value: unknown): value is BranchOperator {
+  return typeof value === 'string' && (BRANCH_OPERATORS as readonly string[]).includes(value);
+}
+
 /** Every term under one root, to a chosen depth. */
 export interface BranchConstraint extends ControlledTermCommon {
   sourceType: 'ontology-branch';
@@ -51,6 +68,8 @@ export interface BranchConstraint extends ControlledTermCommon {
   source?: string;
   ontologyName?: string;
   searchDepth?: number;
+  /** How the branch selects terms beneath its root. Absent means `is-a`. */
+  operator?: BranchOperator;
 }
 
 /** One term, named exactly. */
@@ -107,4 +126,6 @@ export interface ControlledTermAction {
 export interface ControlledTermSet {
   constraints: ControlledTermConfig[];
   actions: ControlledTermAction[];
+  /** Whether the set admits terms their source marks obsolete or retired. Absent means `false`. */
+  includeInactive?: boolean;
 }
