@@ -241,7 +241,7 @@ test('composes a reference, an intersection group and exclusions, and shows them
   const references = host.locator('.vc-composition-part');
   await expect(references.locator('.vc-reference-name')).toHaveText('Tumours');
   await expect(references.locator('.vc-reference-meta')).toHaveText('1.0.0 · Published');
-  await references.getByRole('button', { name: 'Open', exact: true }).click();
+  await references.getByRole('button', { name: 'Open the value constraint', exact: true }).click();
   expect(await page.evaluate(() => (window as unknown as { opened: string[] }).opened)).toEqual([TUMOURS]);
 
   // An intersection group: one term chosen in the dialog's picker, which is not yet enough.
@@ -320,7 +320,8 @@ test('composes a reference, an intersection group and exclusions, and shows them
   ]);
   await expect(published.locator('.vc-reference-description').first()).toHaveText('Malignant and benign tumours.');
   // Open is the one control a published composition offers, on each reference.
-  await expect(published.getByRole('button')).toHaveText(['Open', 'Open', 'Open']);
+  await expect(published.getByRole('button')).toHaveCount(3);
+  await expect(published.getByRole('button', { name: 'Open the value constraint', exact: true })).toHaveCount(3);
   await expect(host.locator('details.vc-exclude')).toHaveCount(0);
   await expect(host.locator('cetp-term-picker')).toHaveCount(0);
 });
