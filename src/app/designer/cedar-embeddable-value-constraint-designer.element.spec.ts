@@ -833,7 +833,9 @@ describe('CedarEmbeddableValueConstraintDesignerElementComponent', () => {
       expect(text(part.querySelector('.vc-reference-meta'))).toBe('1.0.0 · Published');
       expect(text(part.querySelector('.vc-reference-description'))).toBe('Whole counts of specimens.');
       const open = part.querySelector<HTMLButtonElement>('.vc-reference-open')!;
-      expect(text(open)).toBe('Open');
+      expect(text(open)).toBe('');
+      expect(open.getAttribute('aria-label')).toBe('Open the value constraint');
+      expect(open.getAttribute('title')).toBe('Open the value constraint');
       expect(open.querySelector('cetp-icon[name="external"]')).not.toBeNull();
       open.click();
       expect(opened).toEqual([TUMOURS]);

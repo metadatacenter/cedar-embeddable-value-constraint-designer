@@ -334,7 +334,7 @@
       "regexPlaceholder": "pl. ^[A-Z]+$"
     },
     "numeric": {
-      "datatype": "Értékmegkötés típusa",
+      "datatype": "Adattípus",
       "min": "Minimális érték",
       "max": "Maximális érték",
       "decimalPlaces": "Tizedesjegyek",
@@ -499,8 +499,7 @@
       "referenceKind": "értékmegkötés",
       "sharedReference": "Megosztott értékmegkötés",
       "privateReference": "Privát értékmegkötés",
-      "open": "Megnyitás",
-      "openTitle": "Az értékmegkötés megnyitása a tárban",
+      "openTitle": "Az értékmegkötés megnyitása",
       "addReference": "Értékmegkötés hivatkozása…",
       "addGroup": "Metszetcsoport hozzáadása…",
       "allOf": "Mindegyik:",

@@ -71,11 +71,8 @@ textarea[cevcdWrappingName] {
     border: 0;
     border-radius: 0;
   }
-  .vc-tabs {
-    padding: 0;
-  }
   .vc-panel {
-    padding: var(--cedar-space-3) 0 0;
+    padding: 0;
   }
 }
 
@@ -654,7 +651,7 @@ textarea[cevcdWrappingName] {
 
 .vc-reference-icon {
   flex: none;
-  color: var(--cedar-text-muted);
+  color: var(--cedar-color-primary);
 }
 
 .vc-reference-text {
@@ -668,10 +665,21 @@ textarea[cevcdWrappingName] {
   font-weight: var(--cedar-font-weight-medium);
 }
 
+.vc-reference-end {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: var(--cedar-space-2);
+  margin-inline-start: auto;
+}
+
 .vc-reference-meta,
 .vc-reference-description {
   color: var(--cedar-text-muted);
-  font-size: var(--cedar-font-size-small);
+}
+
+.vc-reference-meta {
+  white-space: nowrap;
 }
 
 .vc-reference-description {
@@ -680,13 +688,6 @@ textarea[cevcdWrappingName] {
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 2;
   line-clamp: 2;
-}
-
-.vc-reference-open {
-  display: inline-flex;
-  flex: none;
-  align-items: center;
-  gap: var(--cedar-space-1);
 }
 
 .vc-operand-iri {

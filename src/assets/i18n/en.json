@@ -334,7 +334,7 @@
       "regexPlaceholder": "e.g., ^[A-Z]+$"
     },
     "numeric": {
-      "datatype": "Value constraint type",
+      "datatype": "Datatype",
       "min": "Minimum value",
       "max": "Maximum value",
       "decimalPlaces": "Decimal places",
@@ -499,8 +499,7 @@
       "referenceKind": "value constraint",
       "sharedReference": "Shared value constraint",
       "privateReference": "Private value constraint",
-      "open": "Open",
-      "openTitle": "Open the value constraint in the repository",
+      "openTitle": "Open the value constraint",
       "addReference": "Reference value constraint…",
       "addGroup": "Add intersection group…",
       "allOf": "All of:",

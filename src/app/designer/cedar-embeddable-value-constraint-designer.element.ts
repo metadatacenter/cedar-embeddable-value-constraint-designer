@@ -551,7 +551,9 @@ export class CedarEmbeddableValueConstraintDesignerElementComponent {
 
   @Input() set config(value: CevcdConfig | null) {
     this.terminologyBaseUrl.set(value?.terminologyBaseUrl ?? null);
-    this.previewMode.set(Boolean(value?.previewMode));
+    const preview = Boolean(value?.previewMode);
+    this.previewMode.set(preview);
+    if (preview) this.activeTab.set('rules');
     const search = value?.searchValueConstraints;
     this.searchValueConstraints.set(typeof search === 'function' ? search : null);
     const expand = value?.expandValueConstraint;
@@ -911,8 +913,9 @@ export class CedarEmbeddableValueConstraintDesignerElementComponent {
     return this.fieldErrors().get(setting) ?? null;
   }
 
-  /** The tabs a draft's type offers. */
+  /** The tabs a draft's type offers. Preview mode shows the constraint rules directly, with no tab strip. */
   private tabsFor(draft: ValueConstraintDraft): readonly VcTab[] {
+    if (this.previewMode()) return ['rules'];
     return draft.family === 'iri' ? IRI_TABS : TABS;
   }
 
@@ -956,7 +959,7 @@ export class CedarEmbeddableValueConstraintDesignerElementComponent {
       if (target.setting === 'controlledTerms') this.controlledTermsTouched.set(true);
     }
     // The header stays in view above every tab, so its controls are reached without leaving one.
-    if (!HEADER_SETTINGS.has(target.setting) && TABS.includes(target.tab)) this.activeTab.set(target.tab);
+    if (!HEADER_SETTINGS.has(target.setting) && this.tabs().includes(target.tab)) this.activeTab.set(target.tab);
     afterNextRender(
       () => {
         const control =
