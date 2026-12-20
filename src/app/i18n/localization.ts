@@ -259,10 +259,27 @@ export class Localizer {
   }
 
   /**
+   * An exact unsigned decimal, such as the `1.0005` of a duration's seconds, written the way the
+   * active language writes numbers. Every digit is kept, whereas `number` rounds to three decimal
+   * places and loses precision past what a double holds.
+   */
+  decimal(digits: string): string {
+    const [whole = '0', fraction] = digits.split('.');
+    const grouped = this.numbers().format(BigInt(whole));
+    return fraction ? grouped + this.decimalSeparator() + fraction : grouped;
+  }
+
+  /**
    * The active language's number format, made once a language rather than once a count: a list
    * shows a count a row, and `toLocaleString` builds a formatter for each call.
    */
   private readonly numbers = computed(() => new Intl.NumberFormat(NUMBER_LOCALES[this.language()]));
+  private readonly decimalSeparator = computed(
+    () =>
+      this.numbers()
+        .formatToParts(0.5)
+        .find((part) => part.type === 'decimal')?.value ?? '.',
+  );
   private readonly staticCache = computed(() => {
     this.language();
     this.translationRevision();

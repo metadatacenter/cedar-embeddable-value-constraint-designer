@@ -1,5 +1,6 @@
 export type {
   BranchConstraint,
+  BranchOperator,
   ClassConstraint,
   ControlledTermAction,
   ControlledTermConfig,
@@ -50,6 +51,126 @@ export type CevcdLanguage = 'en' | 'hu';
 /** Compatibility alias for hosts programming against the sibling term picker. */
 export type CetpLanguage = CevcdLanguage;
 
+/**
+ * One value constraint a host's search returns, for a curator to reference or exclude. Only a
+ * published (`bibo:published`) controlled-term (`iri`) revision can be referenced, so the designer
+ * offers every other result as unavailable, and offers none that is the value constraint being edited.
+ */
+export interface CevcdValueConstraintSummary {
+  /** The value constraint's IRI, such as `https://repo.metadatacenter.org/value-constraints/<uuid>`. */
+  id: string;
+  /** The exact published version, such as `1.0.0`. */
+  version: string;
+  name?: string;
+  /** The revision's `schema:description`, shown under its name. */
+  description?: string | null;
+  /** The revision's `bibo:status`. */
+  status?: string | null;
+  /** The revision's datatype: `iri` for a controlled-term value constraint. */
+  datatype?: string;
+}
+
+/** One term a controlled-term value constraint admits, as an expansion lists it. */
+export interface ExpandedTermMember {
+  iri: string;
+  code?: string | null;
+  display?: string | null;
+  system?: string | null;
+  version?: string | null;
+  /** True for a term its source marks obsolete. */
+  inactive: boolean;
+  sourceAcronym?: string | null;
+}
+
+/**
+ * One page of the terms a controlled-term value constraint admits, as
+ * `POST {terminologyBaseUrl}/value-constraints/expand` answers.
+ */
+export interface ValueConstraintExpansionResponse {
+  /** `unavailable` when the terms cannot be listed, with no members and diagnostics that say why. */
+  status: 'complete' | 'unavailable';
+  /** The number of matching terms, at most the server's safety limit. */
+  total: number;
+  /** True when the expansion stopped at the server's safety limit, so `total` is a lower bound. */
+  totalCapped: boolean;
+  offset: number;
+  limit: number;
+  members: ExpandedTermMember[];
+  diagnostics: string[];
+}
+
+/** What the designer asks a host's `expandValueConstraint` to list. */
+export interface ExpandValueConstraintQuery {
+  /** The draft's coded rules: `values`, and `exclude` and `includeInactive` when the draft states them. */
+  valueConstraints: CevcdJsonObject;
+  /** The value constraint's IRI, or null for one never saved. */
+  id: string | null;
+  /** The revision's version, such as `1.0.0`, or null when the draft has none. */
+  version: string | null;
+  /**
+   * True when the draft holds edits the saved revision does not, so the saved revision cannot stand
+   * in for it. A host may expand by identifier only when this is false.
+   */
+  unsavedChanges: boolean;
+  /** Keeps only the terms whose displayed label, IRI or code contains this text, ignoring case. */
+  filter?: string;
+  /** The most members to return, from 1 to 200. */
+  limit: number;
+  /** How many members of the ordered expansion to skip. */
+  offset: number;
+  /** Leaves out every term its source marks obsolete. */
+  activeOnly: boolean;
+  /** The designer's language, in which a member displays its label where its release holds one. */
+  lang?: string;
+}
+
+/** A term one side of a semantic version diff admits. */
+export interface DiffTermMember {
+  iri: string;
+  code?: string | null;
+  display?: string | null;
+  system?: string | null;
+  version?: string | null;
+  inactive: boolean;
+}
+
+/** A term both versions admit whose display label changed. */
+export interface DiffLabelChange {
+  iri: string;
+  code?: string | null;
+  system?: string | null;
+  beforeDisplay?: string | null;
+  afterDisplay?: string | null;
+}
+
+/**
+ * The difference between the terms two revisions of a value constraint admit, as
+ * `GET /value-constraints/{id}/diff?against={againstId}` answers. Each list may be cut short; its
+ * count counts every entry, and `truncated` reports the cut.
+ */
+export interface ValueConstraintDiffResponse {
+  status: 'complete' | 'unavailable';
+  beforeTotal: number;
+  afterTotal: number;
+  sharedCount: number;
+  totalCapped: boolean;
+  truncated: boolean;
+  addedCount: number;
+  removedCount: number;
+  newlyObsoleteCount: number;
+  labelsChangedCount: number;
+  /** Counted by the server; the designer does not show hierarchy path changes. */
+  pathsChangedCount: number;
+  metadataChangedCount: number;
+  added: DiffTermMember[];
+  removed: DiffTermMember[];
+  newlyObsolete: DiffTermMember[];
+  labelsChanged: DiffLabelChange[];
+  pathsChanged: string[];
+  metadataChanged: Array<Record<string, unknown>>;
+  diagnostics: string[];
+}
+
 /** Configuration accepted by `<cedar-embeddable-value-constraint-designer>`. */
 export interface CevcdConfig {
   /**
@@ -57,6 +178,40 @@ export interface CevcdConfig {
    * Unset or invalid, controlled-term search fails closed without issuing network requests.
    */
   terminologyBaseUrl?: string;
+  /**
+   * Embedding with a host-provided heading (for example, Workspace's preview dialog).
+   * Hides CEVCD's identity header card and outer frame while keeping the description and tabs.
+   */
+  previewMode?: boolean;
+  /**
+   * Searches the host's published value constraints by text, for a curator referencing or excluding
+   * one. Unset, the designer asks for the identifier and exact version instead.
+   */
+  searchValueConstraints?: (
+    query: string,
+  ) => Promise<readonly CevcdValueConstraintSummary[]> | readonly CevcdValueConstraintSummary[];
+  /**
+   * Lists the terms a controlled-term draft admits, for the Preview tab. A host can route a saved
+   * revision through `GET /value-constraints/{id}/expand`, which resolves its references. Unset, the
+   * designer sends the draft's coded rules to `POST {terminologyBaseUrl}/value-constraints/expand`,
+   * which answers `unavailable` for a draft that references another value constraint.
+   */
+  expandValueConstraint?: (query: ExpandValueConstraintQuery) => Promise<ValueConstraintExpansionResponse>;
+  /**
+   * Compares the terms a saved revision admits with those its previous version admits, for the
+   * Version tab, typically through `GET /value-constraints/{id}/diff?against={againstId}&lang={lang}`.
+   * Unset, the Version tab offers no comparison.
+   */
+  diffValueConstraints?: (id: string, againstId: string, lang?: string) => Promise<ValueConstraintDiffResponse>;
+  /**
+   * Reads the name, description and status of a referenced revision, which the artifact does not
+   * store. Resolves null when there is no such revision; rejects, with `status` 401 or 403 where the
+   * user may not read it, when it cannot be read. Unset, a reference the author did not choose from
+   * a search shows as a shared value constraint, with its identifier as a tooltip.
+   */
+  loadValueConstraint?: (id: string, version?: string) => Promise<CevcdValueConstraintSummary | null>;
+  /** Opens a referenced value constraint, typically in a new tab. Unset, a reference offers no Open button. */
+  openValueConstraint?: (id: string) => void;
 }
 
 /** Options for adopting a saved value constraint without resetting inspection state. */
@@ -101,6 +256,7 @@ export interface CevcdValidationIssue {
   severity: 'error' | 'warning';
   source: 'model' | 'draft' | 'host';
   location?: string;
+  /** True for a host finding whose location the designer has no control for. */
   unmapped?: boolean;
   shown: boolean;
 }
@@ -109,6 +265,8 @@ export interface CevcdValidationIssue {
 export interface CevcdValidationReport {
   valid: boolean;
   canSave: boolean;
+  /** A pattern check is running. Saving resumes after the updated validationChange report. */
+  pendingValidation?: boolean;
   issues: CevcdValidationIssue[];
 }
 
@@ -147,6 +305,11 @@ export interface CedarEmbeddableValueConstraintDesignerElement extends HTMLEleme
   readonly isDirty: boolean;
   readonly canSave: boolean;
   set validationFindings(findings: CevcdHostFinding[]);
+  /**
+   * Opens the tab holding the control that a JSON Pointer into the artifact identifies, such as
+   * `/schema:identifier`, `/_annotations/<name>` or `/_valueConstraints/minValue`, and focuses the
+   * control. Returns false, and changes nothing, for a location the designer has no control for.
+   */
   revealValidationFinding(location: string): boolean;
   readonly validationReport: CevcdValidationReport;
   validate(): CevcdValidationReport;
@@ -269,6 +432,16 @@ export interface CedarEmbeddableTermPickerElement extends HTMLElement {
    * Also settable as the `read-only` attribute. Defaults to false.
    */
   readOnly: boolean;
+  /**
+   * Whether ontology rows offer and show per-ontology exclusions. Also settable as the
+   * `ontology-exclusions` attribute. Defaults to true.
+   */
+  ontologyExclusions: boolean;
+  /**
+   * Whether the table offers and states the inactive-term policy. Also settable as the
+   * `inactive-policy` attribute. Defaults to true.
+   */
+  inactivePolicy: boolean;
   constraintSet: ControlledTermSet;
   /** Fixed vocabulary scope; empty means search all sources. */
   sources: readonly SourceSelector[];

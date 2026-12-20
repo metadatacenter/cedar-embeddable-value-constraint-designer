@@ -1,26 +1,29 @@
 <cetp-font-registrar />
 <div class="vc-shell" [attr.lang]="language">
-  @if (shownIssues().length; as count) {
-  <details class="validation-summary" [class.validation-summary--readonly]="locked()">
+  @for (group of summaries(); track group.kind) {
+  <details
+    class="validation-summary"
+    [class.validation-summary--warning]="group.kind === 'warning'"
+    [class.validation-summary--readonly]="group.kind === 'inspection'"
+  >
     <summary>
       <cetp-icon name="chevron-down" size="small" class="validation-disclosure" />
-      @if (locked()) {
-      <span>{{ 'validation.inspectionSummary' | translate: { count: count } }}</span>
-      } @else {
-      <cetp-icon name="warning" size="small" />
-      <span>{{ validationSummaryText(count) }}</span>
-      }
+      @if (group.kind !== 'inspection') { <cetp-icon name="warning" size="small" /> }
+      <span>{{ group.title }}</span>
     </summary>
     <ul>
-      @for (issue of shownIssues(); track $index) {
+      @for (issue of group.issues; track $index) {
       <li>
-        <span>{{ issue.label }}: {{ issue.message }}</span>
+        @if (issue.unmapped) {
+        <span>{{ issue.location }}: {{ issue.message }}</span>
+        } @else {
+        <button type="button" (click)="revealIssue(issue)">{{ issue.label }}: {{ issue.message }}</button>
+        }
       </li>
       }
     </ul>
   </details>
-  }
-
+  } @if (!previewMode()) {
   <div class="vc-header-card">
     <span class="vc-type-label">{{ 'valueConstraint.typeLabel' | translate }}</span>
     <div class="vc-header-card__body">
@@ -30,6 +33,13 @@
       <div class="vc-header-card__inputs">
         <div class="vc-header-row">
           <div class="vc-field-group vc-field-group--name">
+            @if (locked()) {
+            <span class="vc-field-label">{{ 'valueConstraint.name' | translate }}</span>
+            @if (draft().name.trim()) {
+            <h2 class="vc-title">{{ draft().name }}</h2>
+            } @else {
+            <h2 class="vc-title vc-title--untitled">{{ 'valueConstraint.readOnly.untitled' | translate }}</h2>
+            } } @else {
             <label class="vc-field-label" for="vc-name-input">{{ 'valueConstraint.name' | translate }}</label>
             <textarea
               id="vc-name-input"
@@ -39,23 +49,24 @@
               spellcheck="false"
               name="vcName"
               aria-required="true"
-              [disabled]="locked()"
               [value]="draft().name"
               [placeholder]="'valueConstraint.namePlaceholder' | translate"
-              [attr.aria-invalid]="nameTouched() && !draft().name.trim() ? 'true' : null"
-              [attr.aria-describedby]="nameTouched() && !draft().name.trim() ? 'vc-name-error' : null"
+              [attr.aria-invalid]="errorFor('name') ? 'true' : null"
+              [attr.aria-describedby]="errorFor('name') ? 'vc-name-error' : null"
               class="vc-input vc-input--name"
               (input)="onNameChange($any($event.target).value)"
               (blur)="nameTouched.set(true)"
             ></textarea>
-            @if (nameTouched() && !draft().name.trim()) {
-            <p class="ced-field-error" id="vc-name-error" role="alert">
-              {{ 'valueConstraint.errors.nameRequired' | translate }}
-            </p>
-            }
+            @if (errorFor('name'); as message) {
+            <p class="ced-field-error" id="vc-name-error" role="alert">{{ message }}</p>
+            } }
           </div>
 
           <div class="vc-field-group vc-version-group">
+            @if (locked()) {
+            <span class="vc-field-label">{{ 'containerEditor.version' | translate }}</span>
+            <span class="vc-version-text">{{ draft().version || '0.0.1' }}</span>
+            } @else {
             <label class="vc-field-label" for="vc-version-input">{{ 'containerEditor.version' | translate }}</label>
             <div class="vc-version-value-row">
               <input
@@ -69,14 +80,19 @@
                 [attr.aria-label]="'containerEditor.version' | translate"
               />
             </div>
-            @if (publicationStatusLabel(draft().status ?? 'bibo:draft'); as status) {
-            <span class="publication-status" role="group" [attr.aria-label]="'common.publicationStatus' | translate"
+            } @if (publicationStatusLabel(draft().status ?? 'bibo:draft'); as status) {
+            <span
+              class="publication-status"
+              [class.vc-badge]="locked()"
+              role="group"
+              [attr.aria-label]="'common.publicationStatus' | translate"
               >{{ status | translate }}</span
             >
             }
           </div>
         </div>
 
+        @if (!locked()) {
         <div class="vc-field-group vc-description-group">
           <label class="vc-field-label" for="vc-description-input"
             >{{ 'valueConstraint.description' | translate }}</label
@@ -87,59 +103,65 @@
             autocomplete="off"
             spellcheck="false"
             name="vcDescription"
-            [disabled]="locked()"
             [value]="draft().description"
-            [placeholder]="locked() ? '' : ('valueConstraint.descriptionPlaceholder' | translate)"
+            [placeholder]="'valueConstraint.descriptionPlaceholder' | translate"
+            [attr.aria-invalid]="errorFor('description') ? 'true' : null"
+            [attr.aria-describedby]="errorFor('description') ? 'vc-description-error' : null"
             class="vc-input vc-input--description"
             (input)="onDescriptionChange($any($event.target).value)"
           ></textarea>
+          @if (errorFor('description'); as message) {
+          <p class="ced-field-error" id="vc-description-error" role="alert">{{ message }}</p>
+          }
         </div>
+        } @else if (draft().description.trim()) {
+        <p class="vc-description-group vc-description-text">{{ draft().description }}</p>
+        }
       </div>
     </div>
   </div>
+  } @else if (draft().description.trim()) {
+  <p class="vc-description-text vc-preview-description">{{ draft().description }}</p>
+  }
 
   <section class="vc-editor" [attr.aria-label]="'valueConstraint.label' | translate">
+    @if (tabs().length > 1) {
     <nav class="vc-tabs" role="tablist" [attr.aria-label]="'valueConstraint.tabs.label' | translate">
+      @for (tab of tabs(); track tab; let index = $index) {
       <button
         type="button"
         role="tab"
-        [attr.aria-selected]="activeTab() === 'rules'"
-        [class.active]="activeTab() === 'rules'"
-        (click)="activeTab.set('rules')"
+        [id]="'vc-tab-' + tab"
+        aria-controls="vc-tabpanel"
+        [attr.aria-selected]="activeTab() === tab"
+        [tabIndex]="activeTab() === tab ? 0 : -1"
+        [class.active]="activeTab() === tab"
+        [class.has-errors]="tabHasErrors(tab)"
+        [attr.aria-description]="tabHasErrors(tab) ? ('valueConstraint.tabs.containsErrors' | translate) : null"
+        (click)="selectTab(tab)"
+        (keydown)="onTabKey($event, index)"
       >
-        {{ 'valueConstraint.tabs.rules' | translate }}
+        @if (tabHasErrors(tab)) {
+        <cetp-icon name="warning" size="small" />
+        } {{ 'valueConstraint.tabs.' + tab | translate }}
       </button>
-      <button
-        type="button"
-        role="tab"
-        [attr.aria-selected]="activeTab() === 'annotations'"
-        [class.active]="activeTab() === 'annotations'"
-        (click)="activeTab.set('annotations')"
-      >
-        {{ 'valueConstraint.tabs.annotations' | translate }}
-      </button>
-      <button
-        type="button"
-        role="tab"
-        [attr.aria-selected]="activeTab() === 'metadata'"
-        [class.active]="activeTab() === 'metadata'"
-        (click)="activeTab.set('metadata')"
-      >
-        {{ 'valueConstraint.tabs.metadata' | translate }}
-      </button>
-      <button
-        type="button"
-        role="tab"
-        [attr.aria-selected]="activeTab() === 'version'"
-        [class.active]="activeTab() === 'version'"
-        (click)="activeTab.set('version')"
-      >
-        {{ 'valueConstraint.tabs.version' | translate }}
-      </button>
+      }
     </nav>
+    }
 
-    <div class="vc-panel" role="tabpanel">
-      @switch (activeTab()) { @case ('rules') {
+    <div
+      class="vc-panel"
+      [attr.role]="tabs().length > 1 ? 'tabpanel' : null"
+      [attr.tabindex]="tabs().length > 1 ? -1 : null"
+      id="vc-tabpanel"
+      [attr.aria-labelledby]="tabs().length > 1 ? 'vc-tab-' + activeTab() : null"
+    >
+      @switch (activeTab()) { @case ('rules') { @if (locked()) {
+      <p class="vc-family-current">
+        <span class="vc-field-label">{{ 'valueConstraint.datatypeFamily' | translate }}</span>
+        <span class="vc-badge">{{ 'valueConstraint.families.' + draft().family | translate }}</span>
+      </p>
+      } @else {
       <div class="vc-family-bar" role="group" [attr.aria-label]="'valueConstraint.datatypeFamily' | translate">
         <div class="vc-family-options">
           @for (fam of families; track fam) {
@@ -148,16 +170,16 @@
             class="vc-family-btn"
             [class.active]="draft().family === fam"
             [attr.aria-pressed]="draft().family === fam"
-            [disabled]="locked()"
-            (click)="requestFamilyChange(fam)"
+            (click)="requestFamilyChange(fam, $any($event.currentTarget))"
           >
             {{ 'valueConstraint.families.' + fam | translate }}
           </button>
           }
         </div>
       </div>
-
-      @switch (draft().family) { @case ('iri') {
+      } @if (draft().family === 'iri') {
+      <!-- A published revision that only composes has no flat terms, and an empty table would say it has no constraints. -->
+      @if (!locked() || draft().controlledTermSet.constraints.length || !composes()) {
       <cetp-term-picker
         class="vc-term-picker"
         [inline]="true"
@@ -165,105 +187,449 @@
         [language]="language"
         [terminologyBaseUrl]="terminologyBaseUrl()"
         [termTypes]="controlledTermTypes"
-        [constraintSet]="draft().controlledTermSet"
+        [ontologyExclusions]="false"
+        [constraintSet]="pickerConstraintSet()"
         (constraintsSelected)="onControlledTermsSelected($event)"
       />
-      } @case ('text') {
+      @if (controlledTermsError(); as message) {
+      <p class="ced-field-error" id="vc-controlledTerms-error" role="alert">{{ message }}</p>
+      } } @if (locked()) { @if (composes()) {
+      <div class="vc-composition vc-composition--readonly">
+        @if (draft().references.length) {
+        <section class="vc-composition-part" [attr.aria-label]="'valueConstraint.composition.references' | translate">
+          <h3 class="vc-composition-heading">{{ 'valueConstraint.composition.references' | translate }}</h3>
+          <ul class="vc-operand-list">
+            @for (ref of draft().references; track referenceKey(ref)) {
+            <li class="vc-operand">
+              <ng-container *ngTemplateOutlet="referenceView; context: { $implicit: ref, openable: true }" />
+            </li>
+            }
+          </ul>
+        </section>
+        } @for (group of draft().intersections; track $index) {
+        <section class="vc-composition-part vc-intersection-readonly">
+          <h3 class="vc-composition-heading">{{ 'valueConstraint.composition.allOf' | translate }}</h3>
+          <ng-container *ngTemplateOutlet="groupView; context: { $implicit: group }" />
+        </section>
+        } @if (excludes()) {
+        <section class="vc-composition-part vc-exclude-readonly">
+          <h3 class="vc-composition-heading">{{ 'valueConstraint.composition.excluding' | translate }}</h3>
+          <ul class="vc-operand-list">
+            @for (term of draft().exclude.terms; track $index) {
+            <li class="vc-operand">
+              <ng-container *ngTemplateOutlet="termView; context: { $implicit: term }" />
+            </li>
+            } @for (ref of draft().exclude.references; track referenceKey(ref)) {
+            <li class="vc-operand">
+              <ng-container *ngTemplateOutlet="referenceView; context: { $implicit: ref, openable: true }" />
+            </li>
+            } @for (group of draft().exclude.intersections; track $index) {
+            <li class="vc-operand vc-operand--group">
+              <span class="vc-operand-kind">{{ 'valueConstraint.composition.allOf' | translate }}</span>
+              <ng-container *ngTemplateOutlet="groupView; context: { $implicit: group }" />
+            </li>
+            }
+          </ul>
+        </section>
+        }
+      </div>
+      } } @else {
+      <div class="vc-composition">
+        @if (draft().references.length) {
+        <section class="vc-composition-part" [attr.aria-label]="'valueConstraint.composition.references' | translate">
+          <h3 class="vc-composition-heading">{{ 'valueConstraint.composition.references' | translate }}</h3>
+          <ul class="vc-operand-list">
+            @for (ref of draft().references; track referenceKey(ref)) {
+            <li class="vc-operand">
+              <ng-container *ngTemplateOutlet="referenceView; context: { $implicit: ref, openable: true }" />
+              <button
+                type="button"
+                class="vc-icon-btn"
+                [attr.aria-label]="'valueConstraint.composition.removeItem' | translate: { name: referenceName(ref) }"
+                [title]="'valueConstraint.composition.remove' | translate"
+                (click)="removeReference('include', $index)"
+              >
+                <cetp-icon name="close" size="small" />
+              </button>
+            </li>
+            }
+          </ul>
+        </section>
+        } @for (group of draft().intersections; track $index; let g = $index) {
+        <section
+          class="vc-intersection-card"
+          [attr.aria-label]="'valueConstraint.composition.groupLabel' | translate: { number: g + 1 }"
+        >
+          <div class="vc-intersection-header">
+            <h3 class="vc-composition-heading">{{ 'valueConstraint.composition.allOf' | translate }}</h3>
+            <button type="button" class="vc-btn" (click)="removeIntersectionGroup('include', g)">
+              {{ 'valueConstraint.composition.removeGroupShort' | translate }}
+            </button>
+          </div>
+          <p class="vc-muted">{{ 'valueConstraint.composition.allOfHint' | translate }}</p>
+          @if (group.of.length) {
+          <ul class="vc-operand-list">
+            @for (operand of group.of; track $index; let o = $index) {
+            <li class="vc-operand">
+              @if (operand.kind === 'term') {
+              <ng-container *ngTemplateOutlet="termView; context: { $implicit: operand.term }" />
+              } @else {
+              <ng-container
+                *ngTemplateOutlet="referenceView; context: { $implicit: operand.reference, openable: true }"
+              />
+              }
+              <button
+                type="button"
+                class="vc-icon-btn"
+                [attr.aria-label]="
+                  'valueConstraint.composition.removeItem'
+                    | translate
+                      : {
+                          name:
+                            operand.kind === 'term'
+                              ? constraintLabel(operand.term)
+                              : referenceName(operand.reference),
+                        }
+                "
+                [title]="'valueConstraint.composition.remove' | translate"
+                (click)="removeOperand('include', g, o)"
+              >
+                <cetp-icon name="close" size="small" />
+              </button>
+            </li>
+            }
+          </ul>
+          } @if (group.of.length < 2) {
+          <p class="ced-field-error">{{ 'valueConstraint.composition.errors.intersectionOperands' | translate }}</p>
+          }
+          <div class="vc-composition-actions">
+            <button type="button" class="vc-btn" (click)="openTermDialog({ scope: 'include', group: g })">
+              {{ 'valueConstraint.composition.chooseTerms' | translate }}
+            </button>
+            <button type="button" class="vc-btn" (click)="openReferenceDialog({ scope: 'include', group: g })">
+              {{ 'valueConstraint.composition.addReference' | translate }}
+            </button>
+          </div>
+        </section>
+        }
+        <div class="vc-composition-actions">
+          <button type="button" class="vc-btn" (click)="openReferenceDialog({ scope: 'include', group: null })">
+            {{ 'valueConstraint.composition.addReference' | translate }}
+          </button>
+          <button type="button" class="vc-btn vc-btn--quiet" (click)="addIntersectionGroup()">
+            {{ 'valueConstraint.composition.addGroup' | translate }}
+          </button>
+        </div>
+      </div>
+      <details class="vc-exclude" [open]="excludeExpanded()" (toggle)="onExcludeToggle($event)">
+        <summary>
+          <cetp-icon name="chevron-down" size="small" class="vc-exclude-disclosure" />
+          <span
+            >{{ (excludes() ? 'valueConstraint.composition.exclude.heading' :
+            'valueConstraint.composition.exclude.summary') | translate }}</span
+          >
+        </summary>
+        <div class="vc-exclude-body">
+          @if (excludes()) {
+          <ul class="vc-operand-list">
+            @for (term of draft().exclude.terms; track $index) {
+            <li class="vc-operand">
+              <ng-container *ngTemplateOutlet="termView; context: { $implicit: term }" />
+              <button
+                type="button"
+                class="vc-icon-btn"
+                [attr.aria-label]="'valueConstraint.composition.removeItem' | translate: { name: constraintLabel(term) }"
+                [title]="'valueConstraint.composition.remove' | translate"
+                (click)="removeExcludedTerm($index)"
+              >
+                <cetp-icon name="close" size="small" />
+              </button>
+            </li>
+            } @for (ref of draft().exclude.references; track referenceKey(ref)) {
+            <li class="vc-operand">
+              <ng-container *ngTemplateOutlet="referenceView; context: { $implicit: ref, openable: true }" />
+              <button
+                type="button"
+                class="vc-icon-btn"
+                [attr.aria-label]="'valueConstraint.composition.removeItem' | translate: { name: referenceName(ref) }"
+                [title]="'valueConstraint.composition.remove' | translate"
+                (click)="removeReference('exclude', $index)"
+              >
+                <cetp-icon name="close" size="small" />
+              </button>
+            </li>
+            } @for (group of draft().exclude.intersections; track $index) {
+            <li class="vc-operand vc-operand--group">
+              <span class="vc-operand-kind">{{ 'valueConstraint.composition.allOf' | translate }}</span>
+              <ng-container *ngTemplateOutlet="groupView; context: { $implicit: group }" />
+              <button
+                type="button"
+                class="vc-icon-btn"
+                [attr.aria-label]="'valueConstraint.composition.removeGroup' | translate: { number: $index + 1 }"
+                [title]="'valueConstraint.composition.remove' | translate"
+                (click)="removeIntersectionGroup('exclude', $index)"
+              >
+                <cetp-icon name="close" size="small" />
+              </button>
+            </li>
+            }
+          </ul>
+          } @else {
+          <p class="vc-muted">{{ 'valueConstraint.composition.exclude.empty' | translate }}</p>
+          }
+          <div class="vc-composition-actions">
+            <button type="button" class="vc-btn" (click)="openTermDialog({ scope: 'exclude', group: null })">
+              {{ 'valueConstraint.composition.exclude.chooseTerms' | translate }}
+            </button>
+            <button type="button" class="vc-btn" (click)="openReferenceDialog({ scope: 'exclude', group: null })">
+              {{ 'valueConstraint.composition.exclude.addReference' | translate }}
+            </button>
+          </div>
+        </div>
+      </details>
+      } } @else if (locked()) {
+      <div class="vc-settings-box vc-readonly-rules">
+        @switch (draft().family) { @case ('text') { @if (setsOptionalRules()) {
+        <dl class="identity">
+          @if (draft().minLength !== null) {
+          <dt>{{ 'fieldSettings.text.minLength' | translate }}</dt>
+          <dd>{{ draft().minLength }}</dd>
+          } @if (draft().maxLength !== null) {
+          <dt>{{ 'fieldSettings.text.maxLength' | translate }}</dt>
+          <dd>{{ draft().maxLength }}</dd>
+          } @if (draft().regex !== '') {
+          <dt>{{ 'fieldSettings.text.regex' | translate }}</dt>
+          <dd><code class="vc-regex-literal">{{ draft().regex }}</code></dd>
+          }
+        </dl>
+        } } @case ('numeric') {
+        <dl class="identity">
+          <dt>{{ 'valueConstraint.readOnly.datatype' | translate }}</dt>
+          <dd><code>{{ draft().datatype }}</code></dd>
+          @if (draft().minValue.trim()) {
+          <dt>{{ 'fieldSettings.numeric.min' | translate }}</dt>
+          <dd>{{ draft().minValue }}</dd>
+          } @if (draft().maxValue.trim()) {
+          <dt>{{ 'fieldSettings.numeric.max' | translate }}</dt>
+          <dd>{{ draft().maxValue }}</dd>
+          } @if (draft().decimalPlaces !== null) {
+          <dt>{{ 'fieldSettings.numeric.decimalPlaces' | translate }}</dt>
+          <dd>{{ draft().decimalPlaces }}</dd>
+          } @if (draft().unit.trim()) {
+          <dt>{{ 'fieldSettings.numeric.unit' | translate }}</dt>
+          <dd>{{ draft().unit }}</dd>
+          }
+        </dl>
+        } @case ('temporal') {
+        <dl class="identity">
+          <dt>{{ 'fieldSettings.temporal.type' | translate }}</dt>
+          <dd>{{ temporalKeys().type | translate }} ({{ temporalKeys().shape | translate }})</dd>
+          <dt>{{ 'fieldSettings.temporal.precision' | translate }}</dt>
+          <dd>{{ 'fieldSettings.temporal.granularity.' + draft().granularity | translate }}</dd>
+          @if (timezoneApplies()) {
+          <dt>{{ 'valueConstraint.readOnly.timezone' | translate }}</dt>
+          <dd>
+            {{ (draft().timezoneEnabled ? 'valueConstraint.readOnly.enabled' : 'valueConstraint.readOnly.disabled') |
+            translate }}
+          </dd>
+          }
+        </dl>
+        } @case ('duration') { @if (setsOptionalRules()) {
+        <dl class="identity">
+          @if (draft().coarsestGranularity; as coarsest) {
+          <dt>{{ 'fieldSettings.duration.coarsestGranularity' | translate }}</dt>
+          <dd>{{ 'fieldSettings.temporal.granularity.' + coarsest | translate }}</dd>
+          } @if (draft().finestGranularity; as finest) {
+          <dt>{{ 'fieldSettings.duration.finestGranularity' | translate }}</dt>
+          <dd>{{ 'fieldSettings.temporal.granularity.' + finest | translate }}</dd>
+          } @if (durationBounds().minValue; as bound) {
+          <dt>{{ 'fieldSettings.duration.minValue' | translate }}</dt>
+          <dd>
+            @if (bound.readable) { {{ bound.readable }} }
+            <code>{{ bound.literal }}</code>
+          </dd>
+          } @if (durationBounds().maxValue; as bound) {
+          <dt>{{ 'fieldSettings.duration.maxValue' | translate }}</dt>
+          <dd>
+            @if (bound.readable) { {{ bound.readable }} }
+            <code>{{ bound.literal }}</code>
+          </dd>
+          }
+        </dl>
+        } } @case ('boolean') {
+        <dl class="identity">
+          <dt>{{ 'valueConstraint.readOnly.datatype' | translate }}</dt>
+          <dd><code>{{ draft().datatype }}</code></dd>
+        </dl>
+        <p class="vc-boolean-note">{{ 'valueConstraint.booleanNote' | translate }}</p>
+        } } @if (!setsOptionalRules()) {
+        <p class="vc-muted">{{ 'valueConstraint.readOnly.noRules' | translate }}</p>
+        }
+      </div>
+      } @else { @switch (draft().family) { @case ('text') {
       <div class="vc-settings-box">
-        <fieldset class="vc-rule-grid" [disabled]="locked()">
-          <label>
-            {{ 'fieldSettings.text.minLength' | translate }}
-            <input
-              type="number"
-              autocomplete="off"
-              spellcheck="false"
-              min="0"
-              step="1"
-              [value]="draft().minLength ?? ''"
-              (input)="onNumberInput('minLength', $any($event.target).value)"
-            />
-          </label>
-          <label>
-            {{ 'fieldSettings.text.maxLength' | translate }}
-            <input
-              type="number"
-              autocomplete="off"
-              spellcheck="false"
-              min="0"
-              step="1"
-              [value]="draft().maxLength ?? ''"
-              (input)="onNumberInput('maxLength', $any($event.target).value)"
-            />
-          </label>
-          <label class="vc-wide">
-            {{ 'fieldSettings.text.regex' | translate }}
-            <input
-              type="text"
-              autocomplete="off"
-              spellcheck="false"
-              [value]="draft().regex"
-              [placeholder]="'fieldSettings.text.regexPlaceholder' | translate"
-              (input)="onTextField('regex', $any($event.target).value)"
-            />
-          </label>
+        <fieldset class="vc-rule-grid">
+          <div class="vc-rule-cell">
+            <label>
+              {{ 'fieldSettings.text.minLength' | translate }}
+              <input
+                id="vc-minLength"
+                type="number"
+                autocomplete="off"
+                spellcheck="false"
+                min="0"
+                step="1"
+                [value]="draft().minLength ?? ''"
+                [attr.aria-invalid]="errorFor('minLength') ? 'true' : null"
+                [attr.aria-describedby]="errorFor('minLength') ? 'vc-minLength-error' : null"
+                (input)="onNumberInput('minLength', $any($event.target).value)"
+              />
+            </label>
+            @if (errorFor('minLength'); as message) {
+            <p class="ced-field-error" id="vc-minLength-error" role="alert">{{ message }}</p>
+            }
+          </div>
+          <div class="vc-rule-cell">
+            <label>
+              {{ 'fieldSettings.text.maxLength' | translate }}
+              <input
+                id="vc-maxLength"
+                type="number"
+                autocomplete="off"
+                spellcheck="false"
+                min="0"
+                step="1"
+                [value]="draft().maxLength ?? ''"
+                [attr.aria-invalid]="errorFor('maxLength') ? 'true' : null"
+                [attr.aria-describedby]="errorFor('maxLength') ? 'vc-maxLength-error' : null"
+                (input)="onNumberInput('maxLength', $any($event.target).value)"
+              />
+            </label>
+            @if (errorFor('maxLength'); as message) {
+            <p class="ced-field-error" id="vc-maxLength-error" role="alert">{{ message }}</p>
+            }
+          </div>
+          <div class="vc-rule-cell vc-wide">
+            <label>
+              {{ 'fieldSettings.text.regex' | translate }}
+              <!-- A text area keeps a pattern's line breaks, which a one-line input would drop. -->
+              <textarea
+                id="vc-regex"
+                class="vc-regex"
+                autocomplete="off"
+                spellcheck="false"
+                [rows]="regexRows()"
+                [value]="draft().regex"
+                [placeholder]="'fieldSettings.text.regexPlaceholder' | translate"
+                [attr.aria-invalid]="errorFor('regex') ? 'true' : null"
+                [attr.aria-describedby]="errorFor('regex') ? 'vc-regex-error' : null"
+                (input)="onTextField('regex', $any($event.target).value)"
+              ></textarea>
+            </label>
+            @if (errorFor('regex'); as message) {
+            <p class="ced-field-error" id="vc-regex-error" role="alert">{{ message }}</p>
+            }
+          </div>
         </fieldset>
       </div>
       } @case ('numeric') {
       <div class="vc-settings-box">
-        <fieldset class="vc-rule-grid" [disabled]="locked()">
-          <label>
-            {{ 'fieldSettings.numeric.datatype' | translate }}
-            <select [value]="draft().datatype" (change)="onNumericDatatypeChange($any($event.target).value)">
-              @for (type of numericTypes; track type) {
-              <option [value]="type">{{ type }}</option>
-              }
-            </select>
-          </label>
-          <label>
-            {{ 'fieldSettings.numeric.min' | translate }}
-            <input
-              type="text"
-              inputmode="decimal"
-              autocomplete="off"
-              spellcheck="false"
-              [value]="draft().minValue"
-              (input)="onTextField('minValue', $any($event.target).value)"
-            />
-          </label>
-          <label>
-            {{ 'fieldSettings.numeric.max' | translate }}
-            <input
-              type="text"
-              inputmode="decimal"
-              autocomplete="off"
-              spellcheck="false"
-              [value]="draft().maxValue"
-              (input)="onTextField('maxValue', $any($event.target).value)"
-            />
-          </label>
-          <label>
-            {{ 'fieldSettings.numeric.decimalPlaces' | translate }}
-            <input
-              type="number"
-              autocomplete="off"
-              spellcheck="false"
-              min="0"
-              step="1"
-              [value]="draft().decimalPlaces ?? ''"
-              (input)="onNumberInput('decimalPlaces', $any($event.target).value)"
-            />
-          </label>
-          <label>
-            {{ 'fieldSettings.numeric.unit' | translate }}
-            <input
-              type="text"
-              autocomplete="off"
-              spellcheck="false"
-              [value]="draft().unit"
-              [placeholder]="'fieldSettings.numeric.unitPlaceholder' | translate"
-              (input)="onTextField('unit', $any($event.target).value)"
-            />
-          </label>
+        <fieldset class="vc-rule-grid">
+          <div class="vc-rule-cell">
+            <label>
+              {{ 'fieldSettings.numeric.datatype' | translate }}
+              <select
+                id="vc-datatype"
+                [attr.aria-invalid]="errorFor('datatype') ? 'true' : null"
+                [attr.aria-describedby]="errorFor('datatype') ? 'vc-datatype-error' : null"
+                (change)="onNumericDatatypeChange($any($event.target).value)"
+              >
+                @for (type of numericTypes; track type) {
+                <option [value]="type" [selected]="type === draft().datatype">{{ type }}</option>
+                }
+              </select>
+            </label>
+            @if (errorFor('datatype'); as message) {
+            <p class="ced-field-error" id="vc-datatype-error" role="alert">{{ message }}</p>
+            }
+          </div>
+          <div class="vc-rule-cell">
+            <label>
+              {{ 'fieldSettings.numeric.min' | translate }}
+              <input
+                id="vc-minValue"
+                type="text"
+                inputmode="decimal"
+                autocomplete="off"
+                spellcheck="false"
+                [value]="draft().minValue"
+                [attr.aria-invalid]="errorFor('minValue') ? 'true' : null"
+                [attr.aria-describedby]="errorFor('minValue') ? 'vc-minValue-error' : null"
+                (input)="onTextField('minValue', $any($event.target).value)"
+              />
+            </label>
+            @if (errorFor('minValue'); as message) {
+            <p class="ced-field-error" id="vc-minValue-error" role="alert">{{ message }}</p>
+            }
+          </div>
+          <div class="vc-rule-cell">
+            <label>
+              {{ 'fieldSettings.numeric.max' | translate }}
+              <input
+                id="vc-maxValue"
+                type="text"
+                inputmode="decimal"
+                autocomplete="off"
+                spellcheck="false"
+                [value]="draft().maxValue"
+                [attr.aria-invalid]="errorFor('maxValue') ? 'true' : null"
+                [attr.aria-describedby]="errorFor('maxValue') ? 'vc-maxValue-error' : null"
+                (input)="onTextField('maxValue', $any($event.target).value)"
+              />
+            </label>
+            @if (errorFor('maxValue'); as message) {
+            <p class="ced-field-error" id="vc-maxValue-error" role="alert">{{ message }}</p>
+            }
+          </div>
+          <div class="vc-rule-cell">
+            <label>
+              {{ 'fieldSettings.numeric.decimalPlaces' | translate }}
+              <input
+                id="vc-decimalPlaces"
+                type="number"
+                autocomplete="off"
+                spellcheck="false"
+                min="0"
+                step="1"
+                [value]="draft().decimalPlaces ?? ''"
+                [attr.aria-invalid]="errorFor('decimalPlaces') ? 'true' : null"
+                [attr.aria-describedby]="errorFor('decimalPlaces') ? 'vc-decimalPlaces-error' : null"
+                (input)="onNumberInput('decimalPlaces', $any($event.target).value)"
+              />
+            </label>
+            @if (errorFor('decimalPlaces'); as message) {
+            <p class="ced-field-error" id="vc-decimalPlaces-error" role="alert">{{ message }}</p>
+            }
+          </div>
+          <div class="vc-rule-cell">
+            <label>
+              {{ 'fieldSettings.numeric.unit' | translate }}
+              <input
+                id="vc-unit"
+                type="text"
+                autocomplete="off"
+                spellcheck="false"
+                [value]="draft().unit"
+                [placeholder]="'fieldSettings.numeric.unitPlaceholder' | translate"
+                [attr.aria-invalid]="errorFor('unit') ? 'true' : null"
+                [attr.aria-describedby]="errorFor('unit') ? 'vc-unit-error' : null"
+                (input)="onTextField('unit', $any($event.target).value)"
+              />
+            </label>
+            @if (errorFor('unit'); as message) {
+            <p class="ced-field-error" id="vc-unit-error" role="alert">{{ message }}</p>
+            }
+          </div>
         </fieldset>
       </div>
       } @case ('temporal') {
@@ -272,108 +638,146 @@
           [type]="temporalDatatype()"
           [granularity]="draft().granularity"
           [timezoneEnabled]="!!draft().timezoneEnabled"
-          [locked]="locked()"
+          [errors]="fieldErrors()"
           (typeChange)="onTemporalDatatypeChange($event)"
           (granularityChange)="onTemporalGranularityChange($event)"
           (timezoneChange)="onTimezoneChange($event)"
         />
+        @for (setting of temporalSettings; track setting) { @if (errorFor(setting); as message) {
+        <p class="ced-field-error" [id]="'vc-' + setting + '-error'" role="alert">{{ message }}</p>
+        } }
       </div>
       } @case ('duration') {
       <div class="vc-settings-box">
-        <fieldset class="vc-rule-grid" [disabled]="locked()">
-          <label>
-            {{ 'fieldSettings.duration.coarsestGranularity' | translate }}
-            <select
-              [value]="draft().coarsestGranularity ?? ''"
-              (change)="onDurationEndpointChange('coarsestGranularity', $any($event.target).value)"
-            >
-              <option value="">{{ 'fieldSettings.duration.unrestricted' | translate }}</option>
-              @for (unit of durationUnits; track unit) {
-              <option [value]="unit">{{ 'fieldSettings.temporal.granularity.' + unit | translate }}</option>
-              }
-            </select>
-          </label>
-          <label>
-            {{ 'fieldSettings.duration.finestGranularity' | translate }}
-            <select
-              [value]="draft().finestGranularity ?? ''"
-              (change)="onDurationEndpointChange('finestGranularity', $any($event.target).value)"
-            >
-              <option value="">{{ 'fieldSettings.duration.unrestricted' | translate }}</option>
-              @for (unit of durationUnits; track unit) {
-              <option [value]="unit">{{ 'fieldSettings.temporal.granularity.' + unit | translate }}</option>
-              }
-            </select>
-          </label>
+        <fieldset class="vc-rule-grid">
+          @for (endpoint of durationEndpoints; track endpoint) { @let error = errorFor(endpoint);
+          <div class="vc-rule-cell">
+            <label>
+              {{ ('fieldSettings.duration.' + endpoint) | translate }}
+              <select
+                [id]="'vc-' + endpoint"
+                [attr.aria-invalid]="error ? 'true' : null"
+                [attr.aria-describedby]="error ? 'vc-' + endpoint + '-error' : null"
+                (change)="onDurationEndpointChange(endpoint, $any($event.target).value)"
+              >
+                <option value="" [selected]="!draft()[endpoint]">
+                  {{ 'fieldSettings.duration.unrestricted' | translate }}
+                </option>
+                @for (unit of durationUnits; track unit) {
+                <option [value]="unit" [selected]="unit === draft()[endpoint]">
+                  {{ 'fieldSettings.temporal.granularity.' + unit | translate }}
+                </option>
+                }
+              </select>
+            </label>
+            @if (error) {
+            <p class="ced-field-error" [id]="'vc-' + endpoint + '-error'" role="alert">{{ error }}</p>
+            }
+          </div>
+          }
         </fieldset>
         <cevcd-duration-input
+          id="vc-minValue"
           [label]="'fieldSettings.duration.minValue' | translate"
-          [locked]="locked()"
           [value]="draft().durationMin"
           [draft]="durationDrafts().minValue"
+          [describedBy]="errorFor('minValue') ? 'vc-minValue-error' : null"
           (invalidDraft)="setDurationDraft('minValue', $event)"
           (changed)="onDurationBoundChange('minValue', $event)"
         />
+        @if (errorFor('minValue'); as message) {
+        <p class="ced-field-error" id="vc-minValue-error" role="alert">{{ message }}</p>
+        }
         <cevcd-duration-input
+          id="vc-maxValue"
           [label]="'fieldSettings.duration.maxValue' | translate"
-          [locked]="locked()"
           [value]="draft().durationMax"
           [draft]="durationDrafts().maxValue"
+          [describedBy]="errorFor('maxValue') ? 'vc-maxValue-error' : null"
           (invalidDraft)="setDurationDraft('maxValue', $event)"
           (changed)="onDurationBoundChange('maxValue', $event)"
         />
+        @if (errorFor('maxValue'); as message) {
+        <p class="ced-field-error" id="vc-maxValue-error" role="alert">{{ message }}</p>
+        }
       </div>
       } @case ('boolean') {
       <p class="vc-boolean-note">{{ 'valueConstraint.booleanNote' | translate }}</p>
-      } } } @case ('annotations') {
+      } } } } @case ('annotations') {
       <div class="vc-settings-box vc-annotations">
-        @for (ann of draft().annotations; track $index) {
-        <div class="vc-annotation-row">
-          <input
-            type="text"
-            autocomplete="off"
-            spellcheck="false"
-            [disabled]="locked()"
-            [value]="ann.name"
-            [placeholder]="'valueConstraint.annotations.keyPlaceholder' | translate"
-            [attr.aria-label]="'valueConstraint.annotations.key' | translate"
-            (input)="updateAnnotation($index, { name: $any($event.target).value })"
-          />
-          <select
-            [disabled]="locked()"
-            [value]="ann.kind"
-            [attr.aria-label]="'valueConstraint.annotations.kind' | translate"
-            (change)="updateAnnotation($index, { kind: $any($event.target).value })"
-          >
-            <option value="literal">{{ 'valueConstraint.annotations.literal' | translate }}</option>
-            <option value="iri">{{ 'valueConstraint.annotations.iri' | translate }}</option>
-          </select>
-          <input
-            type="text"
-            autocomplete="off"
-            spellcheck="false"
-            [disabled]="locked()"
-            [value]="ann.value"
-            [placeholder]="'valueConstraint.annotations.valuePlaceholder' | translate"
-            [attr.aria-label]="'valueConstraint.annotations.value' | translate"
-            (input)="updateAnnotation($index, { value: $any($event.target).value })"
-          />
-          @if (!locked()) {
-          <button type="button" class="vc-btn" (click)="removeAnnotation($index)">
-            {{ 'valueConstraint.annotations.remove' | translate }}
-          </button>
+        @if (locked()) { @if (draft().annotations.length) {
+        <dl class="vc-annotation-list">
+          @for (ann of draft().annotations; track $index) {
+          <dt>{{ ann.name }}</dt>
+          <dd>
+            <span class="vc-badge"
+              >{{ (ann.kind === 'iri' ? 'valueConstraint.annotations.iri' : 'valueConstraint.annotations.literal') |
+              translate }}</span
+            >
+            <span class="vc-annotation-value">{{ ann.value }}</span>
+          </dd>
+          }
+        </dl>
+        } @else {
+        <p class="vc-muted">{{ 'valueConstraint.annotations.empty' | translate }}</p>
+        } } @else { @for (ann of draft().annotations; track $index) { @let nameError = errorFor('annotation-' + $index +
+        '-name'); @let valueError = errorFor('annotation-' + $index + '-value');
+        <div class="vc-annotation">
+          <div class="vc-annotation-row">
+            <input
+              type="text"
+              autocomplete="off"
+              spellcheck="false"
+              [id]="'vc-annotation-' + $index + '-name'"
+              [value]="ann.name"
+              [placeholder]="'valueConstraint.annotations.keyPlaceholder' | translate"
+              [attr.aria-label]="'valueConstraint.annotations.key' | translate"
+              [attr.aria-invalid]="nameError ? 'true' : null"
+              [attr.aria-describedby]="nameError ? 'vc-annotation-' + $index + '-name-error' : null"
+              (input)="updateAnnotation($index, { name: $any($event.target).value })"
+            />
+            <select
+              [value]="ann.kind"
+              [attr.aria-label]="'valueConstraint.annotations.kind' | translate"
+              (change)="updateAnnotation($index, { kind: $any($event.target).value })"
+            >
+              <option value="literal">{{ 'valueConstraint.annotations.literal' | translate }}</option>
+              <option value="iri">{{ 'valueConstraint.annotations.iri' | translate }}</option>
+            </select>
+            <input
+              type="text"
+              autocomplete="off"
+              spellcheck="false"
+              [id]="'vc-annotation-' + $index + '-value'"
+              [value]="ann.value"
+              [placeholder]="'valueConstraint.annotations.valuePlaceholder' | translate"
+              [attr.aria-label]="'valueConstraint.annotations.value' | translate"
+              [attr.aria-invalid]="valueError ? 'true' : null"
+              [attr.aria-describedby]="valueError ? 'vc-annotation-' + $index + '-value-error' : null"
+              (input)="updateAnnotation($index, { value: $any($event.target).value })"
+            />
+            <button type="button" class="vc-btn vc-annotation-remove" (click)="removeAnnotation($index)">
+              {{ 'valueConstraint.annotations.remove' | translate }}
+            </button>
+          </div>
+          @if (nameError) {
+          <p class="ced-field-error" [id]="'vc-annotation-' + $index + '-name-error'" role="alert">{{ nameError }}</p>
+          } @if (valueError) {
+          <p class="ced-field-error" [id]="'vc-annotation-' + $index + '-value-error'" role="alert">{{ valueError }}</p>
           }
         </div>
         } @empty {
         <p class="vc-muted">{{ 'valueConstraint.annotations.empty' | translate }}</p>
-        } @if (!locked()) {
+        }
         <div>
-          <button type="button" class="vc-btn" (click)="addAnnotation()">
+          <button type="button" class="vc-btn vc-annotation-add" (click)="addAnnotation()">
             {{ 'valueConstraint.annotations.add' | translate }}
           </button>
         </div>
         }
       </div>
+      } @case ('preview') {
+      <cevcd-expansion-preview [state]="preview" />
       } @case ('metadata') {
       <div class="vc-settings-box vc-metadata-panel">
         <dl class="identity">
@@ -385,30 +789,54 @@
           <dd>{{ draft().createdOn || ('valueConstraint.metadata.none' | translate) }}</dd>
           <dt>{{ 'valueConstraint.metadata.lastUpdatedOn' | translate }}</dt>
           <dd>{{ draft().lastUpdatedOn || ('valueConstraint.metadata.none' | translate) }}</dd>
+          @if (locked()) {
+          <dt>{{ 'valueConstraint.metadata.identifier' | translate }}</dt>
+          <dd>{{ draft().schemaIdentifier || ('valueConstraint.metadata.none' | translate) }}</dd>
+          <dt>{{ 'valueConstraint.metadata.language' | translate }}</dt>
+          <dd>{{ draft().language || ('valueConstraint.metadata.none' | translate) }}</dd>
+          }
         </dl>
-        <fieldset class="vc-rule-grid" [disabled]="locked()">
-          <label>
-            {{ 'valueConstraint.metadata.identifier' | translate }}
-            <input
-              type="text"
-              autocomplete="off"
-              spellcheck="false"
-              [value]="draft().schemaIdentifier"
-              (input)="onTextField('schemaIdentifier', $any($event.target).value)"
-            />
-          </label>
-          <label>
-            {{ 'valueConstraint.metadata.language' | translate }}
-            <input
-              type="text"
-              autocomplete="off"
-              spellcheck="false"
-              [value]="draft().language"
-              [placeholder]="'valueConstraint.metadata.languagePlaceholder' | translate"
-              (input)="onTextField('language', $any($event.target).value)"
-            />
-          </label>
+        @if (!locked()) {
+        <fieldset class="vc-rule-grid">
+          <div class="vc-rule-cell">
+            <label>
+              {{ 'valueConstraint.metadata.identifier' | translate }}
+              <input
+                id="vc-schemaIdentifier"
+                type="text"
+                autocomplete="off"
+                spellcheck="false"
+                [value]="draft().schemaIdentifier"
+                [attr.aria-invalid]="errorFor('schemaIdentifier') ? 'true' : null"
+                [attr.aria-describedby]="errorFor('schemaIdentifier') ? 'vc-schemaIdentifier-error' : null"
+                (input)="onTextField('schemaIdentifier', $any($event.target).value)"
+              />
+            </label>
+            @if (errorFor('schemaIdentifier'); as message) {
+            <p class="ced-field-error" id="vc-schemaIdentifier-error" role="alert">{{ message }}</p>
+            }
+          </div>
+          <div class="vc-rule-cell">
+            <label>
+              {{ 'valueConstraint.metadata.language' | translate }}
+              <input
+                id="vc-language"
+                type="text"
+                autocomplete="off"
+                spellcheck="false"
+                [value]="draft().language"
+                [placeholder]="'valueConstraint.metadata.languagePlaceholder' | translate"
+                [attr.aria-invalid]="errorFor('language') ? 'true' : null"
+                [attr.aria-describedby]="errorFor('language') ? 'vc-language-error' : null"
+                (input)="onTextField('language', $any($event.target).value)"
+              />
+            </label>
+            @if (errorFor('language'); as message) {
+            <p class="ced-field-error" id="vc-language-error" role="alert">{{ message }}</p>
+            }
+          </div>
         </fieldset>
+        }
       </div>
       } @case ('version') {
       <div class="vc-settings-box">
@@ -427,7 +855,9 @@
           }
         </dl>
       </div>
-      } }
+      @if (diffTarget(); as target) {
+      <cevcd-version-diff [state]="versionDiff" [target]="target" />
+      } } }
     </div>
   </section>
 
@@ -452,5 +882,180 @@
       </button>
     </div>
   </dialog>
+  } @if (referenceTarget(); as target) {
+  <dialog
+    #referenceDialog
+    class="vc-confirm-dialog vc-reference-dialog"
+    aria-labelledby="vc-reference-dialog-title"
+    (cancel)="closeReferenceDialog()"
+  >
+    <h3 id="vc-reference-dialog-title">
+      {{ (target.scope === 'exclude' && target.group === null ? 'valueConstraint.composition.dialog.excludeTitle' :
+      'valueConstraint.composition.dialog.referenceTitle') | translate }}
+    </h3>
+    @if (searchValueConstraints()) {
+    <label class="vc-field-label" for="vc-reference-search"
+      >{{ 'valueConstraint.composition.dialog.search' | translate }}</label
+    >
+    <div class="vc-reference-search">
+      <input
+        id="vc-reference-search"
+        type="search"
+        autocomplete="off"
+        spellcheck="false"
+        [value]="referenceQuery()"
+        [placeholder]="'valueConstraint.composition.dialog.searchPlaceholder' | translate"
+        (input)="referenceQuery.set($any($event.target).value)"
+        (keydown.enter)="runReferenceSearch(); $event.preventDefault()"
+      />
+      <button type="button" class="vc-btn" (click)="runReferenceSearch()">
+        {{ 'valueConstraint.composition.dialog.searchAction' | translate }}
+      </button>
+    </div>
+    <p class="vc-muted vc-reference-status" role="status">
+      @switch (referenceSearchState()) { @case ('searching') { {{ 'valueConstraint.composition.dialog.searching' |
+      translate }} } @case ('failed') { {{ 'valueConstraint.composition.dialog.searchFailed' | translate }} } @case
+      ('done') { @if (!referenceResults().length) { {{ 'valueConstraint.composition.dialog.noResults' | translate }} } }
+      }
+    </p>
+    @if (referenceResults().length) {
+    <ul class="vc-reference-results">
+      @for (candidate of referenceResults(); track referenceKey(candidate.summary)) {
+      <li class="vc-reference-result" [class.vc-reference-result--unavailable]="candidate.unavailable !== null">
+        <ng-container *ngTemplateOutlet="referenceView; context: { $implicit: candidate.summary }" />
+        @if (candidate.unavailable; as reason) {
+        <span class="vc-muted vc-reference-reason"
+          >{{ 'valueConstraint.composition.errors.' + reason | translate }}</span
+        >
+        } @else {
+        <button
+          type="button"
+          class="vc-btn"
+          [attr.aria-label]="
+            'valueConstraint.composition.dialog.selectItem'
+              | translate: { name: candidate.summary.name || candidate.summary.id, version: candidate.summary.version }
+          "
+          (click)="chooseReference(candidate)"
+        >
+          {{ 'valueConstraint.composition.dialog.select' | translate }}
+        </button>
+        }
+      </li>
+      }
+    </ul>
+    } } @else {
+    <p class="vc-muted">{{ 'valueConstraint.composition.dialog.manualHint' | translate }}</p>
+    <div class="vc-rule-grid vc-reference-manual">
+      <label>
+        {{ 'valueConstraint.composition.dialog.id' | translate }}
+        <input
+          type="url"
+          autocomplete="off"
+          spellcheck="false"
+          [value]="manualReferenceId()"
+          [attr.aria-invalid]="referenceErrorKey() ? 'true' : null"
+          [attr.aria-describedby]="referenceErrorKey() ? 'vc-reference-error' : null"
+          (input)="manualReferenceId.set($any($event.target).value); referenceErrorKey.set(null)"
+        />
+      </label>
+      <label>
+        {{ 'valueConstraint.composition.dialog.version' | translate }}
+        <input
+          type="text"
+          autocomplete="off"
+          spellcheck="false"
+          [value]="manualReferenceVersion()"
+          [placeholder]="'valueConstraint.composition.dialog.versionPlaceholder' | translate"
+          (input)="manualReferenceVersion.set($any($event.target).value); referenceErrorKey.set(null)"
+          (keydown.enter)="addManualReference(); $event.preventDefault()"
+        />
+      </label>
+    </div>
+    } @if (referenceErrorKey(); as key) {
+    <p class="ced-field-error" id="vc-reference-error" role="alert">{{ key | translate }}</p>
+    }
+    <div class="vc-dialog-actions">
+      <button type="button" class="vc-btn" (click)="closeReferenceDialog()">
+        {{ 'valueConstraint.composition.dialog.cancel' | translate }}
+      </button>
+      @if (!searchValueConstraints()) {
+      <button type="button" class="vc-btn vc-btn-primary" (click)="addManualReference()">
+        {{ 'valueConstraint.composition.dialog.add' | translate }}
+      </button>
+      }
+    </div>
+  </dialog>
+  } @if (termTarget(); as target) {
+  <dialog
+    #termDialog
+    class="vc-confirm-dialog vc-term-dialog"
+    aria-labelledby="vc-term-dialog-title"
+    (cancel)="closeTermDialog()"
+  >
+    <h3 id="vc-term-dialog-title">
+      {{ (target.group !== null ? 'valueConstraint.composition.dialog.groupTermsTitle' :
+      'valueConstraint.composition.dialog.excludeTermsTitle') | translate }}
+    </h3>
+    <cetp-term-picker
+      class="vc-term-picker"
+      [language]="language"
+      [terminologyBaseUrl]="terminologyBaseUrl()"
+      [termTypes]="controlledTermTypes"
+      [ontologyExclusions]="false"
+      [inactivePolicy]="false"
+      [constraintSet]="termDialogSet()"
+      (constraintsSelected)="onTermDialogSelected($event)"
+      (cancelled)="closeTermDialog()"
+    />
+  </dialog>
   }
 </div>
+
+<ng-template #termView let-term>
+  <span class="vc-operand-kind">{{ constraintKind(term) | translate }}</span>
+  <span class="vc-operand-label">{{ constraintLabel(term) }}</span>
+</ng-template>
+
+<ng-template #referenceView let-ref let-openable="openable">
+  <span class="vc-reference-identity">
+    <cetp-icon class="vc-reference-icon" name="field-multi-list" size="small" />
+    <span class="vc-reference-text">
+      <span class="vc-visually-hidden">{{ 'valueConstraint.composition.referenceKind' | translate }}</span>
+      <span class="vc-operand-label vc-reference-name" [title]="ref.id">{{ referenceName(ref) }}</span>
+      @if (referenceDescription(ref); as description) {
+      <span class="vc-reference-description" [title]="description">{{ description }}</span>
+      }
+    </span>
+    <span class="vc-reference-end">
+      <span class="vc-reference-meta"
+        >{{ ref.version }}@if (referenceStatusKey(ref); as status) {<span aria-hidden="true"> · </span>{{ status |
+        translate }}}</span
+      >
+      @if (openable && openValueConstraint()) {
+      <button
+        type="button"
+        class="vc-icon-btn vc-reference-open"
+        [attr.aria-label]="'valueConstraint.composition.openTitle' | translate"
+        [title]="'valueConstraint.composition.openTitle' | translate"
+        (click)="openReference(ref)"
+      >
+        <cetp-icon name="external" size="small" />
+      </button>
+      }
+    </span>
+  </span>
+</ng-template>
+
+<ng-template #groupView let-group>
+  <ul class="vc-operand-list vc-operand-list--inline">
+    @for (operand of group.of; track $index) {
+    <li class="vc-operand">
+      @if (operand.kind === 'term') {
+      <ng-container *ngTemplateOutlet="termView; context: { $implicit: operand.term }" />
+      } @else {
+      <ng-container *ngTemplateOutlet="referenceView; context: { $implicit: operand.reference, openable: true }" />
+      }
+    </li>
+    }
+  </ul>
+</ng-template>

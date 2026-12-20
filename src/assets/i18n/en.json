@@ -197,7 +197,6 @@
     "actionNeedsTerm": "Choose an individual term for the action.",
     "typeNotEnabled": "This term type is not enabled.",
     "outsideFieldVocabulary": "Choose a term from the field vocabulary.",
-    "positionNotWhole": "Use a non-negative whole number for the result position.",
     "actionNeedsSource": "Choose a constraint with a source identifier for this action.",
     "alreadyInTable": "This selection is already in the table.",
     "serverAnswered": "The terminology server answered {{status}}.",
@@ -265,7 +264,24 @@
     "removeAction": "Remove action {{number}}",
     "added": "Added {{label}}.",
     "removed": "Removed {{label}}.",
-    "actionRemoved": "Removed action {{number}}."
+    "actionRemoved": "Removed action {{number}}.",
+    "branchScope": {
+      "label": "Branch scope",
+      "isA": "Include root and descendants",
+      "descendantOf": "Descendants only (exclude root)",
+      "descendantLeaf": "Leaf terms only"
+    },
+    "branchScopeBadge": {
+      "descendantOf": "Descendants only",
+      "descendantLeaf": "Leaf terms only"
+    },
+    "includeInactive": "Include retired / obsolete terms",
+    "includeInactiveHint": "Admit terms their source marks as obsolete or retired.",
+    "includesInactive": "Includes retired / obsolete terms",
+    "obsoleteWarning": {
+      "one": "{{labels}} is marked obsolete, and this constraint excludes obsolete terms.",
+      "many": "{{labels}} are marked obsolete, and this constraint excludes obsolete terms."
+    }
   },
   "property": {
     "details": "Property details",
@@ -293,6 +309,10 @@
       "one": "{{count}} error — fix before saving",
       "many": "{{count}} errors — fix before saving"
     },
+    "warningSummary": {
+      "one": "{{count}} warning — warnings do not block saving",
+      "many": "{{count}} warnings — warnings do not block saving"
+    },
     "inspectionSummary": "Validation issues ({{count}})"
   },
   "fieldTypes": {
@@ -314,7 +334,7 @@
       "regexPlaceholder": "e.g., ^[A-Z]+$"
     },
     "numeric": {
-      "datatype": "Value constraint type",
+      "datatype": "Datatype",
       "min": "Minimum value",
       "max": "Maximum value",
       "decimalPlaces": "Decimal places",
@@ -377,16 +397,32 @@
     "tabs": {
       "label": "Value constraint sections",
       "rules": "Constraint",
+      "preview": "Preview",
       "annotations": "Annotations",
       "metadata": "Metadata",
-      "version": "Version"
+      "version": "Version",
+      "containsErrors": "Contains errors"
     },
     "booleanNote": "This value constraint permits Boolean (true or false) values. A default value can be configured at the field level.",
     "errors": {
       "nameRequired": "Enter a name for this value constraint.",
-      "emptyControlledTerms": "Select at least one controlled-term source."
+      "emptyControlledTerms": "Select at least one controlled-term source.",
+      "invalidControlledTerms": "Correct or remove the invalid constraint in the table before saving.",
+      "wholeNumber": "Enter a whole number of 0 or more.",
+      "lengthOrder": "The maximum length must not be less than the minimum length.",
+      "number": "Enter a number, such as 12 or 0.5.",
+      "valueOrder": "The maximum value must not be less than the minimum value.",
+      "numberType": "This value does not fit the selected value constraint type.",
+      "regex": "Enter a valid regular expression.",
+      "patternEvaluation": "The regular expression could not be checked within the allowed time or browser resources. Simplify it and try again.",
+      "granularityOrder": "The finest granularity must not be coarser than the coarsest granularity.",
+      "durationOrder": "The maximum duration must not be less than the minimum duration.",
+      "durationIncomparable": "The minimum and maximum durations cannot be compared, because a month has no fixed number of days. State both in years and months, or both in days and smaller units.",
+      "invalidRules": "These rules cannot be saved. Check the values entered."
     },
     "annotations": {
+      "rowKey": "Annotation {{number}} property",
+      "rowValue": "Annotation {{number}} value",
       "key": "Annotation property",
       "keyPlaceholder": "Property IRI or CURIE",
       "kind": "Annotation value kind",
@@ -417,6 +453,164 @@
       "body": "Switching to {{family}} clears the rules entered for the current value constraint type.",
       "cancel": "Keep current type",
       "confirm": "Switch value constraint type"
+    },
+    "readOnly": {
+      "untitled": "Untitled value constraint",
+      "datatype": "Datatype",
+      "temporalShape": {
+        "date": "YYYY-MM-DD",
+        "time": "hh:mm:ss",
+        "dateTime": "YYYY-MM-DDThh:mm:ss"
+      },
+      "timezone": "Timezone",
+      "enabled": "Enabled",
+      "disabled": "Disabled",
+      "durationAmount": {
+        "year": {
+          "one": "{{count}} year",
+          "many": "{{count}} years"
+        },
+        "month": {
+          "one": "{{count}} month",
+          "many": "{{count}} months"
+        },
+        "day": {
+          "one": "{{count}} day",
+          "many": "{{count}} days"
+        },
+        "hour": {
+          "one": "{{count}} hour",
+          "many": "{{count}} hours"
+        },
+        "minute": {
+          "one": "{{count}} minute",
+          "many": "{{count}} minutes"
+        },
+        "second": {
+          "one": "{{count}} second",
+          "many": "{{count}} seconds"
+        }
+      },
+      "negativeDuration": "minus {{amount}}",
+      "noRules": "No optional rules are set."
+    },
+    "composition": {
+      "references": "Referenced value constraints",
+      "referenceKind": "value constraint",
+      "sharedReference": "Shared value constraint",
+      "privateReference": "Private value constraint",
+      "openTitle": "Open the value constraint",
+      "addReference": "Reference value constraint…",
+      "addGroup": "Add intersection group…",
+      "allOf": "All of:",
+      "allOfHint": "Admits only the terms that every operand admits.",
+      "excluding": "Excluding:",
+      "groupLabel": "Intersection group {{number}}",
+      "removeGroup": "Remove intersection group {{number}}",
+      "removeGroupShort": "Remove group",
+      "chooseTerms": "Choose terms…",
+      "remove": "Remove",
+      "removeItem": "Remove {{name}}",
+      "exclude": {
+        "summary": "Exclude terms or value constraints…",
+        "heading": "Excluded terms and value constraints",
+        "empty": "Nothing is excluded.",
+        "chooseTerms": "Choose excluded terms…",
+        "addReference": "Exclude value constraint…"
+      },
+      "dialog": {
+        "referenceTitle": "Reference a published value constraint",
+        "excludeTitle": "Exclude a published value constraint",
+        "groupTermsTitle": "Choose the terms of the intersection group",
+        "excludeTermsTitle": "Choose excluded terms",
+        "search": "Search published value constraints",
+        "searchPlaceholder": "Value constraint name",
+        "searchAction": "Search",
+        "searching": "Searching…",
+        "searchFailed": "The search failed. Try again.",
+        "noResults": "No value constraints match.",
+        "select": "Select",
+        "selectItem": "Select {{name}}, version {{version}}",
+        "manualHint": "Enter the IRI and exact version of a published controlled-term value constraint.",
+        "id": "Value constraint IRI",
+        "version": "Version",
+        "versionPlaceholder": "e.g. 1.0.0",
+        "add": "Add reference",
+        "cancel": "Cancel"
+      },
+      "errors": {
+        "intersectionOperands": "An intersection group needs at least two operands.",
+        "selfReference": "A value constraint cannot reference itself.",
+        "notPublished": "Only a published revision can be referenced.",
+        "notCoded": "Only a controlled-term value constraint can be referenced.",
+        "duplicate": "This revision is already listed.",
+        "invalidId": "Enter a value constraint IRI, such as https://repo.metadatacenter.org/value-constraints/….",
+        "invalidVersion": "Enter an exact version, such as 1.0.0."
+      }
+    },
+    "preview": {
+      "intro": "The terms these rules admit, as the terminology server expands them.",
+      "filter": "Filter terms",
+      "filterPlaceholder": "Label, code or IRI",
+      "activeOnly": "Active terms only",
+      "refresh": "Refresh",
+      "loading": "Loading terms…",
+      "stale": "The rules changed after this preview was loaded. Refresh to update it.",
+      "notConfigured": "The preview needs a terminology server, and none is configured.",
+      "invalidRules": "Add at least one valid controlled-term rule to preview the terms it admits.",
+      "failed": "The terms could not be loaded. Try again.",
+      "failedStatus": "The terms could not be loaded (HTTP {{status}}). Try again.",
+      "unavailable": "The terminology server cannot list the terms these rules admit.",
+      "range": {
+        "one": "Showing {{from}}–{{to}} of {{total}} matching term",
+        "many": "Showing {{from}}–{{to}} of {{total}} matching terms"
+      },
+      "none": "No terms match.",
+      "capped": "The server stopped at its safety limit of {{limit}} terms. Matching terms beyond it were not enumerated.",
+      "tableLabel": "Expanded terms",
+      "pages": "Pages of expanded terms",
+      "previous": "Previous",
+      "next": "Next",
+      "downloadCsv": "Download CSV",
+      "downloadJson": "Download JSON",
+      "exporting": "Preparing the download…",
+      "exportTruncated": {
+        "one": "The download holds the first {{rows}} of {{total}} matching term.",
+        "many": "The download holds the first {{rows}} of {{total}} matching terms."
+      },
+      "exportCapped": "The download holds the first {{rows}} matching terms. The server stopped at its safety limit of {{limit}} terms, so more terms may match.",
+      "exportUnavailable": "The terminology server cannot list the terms for download.",
+      "exportFailed": "The download could not be prepared. Try again."
+    },
+    "terms": {
+      "label": "Display label",
+      "code": "Code",
+      "source": "System / Source",
+      "iri": "IRI",
+      "labelChange": "Label change",
+      "changedTo": "changed to",
+      "obsolete": "Obsolete",
+      "noLabel": "No label",
+      "diagnostics": "Notes from the terminology server"
+    },
+    "diff": {
+      "heading": "Changes from the previous version",
+      "compare": "Compare with previous version",
+      "comparing": "Comparing versions…",
+      "failed": "The versions could not be compared. Try again.",
+      "unavailable": "The terminology server cannot compare these versions.",
+      "capped": "A version admits more terms than the server's safety limit, so the comparison is incomplete.",
+      "truncated": "Showing the first {{shown}} changes in each section. The counts include every change.",
+      "noChanges": "No term membership or label changes.",
+      "beforeTotal": "Terms in the previous version",
+      "afterTotal": "Terms in this version",
+      "empty": "No terms listed.",
+      "sections": {
+        "added": "Added ({{count}})",
+        "removed": "Removed ({{count}})",
+        "newlyObsolete": "Newly obsolete ({{count}})",
+        "labelsChanged": "Labels changed ({{count}})"
+      }
     }
   }
 }

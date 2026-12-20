@@ -1,5 +1,21 @@
-<section class="constraint-set" [attr.aria-label]="'table.label' | translate">
+<section
+  class="constraint-set"
+  [class.constraint-set--readonly]="readOnly()"
+  [attr.aria-label]="'table.label' | translate"
+>
+  @if (!readOnly()) {
   <h2>{{ 'table.heading' | translate }}</h2>
+  } @let obsolete = obsoleteConstraints(); @if (obsolete.length && inactivePolicy()) {
+  <div class="obsolete-warning" role="status">
+    <cetp-icon name="warning" size="small" aria-hidden="true" />
+    <p>{{ obsoleteWarning(obsolete) }}</p>
+    @if (!readOnly()) {
+    <button type="button" class="include-inactive-action" (click)="includeInactive()">
+      {{ localizer.t('table.includeInactive') }}
+    </button>
+    }
+  </div>
+  }
   <table class="constraint-table">
     <thead>
       <tr>
@@ -27,6 +43,9 @@
             <cetp-icon name="chevron-down" size="small" aria-hidden="true" />
             <span class="constraint-kind">{{ localizer.t(constraintKind(c)) }}</span>
             <span class="constraint-label">{{ constraintLabel(c) }}</span>
+            @if (operatorBadge(c); as badge) {
+            <span class="constraint-scope">{{ badge }}</span>
+            }
           </button>
         </td>
         <td>
@@ -68,6 +87,7 @@
               [system]="c.sourceSystem"
               [releaseId]="c.version?.id || versions()[i]?.id"
               [endpoint]="endpoint()"
+              (resolved)="noteResolved($event)"
               #metadata="cetpMetadata"
             >
               @let resolved = metadata.result(); @let release = resolved?.version;
@@ -112,6 +132,22 @@
               <dt>{{ localizer.t('table.descendants') }}</dt>
               <dd>{{ localizer.number(hit.descendantCount) }}</dd>
               } } @if (c.sourceType === 'ontology-branch') {
+              <dt class="scope-caption">
+                @if (readOnly()) { {{ localizer.t('table.branchScope.label') }} } @else {
+                <label [attr.for]="'branch-scope-' + i">{{ localizer.t('table.branchScope.label') }}</label>
+                }
+              </dt>
+              <dd class="scope-editor">
+                @if (readOnly()) { {{ operatorLabel(operatorOf(c)) }} } @else {
+                <select [id]="'branch-scope-' + i" (change)="changeOperator(i, $event)">
+                  @for (operator of branchOperators; track operator) {
+                  <option [value]="operator" [selected]="operator === operatorOf(c)">
+                    {{ operatorLabel(operator) }}
+                  </option>
+                  }
+                </select>
+                }
+              </dd>
               <dt class="depth-caption">
                 @if (readOnly()) { {{ localizer.t('table.maximumDepth') }} } @else {
                 <label [attr.for]="'branch-depth-' + i">{{ localizer.t('table.maximumDepth') }}</label>
@@ -133,7 +169,7 @@
                 <p class="depth-hint" [id]="'depth-hint-' + i">{{ localizer.t('table.depthHint') }}</p>
                 }
               </dd>
-              } @if (c.sourceType === 'ontology' || c.sourceType === 'value-set') {
+              } @if ((c.sourceType === 'ontology' && ontologyExclusions()) || c.sourceType === 'value-set') {
               <dt>{{ localizer.t('table.exclusions') }}</dt>
               <dd class="exclusions-editor">
                 @let exclusions = exclusionsOf(c); @if (exclusions.length) {
@@ -192,7 +228,24 @@
       }
     </tbody>
   </table>
-  @if (set().actions.length) {
+  @if (inactivePolicy()) { @if (readOnly()) { @if (set().includeInactive === true) {
+  <p class="include-inactive-pill">{{ localizer.t('table.includesInactive') }}</p>
+  } } @else if (set().constraints.length || set().includeInactive === true) {
+  <!-- Under rows it applies to. An empty table has none, and offering the policy there only adds a stop. -->
+  <div class="include-inactive">
+    <label>
+      <input
+        type="checkbox"
+        spellcheck="false"
+        [checked]="set().includeInactive === true"
+        aria-describedby="include-inactive-hint"
+        (change)="changeIncludeInactive($event)"
+      />
+      {{ localizer.t('table.includeInactive') }}
+    </label>
+    <p id="include-inactive-hint" class="include-inactive-hint">{{ localizer.t('table.includeInactiveHint') }}</p>
+  </div>
+  } } @if (set().actions.length) {
   <details class="saved-actions">
     <summary>{{ localizer.plural('table.savedActions', set().actions.length) }}</summary>
     @for (action of set().actions; track $index) {

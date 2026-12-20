@@ -88,6 +88,23 @@ describe('searching within a field', () => {
     expect(body.valueConstraints.branches[0]).not.toHaveProperty('maxDepth');
   });
 
+  it("forwards a branch's operator and the set's includeInactive only where they are stated", () => {
+    const plain = integratedSearchRequest('x', field, 25, 0);
+    expect(plain.valueConstraints.branches[0]).not.toHaveProperty('operator');
+    expect(plain.valueConstraints).not.toHaveProperty('includeInactive');
+
+    const branch = at(field.constraints, 0);
+    if (branch.sourceType !== 'ontology-branch') throw new Error('The fixture starts with a branch.');
+    for (const operator of ['is-a', 'descendant-of', 'descendant-leaf'] as const) {
+      const body = integratedSearchRequest('x', { ...field, constraints: [{ ...branch, operator }] }, 25, 0);
+      expect(body.valueConstraints.branches[0]).toMatchObject({ operator });
+    }
+    const admitting = integratedSearchRequest('x', { ...field, includeInactive: true }, 25, 0);
+    expect(admitting.valueConstraints).toMatchObject({ includeInactive: true });
+    const excluding = integratedSearchRequest('x', { ...field, includeInactive: false }, 25, 0);
+    expect(excluding.valueConstraints).not.toHaveProperty('includeInactive');
+  });
+
   it('forwards per-source exclusions on ontologies and value sets when present', () => {
     const body = integratedSearchRequest(
       'a',
@@ -293,7 +310,7 @@ describe('stating a constraint as the integrated search takes it', () => {
     ).toEqual([{ uri: 'urn:set', vsCollection: 'CEDARVS' }]);
   });
 
-  it('sends a move with its position, and an action without a source IRI without one', () => {
+  it('sends no stored move, and an action without a source IRI without one', () => {
     expect(
       request(
         [],
@@ -302,10 +319,7 @@ describe('stating a constraint as the integrated search takes it', () => {
           { action: 'delete', termUri: 'urn:t', sourceUri: '', source: 'DOID', type: 'OntologyClass' },
         ],
       ).actions,
-    ).toEqual([
-      { action: 'move', termUri: 'urn:t', type: 'Value', source: 'DOID', sourceUri: 'urn:s', to: 0 },
-      { action: 'delete', termUri: 'urn:t', type: 'OntologyClass', source: 'DOID' },
-    ]);
+    ).toEqual([{ action: 'delete', termUri: 'urn:t', type: 'OntologyClass', source: 'DOID' }]);
   });
 
   it('prefers ontologyId over a legacy display string in source for class constraints', () => {

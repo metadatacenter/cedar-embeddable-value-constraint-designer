@@ -141,7 +141,7 @@ describe('choosing a term within a field', () => {
     expect(picker['versionOf']('NCIT')).toBe('25.01');
   });
 
-  it('admits a term the field moves in from a source no constraint names, and no other', () => {
+  it('opens a field carrying a stored move, and does not admit a term from the source it names', () => {
     const { picker } = setup('term', {
       ...field,
       actions: [
@@ -156,7 +156,10 @@ describe('choosing a term within a field', () => {
       ],
     });
     const hit = at(answer.results.class!.collection.filter(isClassHit), 0);
-    expect(picker['unrecordable']({ ...hit, sourceAcronym: 'LOINC', termIri: 'http://loinc.org/LA1234' })).toBeNull();
+    expect(picker['configurationError']()).toBeNull();
+    expect(picker['unrecordable']({ ...hit, sourceAcronym: 'LOINC', termIri: 'http://loinc.org/LA1234' })).toEqual({
+      key: 'errors.outsideFieldVocabulary',
+    });
     expect(picker['unrecordable']({ ...hit, sourceAcronym: 'MESH' })).toEqual({ key: 'errors.outsideFieldVocabulary' });
   });
 

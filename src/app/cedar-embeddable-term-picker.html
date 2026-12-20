@@ -21,10 +21,15 @@
   [readOnly]="readOnly()"
   [invalidDepths]="invalidDepths()"
   [errorRow]="draftErrorRow()"
+  [obsoleteTerms]="obsoleteTerms()"
+  [ontologyExclusions]="ontologyExclusions()"
+  [inactivePolicy]="inactivePolicy()"
   errorId="cetp-draft-error"
   (removed)="removeConstraint($event)"
   (actionRemoved)="removeAction($event)"
   (depthChanged)="updateBranchDepth($event.index, $event.depth)"
+  (operatorChanged)="updateBranchOperator($event.index, $event.operator)"
+  (includeInactiveChanged)="updateIncludeInactive($event)"
   (exclusionsChanged)="updateSourceExclusions($event.index, $event.exclusions)"
 />
 } @if (configurationError(); as message) {

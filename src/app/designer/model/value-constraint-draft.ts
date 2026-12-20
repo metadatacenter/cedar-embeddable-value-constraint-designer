@@ -3,11 +3,14 @@ import {
   AnnotationAtValue,
   Annotations,
   BioportalTermType,
+  CedarValueConstraintId,
   CedarWriters,
   ControlledTermBranchBuilder,
   ControlledTermClassBuilder,
   ControlledTermOntologyBuilder,
   ControlledTermVersion,
+  DurationPolicy,
+  durationUnits,
   IdentifierPolicy,
   Iri,
   JsonNode,
@@ -15,20 +18,26 @@ import {
   JsonValueConstraintReader,
   ModelDrafts,
   NumberType,
+  NumericPolicy,
   SchemaExtensions,
   SchemaVersion,
   TemporalDefaultPolicy,
   TemporalGranularityUnit,
   TextPolicy,
   ValueConstraint,
+  type ValueConstraintAtomicCodedEntry,
   ValueConstraintBuilder,
+  type ValueConstraintCodedEntry,
+  ValueConstraintCodedIntersection,
+  ValueConstraintCodedReference,
   ValueConstraintFamily,
+  ValueConstraintReference,
   ValueConstraintRules,
   YamlValueConstraintReader,
 } from 'cedar-model-typescript-library';
 import en from '../../../assets/i18n/en.json';
 import type { CevcdArtifactVerdict, CevcdJsonObject } from '../../cevcd-public-api';
-import type { ControlledTermConfig, ControlledTermSet } from '../../search/constraint-set';
+import type { ClassConstraint, ControlledTermConfig, ControlledTermSet } from '../../search/constraint-set';
 
 export type ValueConstraintFamilyId = ValueConstraintFamily;
 export type TemporalDatatype = 'xsd:date' | 'xsd:time' | 'xsd:dateTime';
@@ -40,6 +49,46 @@ export interface ValueConstraintAnnotation {
   name: string;
   kind: 'literal' | 'iri';
   value: string;
+}
+
+/**
+ * The exact published revision `{ id, version }` of another controlled-term value constraint. The
+ * name, description and status are what the author saw when choosing it. The artifact does not
+ * store them, so a reloaded reference reads them from the host.
+ */
+export interface ValueConstraintReferenceDraft {
+  id: string;
+  version: string;
+  name?: string;
+  description?: string;
+  status?: string;
+}
+
+/** One operand of an intersection group: a term, branch or ontology, or a referenced revision. */
+export type IntersectionOperandDraft =
+  { kind: 'term'; term: ControlledTermConfig } | { kind: 'reference'; reference: ValueConstraintReferenceDraft };
+
+/** A group admitting only the terms every one of its operands admits. It needs at least two. */
+export interface IntersectionGroupDraft {
+  of: IntersectionOperandDraft[];
+}
+
+// The three sections are edited separately but share one ordered array on the wire.
+type EntryGroup = 'terms' | 'references' | 'intersections';
+
+/** The entries of the top-level `exclude` list, grouped as the designer edits them. */
+export interface ExcludeDraft {
+  order?: EntryGroup[];
+  terms: ControlledTermConfig[];
+  references: ValueConstraintReferenceDraft[];
+  intersections: IntersectionGroupDraft[];
+}
+
+/** The smallest number of operands an intersection group takes. */
+export const MINIMUM_INTERSECTION_OPERANDS = 2;
+
+export function emptyExclude(): ExcludeDraft {
+  return { terms: [], references: [], intersections: [] };
 }
 
 export interface ValueConstraintDraft {
@@ -72,26 +121,270 @@ export interface ValueConstraintDraft {
   finestGranularity: string | null;
   durationMin: string | null;
   durationMax: string | null;
+  valueOrder: EntryGroup[];
+  /** The flat class, branch and ontology entries of `values`, and whether inactive terms are admitted. */
   controlledTermSet: ControlledTermSet;
+  /** The `reference` entries of `values`. */
+  references: ValueConstraintReferenceDraft[];
+  /** The one-level `intersection` entries of `values`. */
+  intersections: IntersectionGroupDraft[];
+  /** The top-level `exclude` list. */
+  exclude: ExcludeDraft;
   prefixes: Record<string, string>;
 }
 
-const BIOPORTAL_ONTOLOGY_BASE = 'https://data.bioontology.org/ontologies/';
+/** A problem with one annotation row: the row, counted from 0, the control at fault and the message key. */
+export interface AnnotationProblem {
+  readonly index: number;
+  readonly control: 'name' | 'value';
+  readonly key: string;
+}
 
-function ontologyUri(acronym: string): string {
-  return /^https?:\/\//.test(acronym) ? acronym : `${BIOPORTAL_ONTOLOGY_BASE}${acronym}`;
+/** Every problem with the annotation rows, each at the row and control that holds it. */
+export function annotationProblems(rows: readonly ValueConstraintAnnotation[]): AnnotationProblem[] {
+  const problems: AnnotationProblem[] = [];
+  const names = new Set<string>();
+  rows.forEach((row, index) => {
+    if (TextPolicy.isBlank(row.name)) problems.push({ index, control: 'name', key: 'annotations.nameRequired' });
+    else if (names.has(row.name)) problems.push({ index, control: 'name', key: 'annotations.nameUnique' });
+    names.add(row.name);
+    if (TextPolicy.isBlank(row.value)) problems.push({ index, control: 'value', key: 'annotations.valueRequired' });
+    else if (row.kind === 'iri' && !IdentifierPolicy.isValidAuthoringIri(row.value))
+      problems.push({ index, control: 'value', key: 'annotations.valueIri' });
+  });
+  return problems;
 }
 
 export function annotationError(rows: readonly ValueConstraintAnnotation[]): string | null {
-  const names = new Set<string>();
-  for (const row of rows) {
-    if (TextPolicy.isBlank(row.name)) return 'annotations.nameRequired';
-    if (names.has(row.name)) return 'annotations.nameUnique';
-    names.add(row.name);
-    if (TextPolicy.isBlank(row.value)) return 'annotations.valueRequired';
-    if (row.kind === 'iri' && !IdentifierPolicy.isValidAuthoringIri(row.value)) return 'annotations.valueIri';
+  return annotationProblems(rows)[0]?.key ?? null;
+}
+
+/**
+ * The control of the rules a problem is shown at, or `rules` when no one control holds it. A
+ * duration's bounds are its `minValue` and `maxValue`, as a numeric constraint's are.
+ */
+export type RuleSetting =
+  | 'minLength'
+  | 'maxLength'
+  | 'regex'
+  | 'datatype'
+  | 'minValue'
+  | 'maxValue'
+  | 'decimalPlaces'
+  | 'coarsestGranularity'
+  | 'finestGranularity'
+  | 'rules';
+
+/** A problem with the rules, at the control that holds it, stated by a translation key. */
+export interface RuleProblem {
+  readonly setting: RuleSetting;
+  readonly key: string;
+}
+
+/** The largest value a Java `int` holds, which is how the Java libraries read a length or a count. */
+const JAVA_INT_MAX = 2147483647;
+
+const wholeNumber = (value: number | null): boolean =>
+  value === null || (Number.isInteger(value) && value >= 0 && value <= JAVA_INT_MAX);
+
+const numberText = (text: string): boolean => {
+  try {
+    NumericPolicy.value(text);
+    return true;
+  } catch {
+    return false;
   }
-  return null;
+};
+
+/**
+ * The problems with a draft's rules that the designer can name itself, each at its control.
+ *
+ * The model library refuses the same drafts, but says why in English and only for the first
+ * problem it meets. These checks state each problem in the author's language beside the control
+ * that holds it. A rule the model refuses for a reason not checked here is reported by
+ * `ruleFailure`.
+ */
+export function ruleProblems(draft: ValueConstraintDraft): RuleProblem[] {
+  const problems: RuleProblem[] = [];
+  switch (draft.family) {
+    case 'text': {
+      const { minLength, maxLength } = draft;
+      if (!wholeNumber(minLength)) problems.push({ setting: 'minLength', key: 'valueConstraint.errors.wholeNumber' });
+      if (!wholeNumber(maxLength)) problems.push({ setting: 'maxLength', key: 'valueConstraint.errors.wholeNumber' });
+      else if (minLength !== null && maxLength !== null && wholeNumber(minLength) && minLength > maxLength)
+        problems.push({ setting: 'maxLength', key: 'valueConstraint.errors.lengthOrder' });
+      break;
+    }
+    case 'numeric': {
+      const min = draft.minValue.trim();
+      const max = draft.maxValue.trim();
+      const minNumber = min === '' || numberText(min);
+      if (!minNumber) problems.push({ setting: 'minValue', key: 'valueConstraint.errors.number' });
+      if (max !== '' && !numberText(max)) problems.push({ setting: 'maxValue', key: 'valueConstraint.errors.number' });
+      else if (min !== '' && max !== '' && minNumber && NumericPolicy.compare(min, max) > 0)
+        problems.push({ setting: 'maxValue', key: 'valueConstraint.errors.valueOrder' });
+      if (!wholeNumber(draft.decimalPlaces))
+        problems.push({ setting: 'decimalPlaces', key: 'valueConstraint.errors.wholeNumber' });
+      break;
+    }
+    case 'duration': {
+      const units: readonly string[] = durationUnits;
+      const { coarsestGranularity, finestGranularity, durationMin, durationMax } = draft;
+      if (
+        coarsestGranularity !== null &&
+        finestGranularity !== null &&
+        units.indexOf(finestGranularity) < units.indexOf(coarsestGranularity)
+      )
+        problems.push({ setting: 'finestGranularity', key: 'valueConstraint.errors.granularityOrder' });
+      if (durationMin !== null && durationMax !== null) {
+        let order: number | null;
+        try {
+          order = DurationPolicy.compare(durationMin, durationMax);
+        } catch {
+          // A literal the policy cannot read is the model's to report.
+          order = 0;
+        }
+        if (order === null) problems.push({ setting: 'maxValue', key: 'valueConstraint.errors.durationIncomparable' });
+        else if (order > 0) problems.push({ setting: 'maxValue', key: 'valueConstraint.errors.durationOrder' });
+      }
+      break;
+    }
+    default:
+      break;
+  }
+  return problems;
+}
+
+/**
+ * Where a refusal from the model library belongs and what to say about it, for a draft that passed
+ * `ruleProblems`. The library names the rule it refused in its message, and that location chooses
+ * the control. Its English text is never shown: a refusal at a known control has a message of the
+ * designer's own, and any other has the general one.
+ */
+export function ruleFailure(draft: ValueConstraintDraft, error: unknown): RuleProblem {
+  const text = error instanceof Error ? error.message : String(error);
+  const rule = /_valueConstraints\/([A-Za-z]+)/.exec(text)?.[1];
+  const bound =
+    draft.family === 'duration' ? 'valueConstraint.errors.invalidRules' : 'valueConstraint.errors.numberType';
+  switch (rule) {
+    case 'regex':
+      return { setting: 'regex', key: 'valueConstraint.errors.regex' };
+    case 'minLength':
+    case 'maxLength':
+      return { setting: rule === 'minLength' ? 'minLength' : 'maxLength', key: 'valueConstraint.errors.wholeNumber' };
+    case 'minValue':
+    case 'maxValue':
+      return { setting: rule === 'minValue' ? 'minValue' : 'maxValue', key: bound };
+    case 'decimalPlace':
+    case 'decimalPlaces':
+      return { setting: 'decimalPlaces', key: 'valueConstraint.errors.numberType' };
+    case 'numberType':
+    case 'datatype':
+      return { setting: draft.family === 'numeric' ? 'datatype' : 'rules', key: 'valueConstraint.errors.numberType' };
+    default:
+      return { setting: 'rules', key: 'valueConstraint.errors.invalidRules' };
+  }
+}
+
+/** The tabs of the designer that hold controls a finding can concern. */
+export type FindingTab = 'rules' | 'annotations' | 'metadata';
+
+/** Where a finding is shown: the setting of the control it concerns and the tab that holds it. */
+export interface FindingTarget {
+  readonly setting: string;
+  readonly tab: FindingTab;
+}
+
+/** The setting each rule key of `_valueConstraints` is edited by, per value constraint type. */
+const RULE_SETTINGS: Readonly<Record<ValueConstraintFamilyId, Readonly<Record<string, string>>>> = {
+  iri: { datatype: 'rules', values: 'controlledTerms', includeInactive: 'controlledTerms' },
+  text: { datatype: 'rules', minLength: 'minLength', maxLength: 'maxLength', regex: 'regex' },
+  numeric: {
+    datatype: 'datatype',
+    numberType: 'datatype',
+    minValue: 'minValue',
+    maxValue: 'maxValue',
+    decimalPlaces: 'decimalPlaces',
+    decimalPlace: 'decimalPlaces',
+    unit: 'unit',
+    unitOfMeasure: 'unit',
+  },
+  temporal: {
+    datatype: 'temporalType',
+    temporalType: 'temporalType',
+    granularity: 'granularity',
+    temporalGranularity: 'granularity',
+    timezoneEnabled: 'timezoneEnabled',
+  },
+  duration: {
+    datatype: 'rules',
+    coarsestGranularity: 'coarsestGranularity',
+    finestGranularity: 'finestGranularity',
+    minValue: 'minValue',
+    maxValue: 'maxValue',
+  },
+  boolean: { datatype: 'rules' },
+};
+
+/**
+ * The control a host's finding concerns, from the JSON Pointer it gives into the artifact, such as
+ * `/schema:identifier`, `/_annotations/<name>` or `/_valueConstraints/minValue`. Null for a
+ * location the draft has no control for, which a host's finding is then shown without.
+ */
+export function locateFinding(location: string, draft: ValueConstraintDraft): FindingTarget | null {
+  if (typeof location !== 'string' || !location.startsWith('/')) return null;
+  const path = location
+    .slice(1)
+    .split('/')
+    .map((segment) => segment.replace(/~1/g, '/').replace(/~0/g, '~'));
+  const [head, next, last] = path;
+  switch (head) {
+    case 'schema:name':
+      return path.length === 1 ? { setting: 'name', tab: 'rules' } : null;
+    case 'schema:description':
+      return path.length === 1 ? { setting: 'description', tab: 'rules' } : null;
+    case 'schema:identifier':
+      return path.length === 1 ? { setting: 'schemaIdentifier', tab: 'metadata' } : null;
+    case '@context':
+      return next === '@language' && path.length === 2 ? { setting: 'language', tab: 'metadata' } : null;
+    case '_annotations': {
+      if (next === undefined) return { setting: 'annotations', tab: 'annotations' };
+      const index = draft.annotations.findIndex((row) => row.name === next);
+      if (index < 0 || path.length > 3 || (last !== undefined && last !== '@value' && last !== '@id')) return null;
+      const control = last === '@value' || last === '@id' ? 'value' : 'name';
+      return { setting: `annotation-${index}-${control}`, tab: 'annotations' };
+    }
+    case '_valueConstraints': {
+      if (next === undefined) return { setting: 'rules', tab: 'rules' };
+      if (path.length > 2) {
+        if (next !== 'values' || !last || !/^(0|[1-9][0-9]*)$/.test(last)) return null;
+        const entry = draft.controlledTermSet.constraints[Number(last)];
+        if (!entry || path.length > 4) return null;
+        if (
+          path.length === 4 &&
+          (entry.sourceType !== 'ontology-branch' || !['termMaxDepth', 'operator'].includes(path[3]!))
+        )
+          return null;
+      }
+      if (next === 'timezoneEnabled' && (draft.datatype === 'xsd:date' || draft.granularity === 'day')) return null;
+      const settings = RULE_SETTINGS[draft.family];
+      const setting = Object.hasOwn(settings, next) ? settings[next] : undefined;
+      return setting ? { setting, tab: 'rules' } : null;
+    }
+    default:
+      return null;
+  }
+}
+
+/**
+ * A draft's content as text, for telling whether it changed. A number JSON cannot hold, such as
+ * the NaN of a cleared depth or length, is written as its name rather than refused, so an invalid
+ * draft is still compared rather than throwing.
+ */
+export function draftFingerprint(draft: ValueConstraintDraft): string {
+  return JSON.stringify(draft, (_key, value: unknown) =>
+    typeof value === 'number' && !Number.isFinite(value) ? `#${String(value)}` : value,
+  );
 }
 
 export function defaultDatatypeForFamily(family: ValueConstraintFamilyId): string {
@@ -148,6 +441,10 @@ export function newValueConstraintDraft(family: ValueConstraintFamilyId = 'iri')
     durationMin: null,
     durationMax: null,
     controlledTermSet: { constraints: [], actions: [] },
+    references: [],
+    intersections: [],
+    exclude: emptyExclude(),
+    valueOrder: [],
     prefixes: {},
   };
 }
@@ -175,15 +472,131 @@ export function resetDraftRulesForFamily(
     durationMin: fresh.durationMin,
     durationMax: fresh.durationMax,
     controlledTermSet: fresh.controlledTermSet,
+    valueOrder: fresh.valueOrder,
+    references: fresh.references,
+    intersections: fresh.intersections,
+    exclude: fresh.exclude,
+  };
+}
+
+/** Whether the draft composes: a reference, an intersection group or anything excluded. */
+export function draftComposes(draft: ValueConstraintDraft): boolean {
+  return draft.references.length > 0 || draft.intersections.length > 0 || draftExcludes(draft);
+}
+
+/** Whether the draft's top-level `exclude` list holds anything. */
+export function draftExcludes(draft: ValueConstraintDraft): boolean {
+  const { terms, references, intersections } = draft.exclude;
+  return terms.length > 0 || references.length > 0 || intersections.length > 0;
+}
+
+/** Whether the draft's `values` list would hold anything. */
+export function draftHasValues(draft: ValueConstraintDraft): boolean {
+  return (
+    draft.controlledTermSet.constraints.length > 0 || draft.references.length > 0 || draft.intersections.length > 0
+  );
+}
+
+/** The canonical key of one exact revision. */
+export function referenceKey(reference: { id: string; version: string }): string {
+  return `${reference.id}@${reference.version}`;
+}
+
+/**
+ * Why a reference cannot be stated, as a translation key, or null when it can. The identifier must
+ * name a value constraint and the version must be an exact scalar version, never `latest`.
+ */
+export function referenceError(reference: { id: string; version: string }, selfId: string | null): string | null {
+  const id = reference.id.trim();
+  const version = reference.version.trim();
+  try {
+    if (CedarValueConstraintId.forValue(id, 'id').isNull()) return 'valueConstraint.composition.errors.invalidId';
+  } catch {
+    return 'valueConstraint.composition.errors.invalidId';
+  }
+  if (selfId !== null && id === selfId) return 'valueConstraint.composition.errors.selfReference';
+  if (version === 'latest') return 'valueConstraint.composition.errors.invalidVersion';
+  try {
+    ValueConstraintReference.of(id, version);
+  } catch {
+    return 'valueConstraint.composition.errors.invalidVersion';
+  }
+  return null;
+}
+
+/**
+ * Why the draft's composition cannot be built, as a translation key, or null when it can. Every
+ * intersection group needs at least two operands, and no reference may name the draft itself.
+ */
+export function compositionError(draft: ValueConstraintDraft): string | null {
+  if (draft.family !== 'iri') return null;
+  const groups = [...draft.intersections, ...draft.exclude.intersections];
+  if (groups.some((group) => group.of.length < MINIMUM_INTERSECTION_OPERANDS)) {
+    return 'valueConstraint.composition.errors.intersectionOperands';
+  }
+  const references = [
+    ...draft.references,
+    ...draft.exclude.references,
+    ...groups.flatMap((group) =>
+      group.of.flatMap((operand) => (operand.kind === 'reference' ? [operand.reference] : [])),
+    ),
+  ];
+  for (const reference of references) {
+    const error = referenceError(reference, draft.id);
+    if (error) return error;
+  }
+  return null;
+}
+
+/**
+ * A draft whose ontology rows carry per-ontology `exclusions` with each excluded IRI moved to the
+ * top-level `exclude` list as a class. A standalone value constraint states exclusions there alone.
+ */
+export function liftOntologyExclusions(draft: ValueConstraintDraft): ValueConstraintDraft {
+  const lifted: ClassConstraint[] = [];
+  const constraints = draft.controlledTermSet.constraints.map((config) => {
+    if (config.sourceType !== 'ontology' || !config.exclusions?.length) return config;
+    for (const iri of config.exclusions) {
+      lifted.push({
+        sourceType: 'ontology-term',
+        sourceId: iri,
+        sourceName: iri,
+        label: iri,
+        ontologyId: config.ontologyId,
+        source: config.ontologyId,
+        ...(config.sourceSystem ? { sourceSystem: config.sourceSystem } : {}),
+        termType: 'OntologyClass',
+      });
+    }
+    const rest = { ...config };
+    delete rest.exclusions;
+    return rest;
+  });
+  if (lifted.length === 0) return draft;
+  const known = new Set(
+    draft.exclude.terms.flatMap((term) => (term.sourceType === 'ontology-term' ? [term.sourceId] : [])),
+  );
+  return {
+    ...draft,
+    controlledTermSet: { ...draft.controlledTermSet, constraints },
+    exclude: {
+      ...draft.exclude,
+      terms: [...draft.exclude.terms, ...lifted.filter((term) => !known.has(term.sourceId))],
+    },
   };
 }
 
 export function draftHasRules(draft: ValueConstraintDraft): boolean {
   switch (draft.family) {
     case 'iri':
-      return draft.controlledTermSet.constraints.length > 0;
+      return (
+        draft.controlledTermSet.constraints.length > 0 ||
+        draft.controlledTermSet.includeInactive === true ||
+        draftComposes(draft)
+      );
     case 'text':
-      return draft.minLength !== null || draft.maxLength !== null || draft.regex.trim() !== '';
+      // A pattern of spaces alone is still a pattern, and is kept as written.
+      return draft.minLength !== null || draft.maxLength !== null || draft.regex !== '';
     case 'numeric':
       return (
         draft.datatype !== 'xsd:decimal' ||
@@ -218,59 +631,117 @@ function versionRefOf(entry: {
   };
 }
 
-function rulesToControlledTermSet(rules: ValueConstraintRules): ControlledTermSet {
-  const common = (
-    entry: (typeof rules.ontologies)[number] | (typeof rules.branches)[number] | (typeof rules.classes)[number],
-  ) => {
-    const iri = entry.iri?.getValue();
-    const version = versionRefOf(entry);
-    return {
-      ...(iri ? { iri } : {}),
-      ...(entry.sourceSystem ? { sourceSystem: entry.sourceSystem } : {}),
-      ...(version ? { version } : {}),
-      ...(entry.links ? { links: { ...entry.links } } : {}),
-    };
-  };
+type ControlledTermOntology = ValueConstraintRules['ontologies'][number];
+type ControlledTermBranch = ValueConstraintRules['branches'][number];
+type ControlledTermClass = ValueConstraintRules['classes'][number];
+type FlatCodedEntry = ControlledTermOntology | ControlledTermBranch | ControlledTermClass;
 
-  const constraints: ControlledTermConfig[] = [
-    ...rules.ontologies.map((entry): ControlledTermConfig => {
-      const uri = entry.uri.getValue();
-      return {
-        sourceType: 'ontology',
-        ...common(entry),
-        ontologyId: entry.acronym ?? '',
-        ...(entry.name ? { ontologyName: entry.name } : {}),
-        ...(uri ? { uri } : {}),
-        numTerms: entry.numTerms,
-        ...(entry.exclusions.length ? { exclusions: [...entry.exclusions] } : {}),
-      };
-    }),
-    ...rules.branches.map((entry): ControlledTermConfig => ({
+// The library exports the entry types but not their classes, so an entry is told by its class name.
+const isOntology = (entry: ValueConstraintCodedEntry): entry is ControlledTermOntology =>
+  entry.className === 'ControlledTermOntology';
+const isBranch = (entry: ValueConstraintCodedEntry): entry is ControlledTermBranch =>
+  entry.className === 'ControlledTermBranch';
+const isClass = (entry: ValueConstraintCodedEntry): entry is ControlledTermClass =>
+  entry.className === 'ControlledTermClass';
+
+/** The picker's row for one class, branch or ontology entry. */
+function flatEntryToConfig(entry: FlatCodedEntry): ControlledTermConfig {
+  const iri = entry.iri?.getValue();
+  const version = versionRefOf(entry);
+  const common = {
+    ...(iri ? { iri } : {}),
+    ...(entry.sourceSystem ? { sourceSystem: entry.sourceSystem } : {}),
+    ...(version ? { version } : {}),
+    ...(entry.links ? { links: { ...entry.links } } : {}),
+  };
+  if (isOntology(entry)) {
+    // The service address a stored entry states, kept as it is. A new entry states none.
+    const uri = entry.uri?.getValue();
+    return {
+      sourceType: 'ontology',
+      ...common,
+      ontologyId: entry.acronym ?? '',
+      ...(entry.name ? { ontologyName: entry.name } : {}),
+      ...(uri ? { uri } : {}),
+      numTerms: entry.numTerms,
+    };
+  }
+  if (isBranch(entry)) {
+    return {
       sourceType: 'ontology-branch',
-      ...common(entry),
+      ...common,
       branchRootId: entry.uri.getValue() ?? '',
       ...(entry.name ? { branchRootName: entry.name } : {}),
       ...(entry.acronym ? { sourceId: entry.acronym } : {}),
       ...(entry.source ? { source: entry.source } : {}),
       searchDepth: entry.maxDepth ?? 0,
-    })),
-    ...rules.classes.map((entry): ControlledTermConfig => {
-      const sourceName = entry.prefLabel ?? entry.label;
-      return {
-        sourceType: 'ontology-term',
-        ...common(entry),
-        sourceId: entry.uri.getValue() ?? '',
-        ...(sourceName ? { sourceName } : {}),
-        ...(entry.label ? { label: entry.label } : {}),
-        ...(entry.source ? { source: entry.source, ontologyId: entry.source } : {}),
-        termType: (entry.type.getJsonValue() as 'OntologyClass' | 'Value') ?? 'OntologyClass',
-      };
-    }),
-  ];
-  return { constraints, actions: [] };
+      ...(entry.operator ? { operator: entry.operator } : {}),
+    };
+  }
+  const sourceName = entry.prefLabel ?? entry.label;
+  return {
+    sourceType: 'ontology-term',
+    ...common,
+    sourceId: entry.uri.getValue() ?? '',
+    ...(sourceName ? { sourceName } : {}),
+    ...(entry.label ? { label: entry.label } : {}),
+    ...(entry.source ? { source: entry.source, ontologyId: entry.source } : {}),
+    termType: (entry.type.getJsonValue() as 'OntologyClass' | 'Value') ?? 'OntologyClass',
+  };
 }
 
-function addControlledTermToBuilder(builder: ValueConstraintBuilder, config: ControlledTermConfig): void {
+function isFlatEntry(entry: ValueConstraintCodedEntry): entry is FlatCodedEntry {
+  return isOntology(entry) || isBranch(entry) || isClass(entry);
+}
+
+function referenceToDraft(entry: ValueConstraintCodedReference): ValueConstraintReferenceDraft {
+  return { id: entry.id, version: entry.version };
+}
+
+function intersectionToDraft(entry: ValueConstraintCodedIntersection): IntersectionGroupDraft {
+  return {
+    of: entry.of.map((operand): IntersectionOperandDraft =>
+      operand instanceof ValueConstraintCodedReference
+        ? { kind: 'reference', reference: referenceToDraft(operand) }
+        : { kind: 'term', term: flatEntryToConfig(operand) },
+    ),
+  };
+}
+
+/** One coded list read into the groups the designer edits: flat rows, references and intersections. */
+function codedEntriesToDraft(entries: ReadonlyArray<ValueConstraintCodedEntry>): ExcludeDraft {
+  const result = emptyExclude();
+  const order: EntryGroup[] = [];
+  for (const entry of entries) {
+    if (isFlatEntry(entry)) {
+      result.terms.push(flatEntryToConfig(entry));
+      order.push('terms');
+    } else if (entry instanceof ValueConstraintCodedReference) {
+      result.references.push(referenceToDraft(entry));
+      order.push('references');
+    } else {
+      result.intersections.push(intersectionToDraft(entry));
+      order.push('intersections');
+    }
+  }
+  // Only interleaved sections need extra order information.
+  if (
+    order.some(
+      (group, index) =>
+        group !==
+        (index < result.terms.length
+          ? 'terms'
+          : index < result.terms.length + result.references.length
+            ? 'references'
+            : 'intersections'),
+    )
+  )
+    result.order = order;
+  return result;
+}
+
+/** The model entry for one picker row, or null for a row a standalone value constraint cannot state. */
+function flatConfigToEntry(config: ControlledTermConfig): FlatCodedEntry | null {
   const version = config.version
     ? new ControlledTermVersion(
         config.version.id,
@@ -280,60 +751,95 @@ function addControlledTermToBuilder(builder: ValueConstraintBuilder, config: Con
     : null;
 
   switch (config.sourceType) {
-    case 'ontology':
-      if (config.ontologyId) {
-        builder.addOntology(
-          new ControlledTermOntologyBuilder()
-            .withVersion(version)
-            .withLinks(config.links ?? null)
-            .withIri(config.iri ? new Iri(config.iri) : null)
-            .withSourceSystem(config.sourceSystem ?? null)
-            .withUri(new Iri(config.uri ?? ontologyUri(config.ontologyId)))
-            .withNumTerms(config.numTerms ?? null)
-            .withAcronym(config.ontologyId)
-            .withName(config.ontologyName ?? '')
-            .withExclusions(config.exclusions ?? [])
-            .build(),
-        );
-      }
-      break;
+    case 'ontology': {
+      if (!config.ontologyId) return null;
+      const ontology = new ControlledTermOntologyBuilder()
+        .withVersion(version)
+        .withLinks(config.links ?? null)
+        .withIri(config.iri ? new Iri(config.iri) : null)
+        .withSourceSystem(config.sourceSystem ?? null)
+        .withNumTerms(config.numTerms ?? null)
+        .withAcronym(config.ontologyId)
+        .withName(config.ontologyName ?? '');
+      // A lookup reads the source system and acronym. Only a stored entry's own address is written back;
+      // none is derived from the acronym.
+      if (config.uri) ontology.withUri(new Iri(config.uri));
+      return ontology.build();
+    }
     case 'ontology-branch':
-      if (config.branchRootId) {
-        builder.addBranch(
-          new ControlledTermBranchBuilder()
-            .withVersion(version)
-            .withLinks(config.links ?? null)
-            .withIri(config.iri ? new Iri(config.iri) : null)
-            .withSourceSystem(config.sourceSystem ?? null)
-            .withUri(new Iri(config.branchRootId))
-            .withSource(config.source ?? config.sourceId ?? '')
-            .withAcronym(config.sourceId ?? '')
-            .withName(config.branchRootName ?? '')
-            .withMaxDepth(config.searchDepth ?? 0)
-            .build(),
-        );
-      }
-      break;
+      if (!config.branchRootId) return null;
+      return new ControlledTermBranchBuilder()
+        .withVersion(version)
+        .withLinks(config.links ?? null)
+        .withIri(config.iri ? new Iri(config.iri) : null)
+        .withSourceSystem(config.sourceSystem ?? null)
+        .withUri(new Iri(config.branchRootId))
+        .withSource(config.source ?? config.sourceId ?? '')
+        .withAcronym(config.sourceId ?? '')
+        .withName(config.branchRootName ?? '')
+        .withMaxDepth(config.searchDepth ?? 0)
+        .withOperator(config.operator ?? null)
+        .build();
     case 'ontology-term':
-      if (config.sourceId) {
-        builder.addClass(
-          new ControlledTermClassBuilder()
-            .withVersion(version)
-            .withLinks(config.links ?? null)
-            .withIri(config.iri ? new Iri(config.iri) : null)
-            .withSourceSystem(config.sourceSystem ?? null)
-            .withUri(new Iri(config.sourceId))
-            .withSource(config.source ?? config.ontologyId ?? '')
-            .withType(BioportalTermType.forJsonValue(config.termType ?? 'OntologyClass'))
-            .withLabel(config.label ?? config.sourceName ?? '')
-            .withPrefLabel(config.sourceName ?? '')
-            .build(),
-        );
-      }
-      break;
+      if (!config.sourceId) return null;
+      return new ControlledTermClassBuilder()
+        .withVersion(version)
+        .withLinks(config.links ?? null)
+        .withIri(config.iri ? new Iri(config.iri) : null)
+        .withSourceSystem(config.sourceSystem ?? null)
+        .withUri(new Iri(config.sourceId))
+        .withSource(config.source ?? config.ontologyId ?? '')
+        .withType(BioportalTermType.forJsonValue(config.termType ?? 'OntologyClass'))
+        .withLabel(config.label ?? config.sourceName ?? '')
+        .withPrefLabel(config.sourceName ?? '')
+        .build();
     default:
-      break;
+      return null;
   }
+}
+
+function referenceToEntry(reference: ValueConstraintReferenceDraft): ValueConstraintCodedReference {
+  return new ValueConstraintCodedReference(reference.id.trim(), reference.version.trim());
+}
+
+function intersectionToEntry(group: IntersectionGroupDraft): ValueConstraintCodedIntersection {
+  const of = group.of.flatMap((operand): ValueConstraintAtomicCodedEntry[] => {
+    if (operand.kind === 'reference') return [referenceToEntry(operand.reference)];
+    const entry = flatConfigToEntry(operand.term);
+    return entry ? [entry] : [];
+  });
+  return new ValueConstraintCodedIntersection(of);
+}
+
+/**
+ * Refill the original positions from the edited sections. Skip removed entries and
+ * append any additional ones in section order. Flat terms never sort by subtype.
+ */
+function draftToCodedEntries({
+  terms,
+  references,
+  intersections,
+  order = [],
+}: ExcludeDraft): ValueConstraintCodedEntry[] {
+  const groups = {
+    terms: terms.flatMap((config) => {
+      const entry = flatConfigToEntry(config);
+      return entry ? [entry] : [];
+    }),
+    references: references.map(referenceToEntry),
+    intersections: intersections.map(intersectionToEntry),
+  };
+  const used = { terms: 0, references: 0, intersections: 0 };
+  const result: ValueConstraintCodedEntry[] = [];
+  for (const group of order) {
+    const entry = groups[group][used[group]++];
+    if (entry) result.push(entry);
+  }
+  return result.concat(
+    groups.terms.slice(used.terms),
+    groups.references.slice(used.references),
+    groups.intersections.slice(used.intersections),
+  );
 }
 
 function parseValueConstraintModel(source: object | string): ValueConstraint {
@@ -399,8 +905,34 @@ export function readValueConstraint(source: object | string): ValueConstraintDra
     finestGranularity: durRules?.finestGranularity ?? null,
     durationMin: durRules?.minValue ?? null,
     durationMax: durRules?.maxValue ?? null,
-    controlledTermSet: dt.isIri() ? rulesToControlledTermSet(rules) : { constraints: [], actions: [] },
+    ...codedDraftOf(rules),
     prefixes: { ...vc.extensions.prefixes },
+  };
+}
+
+function codedDraftOf(
+  rules: ValueConstraintRules,
+): Pick<ValueConstraintDraft, 'controlledTermSet' | 'references' | 'intersections' | 'exclude' | 'valueOrder'> {
+  if (!rules.datatype.isIri()) {
+    return {
+      controlledTermSet: { constraints: [], actions: [] },
+      references: [],
+      intersections: [],
+      exclude: emptyExclude(),
+      valueOrder: [],
+    };
+  }
+  const values = codedEntriesToDraft(rules.values);
+  return {
+    controlledTermSet: {
+      constraints: values.terms,
+      actions: [],
+      ...(rules.includeInactive ? { includeInactive: true } : {}),
+    },
+    valueOrder: values.order ?? [],
+    references: values.references,
+    intersections: values.intersections,
+    exclude: codedEntriesToDraft(rules.exclude),
   };
 }
 
@@ -449,7 +981,7 @@ export function buildValueConstraint(draft: ValueConstraintDraft): ValueConstrai
     case 'text':
       builder.withMinLength(draft.minLength);
       builder.withMaxLength(draft.maxLength);
-      builder.withRegex(draft.regex.trim() ? draft.regex : null);
+      builder.withRegex(draft.regex !== '' ? draft.regex : null);
       break;
     case 'numeric':
       builder.withMinValue(draft.minValue.trim() ? draft.minValue.trim() : null);
@@ -469,11 +1001,22 @@ export function buildValueConstraint(draft: ValueConstraintDraft): ValueConstrai
       builder.withMinValue(draft.durationMin);
       builder.withMaxValue(draft.durationMax);
       break;
-    case 'iri':
-      for (const config of draft.controlledTermSet.constraints) {
-        addControlledTermToBuilder(builder, config);
+    case 'iri': {
+      const error = compositionError(draft);
+      if (error) throw new Error(error);
+      const lifted = liftOntologyExclusions(draft);
+      for (const entry of draftToCodedEntries({
+        terms: lifted.controlledTermSet.constraints,
+        references: lifted.references,
+        intersections: lifted.intersections,
+        order: lifted.valueOrder,
+      })) {
+        builder.addValue(entry);
       }
+      builder.withExclude(draftToCodedEntries(lifted.exclude));
+      builder.withIncludeInactive(draft.controlledTermSet.includeInactive === true);
       break;
+    }
     case 'boolean':
       break;
   }

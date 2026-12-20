@@ -828,7 +828,7 @@ describe('picker selection and browsing', () => {
       expect(picker['actionConstraint']()).toBe(0);
     });
 
-    it('changes an action only to a whole, non-negative position, and removes one by its row', () => {
+    it('keeps a stored move as it was saved, and removes one by its row', () => {
       const action = {
         action: 'move',
         termUri: 'urn:t',
@@ -837,15 +837,13 @@ describe('picker selection and browsing', () => {
         type: 'OntologyClass',
         to: 1,
       } as const;
-      const { picker } = setup({ constraintSet: { constraints, actions: [action, { ...action, termUri: 'urn:u' }] } });
-      picker['updateAction'](1, { to: 0 });
-      picker['updateAction'](1, { to: -1 });
-      picker['updateAction'](1, { to: 2.5 });
-      expect(picker['draft']().actions.map((a) => a.to)).toEqual([1, 0]);
-      picker['updateAction'](0, { type: 'Value' });
-      expect(at(picker['draft']().actions, 0).type).toBe('Value');
+      const stored = [action, { ...action, termUri: 'urn:u' }];
+      const { picker } = setup({ constraintSet: { constraints, actions: stored } });
+      expect(picker['draftError']()).toBeNull();
+      expect(picker['draft']().actions).toEqual(stored);
+      expect(picker).not.toHaveProperty('updateAction');
       picker['removeAction'](0);
-      expect(picker['draft']().actions.map((a) => a.termUri)).toEqual(['urn:u']);
+      expect(picker['draft']().actions).toEqual([{ ...action, termUri: 'urn:u' }]);
     });
 
     it('applies a copy of the draft, and only a valid one', () => {
@@ -892,14 +890,13 @@ describe('picker selection and browsing', () => {
       expect(picker['selectionProblem']()).toBeNull();
     });
 
-    it('records a term removed from or moved within a constraint as an action on it', async () => {
+    it('records a term removed from a constraint as an action on it, with no position', async () => {
       const { picker } = setup({ constraintSet: { constraints, actions: [] } });
-      picker['actionMode'].set('move');
+      picker['actionMode'].set('delete');
       picker['actionConstraint'].set(2);
-      picker['actionPosition'].set(3);
       picker['choose']({ ...melanoma, termType: 'value' });
       expect(picker['draft']().actions).toEqual([
-        { action: 'move', termUri: `${DOID}1909`, sourceUri: 'urn:b', source: 'DOID', type: 'Value', to: 3 },
+        { action: 'delete', termUri: `${DOID}1909`, sourceUri: 'urn:b', source: 'DOID', type: 'Value' },
       ]);
       expect(picker['actionMode']()).toBeNull();
       picker['actionMode'].set('delete');
@@ -915,14 +912,11 @@ describe('picker selection and browsing', () => {
       expect(picker['draft']().constraints).toEqual(constraints);
     });
 
-    it('refuses a move to a position that is not a whole number', () => {
+    it('has no move mode and no result position to author', () => {
       const { picker } = setup({ constraintSet: { constraints, actions: [] } });
-      picker['actionMode'].set('move');
-      picker['actionPosition'].set(1.5);
-      picker['choose'](melanoma);
-      expect(picker['draft']().actions).toEqual([]);
-      expect(picker['error']()).not.toBeNull();
-      expect(picker['actionMode']()).toBe('move');
+      expect(picker).not.toHaveProperty('actionPosition');
+      picker['actionMode'].set('delete');
+      expect(picker['actionMode']()).toBe('delete');
     });
   });
 
@@ -1413,22 +1407,18 @@ describe('picker selection and browsing', () => {
       expect(emitted).not.toHaveBeenCalled();
     });
 
-    it('records an action only for a term, at a whole position, of a constraint that names its source', () => {
+    it('records an action only for a term of a constraint that names its source', () => {
       const constraints: ControlledTermConfig[] = [{ sourceType: 'ontology-branch', branchRootId: 'urn:a' }];
       const { picker } = setup({ constraintSet: { constraints, actions: [] } });
-      picker['actionMode'].set('move');
-      picker['actionPosition'].set(-1);
-      picker['choose'](melanoma);
-      expect(picker['error']()).not.toBeNull();
-      picker['actionPosition'].set(0);
+      picker['actionMode'].set('delete');
       picker['choose']({ ...disease, sourceAcronym: 'DOID' });
       expect(picker['draft']().actions).toEqual([]);
+      expect(picker['error']()).toBeNull();
       picker['actionConstraint'].set(3);
-      picker['error'].set(null);
       picker['choose'](melanoma);
       expect(picker['draft']().actions).toEqual([]);
       expect(picker['error']()).not.toBeNull();
-      expect(picker['actionMode']()).toBe('move');
+      expect(picker['actionMode']()).toBe('delete');
     });
 
     it('closes an unread opened node when a release step supersedes its read', async () => {

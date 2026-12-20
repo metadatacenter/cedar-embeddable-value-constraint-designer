@@ -1,7 +1,7 @@
 {
   "name": "cedar-embeddable-value-constraint-designer",
   "description": "CEDAR Embeddable Value Constraint Designer (CEVCD) and sibling Term Picker (CETP), reusable Web Components for authoring CEDAR value constraints.",
-  "version": "1.0.0-dev.20261217.0000000",
+  "version": "1.0.0",
   "engines": {
     "node": "^24.15.0"
   },
@@ -39,7 +39,7 @@
     "@angular/elements": "^22.3.0",
     "@angular/platform-browser": "^22.3.0",
     "@ngx-translate/core": "~18.1.0",
-    "cedar-model-typescript-library": "npm:@org.metadatacenter/cedar-model-typescript-library@1.0.39-dev.20261217.453f98c",
+    "cedar-model-typescript-library": "1.0.39",
     "rxjs": "~7.8.0",
     "tslib": "^2.8.1"
   },
@@ -48,7 +48,7 @@
     "@angular/cli": "22.3.1",
     "@angular/compiler-cli": "^22.3.0",
     "@eslint/js": "^10.0.1",
-    "@org.metadatacenter/cedar-design-tokens": "0.1.0-dev.20261217.d9c6460c",
+    "@org.metadatacenter/cedar-design-tokens": "0.1.0-dev.20261217.1429aadc",
     "@types/node": "^24.9.2",
     "angular-eslint": "^22.8.0",
     "chokidar": "^6.0.0",

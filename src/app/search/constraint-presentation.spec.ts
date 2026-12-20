@@ -46,8 +46,11 @@ describe('what a constraint row reads', () => {
     expect([constraintLabel(unknown), constraintUri(unknown), constraintAcronym(unknown)]).toEqual(['', '', '']);
   });
 
-  it('identifies an ontology by its uri, else its acronym, and every other kind by its own IRI', () => {
-    expect(constraintUri({ sourceType: 'ontology', ontologyId: 'DOID', uri: 'urn:doid' })).toBe('urn:doid');
+  it('identifies an ontology by its stored uri, else its IRI, else its acronym, and every other kind by its own IRI', () => {
+    expect(constraintUri({ sourceType: 'ontology', ontologyId: 'DOID', uri: 'urn:doid', iri: 'urn:doid:iri' })).toBe(
+      'urn:doid',
+    );
+    expect(constraintUri({ sourceType: 'ontology', ontologyId: 'DOID', iri: 'urn:doid:iri' })).toBe('urn:doid:iri');
     expect(constraintUri({ sourceType: 'ontology', ontologyId: 'DOID' })).toBe('DOID');
     expect(constraintUri({ sourceType: 'ontology-branch', branchRootId: 'urn:root', sourceId: 'DOID' })).toBe(
       'urn:root',
@@ -84,6 +87,22 @@ describe('when two constraints say the same thing', () => {
     expect(
       same({ sourceType: 'ontology', ontologyId: 'DOID' }, { sourceType: 'ontology', ontologyId: 'DOID', uri: 'x' }),
     ).toBe(true);
+  });
+
+  it('identifies an ontology by its system and acronym, whatever address or IRI it states', () => {
+    const legacy: ControlledTermConfig = {
+      sourceType: 'ontology',
+      ontologyId: 'DOID',
+      uri: 'https://data.bioontology.org/ontologies/DOID',
+    };
+    const authored: ControlledTermConfig = {
+      sourceType: 'ontology',
+      ontologyId: 'DOID',
+      sourceSystem: 'bioportal',
+      iri: 'http://purl.obolibrary.org/obo/doid.owl',
+    };
+    expect(same(legacy, authored)).toBe(true);
+    expect(same(authored, { ...authored, sourceSystem: 'ols' })).toBe(false);
   });
 
   it('reads an absent system as BioPortal, and an absent depth or term type as their defaults', () => {

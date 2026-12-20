@@ -1,0 +1,157 @@
+@let diffState = state();
+<section class="vc-diff" aria-labelledby="vc-diff-heading">
+  <div class="vc-diff-header">
+    <h3 id="vc-diff-heading" class="vc-composition-heading">{{ 'valueConstraint.diff.heading' | translate }}</h3>
+    <button type="button" class="vc-btn" [disabled]="diffState.phase() === 'loading'" (click)="compare()">
+      {{ 'valueConstraint.diff.compare' | translate }}
+    </button>
+  </div>
+  <div class="vc-diff-status" role="status">
+    @if (diffState.phase() === 'loading') {
+      <p class="vc-muted">{{ 'valueConstraint.diff.comparing' | translate }}</p>
+    }
+  </div>
+  @if (diffState.phase() === 'failed') {
+    <p class="vc-notice vc-notice--error" role="alert">
+      {{ 'valueConstraint.diff.failed' | translate }}
+      @if (diffState.failure()?.detail; as detail) {
+        <span [attr.lang]="serverLanguage">{{ detail }}</span>
+      }
+    </p>
+  }
+  @if (diffState.phase() === 'done' && diffState.result(); as diff) {
+    @if (diff.status === 'unavailable') {
+      <div class="vc-notice vc-notice--warning" role="alert">
+        <p>{{ 'valueConstraint.diff.unavailable' | translate }}</p>
+        @if (diff.diagnostics.length) {
+          <ul class="vc-diagnostics" [attr.lang]="serverLanguage">
+            @for (diagnostic of diff.diagnostics; track $index) {
+              <li>{{ diagnostic }}</li>
+            }
+          </ul>
+        }
+      </div>
+    } @else {
+      @if (diff.totalCapped) {
+        <p class="vc-notice vc-notice--warning">{{ 'valueConstraint.diff.capped' | translate }}</p>
+      }
+      @if (diff.truncated) {
+        <p class="vc-notice vc-notice--warning">
+          {{ 'valueConstraint.diff.truncated' | translate: { shown: shownPerSection() } }}
+        </p>
+      }
+      @if (diff.diagnostics.length) {
+        <div class="vc-notice vc-notice--info">
+          <p>{{ 'valueConstraint.terms.diagnostics' | translate }}</p>
+          <ul class="vc-diagnostics" [attr.lang]="serverLanguage">
+            @for (diagnostic of diff.diagnostics; track $index) {
+              <li>{{ diagnostic }}</li>
+            }
+          </ul>
+        </div>
+      }
+      <dl class="identity vc-diff-totals">
+        <dt>{{ 'valueConstraint.diff.beforeTotal' | translate }}</dt>
+        <dd>{{ formatCount(diff.beforeTotal) }}</dd>
+        <dt>{{ 'valueConstraint.diff.afterTotal' | translate }}</dt>
+        <dd>{{ formatCount(diff.afterTotal) }}</dd>
+      </dl>
+      @if (counts(); as counts) {
+        @if (counts.none) {
+          <p class="vc-muted vc-diff-none">{{ 'valueConstraint.diff.noChanges' | translate }}</p>
+        } @else {
+          @for (section of termSections; track section) {
+            <details class="vc-diff-section" [attr.data-section]="section" (toggle)="onToggle(section, $event)">
+              <summary>
+                <cetp-icon name="chevron-down" size="small" class="vc-diff-disclosure" />
+                {{ 'valueConstraint.diff.sections.' + section | translate: { count: counts.of[section] } }}
+              </summary>
+              @if (isOpen(section)) {
+                @if (diff[section].length) {
+                  <table class="vc-term-table">
+                    <thead>
+                      <tr>
+                        <th scope="col">{{ 'valueConstraint.terms.label' | translate }}</th>
+                        <th scope="col">{{ 'valueConstraint.terms.code' | translate }}</th>
+                        <th scope="col">{{ 'valueConstraint.terms.source' | translate }}</th>
+                        <th scope="col">{{ 'valueConstraint.terms.iri' | translate }}</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      @for (term of diff[section]; track $index) {
+                        <tr>
+                          <td>
+                            @if (term.display) {
+                              <span class="vc-term-label">{{ term.display }}</span>
+                            } @else {
+                              <span class="vc-term-label vc-muted">{{
+                                'valueConstraint.terms.noLabel' | translate
+                              }}</span>
+                            }
+                            @if (term.inactive) {
+                              &ngsp;<span class="vc-badge vc-obsolete-badge">{{
+                                'valueConstraint.terms.obsolete' | translate
+                              }}</span>
+                            }
+                          </td>
+                          <td>{{ term.code }}</td>
+                          <td>{{ term.system }}</td>
+                          <td class="vc-term-iri">{{ term.iri }}</td>
+                        </tr>
+                      }
+                    </tbody>
+                  </table>
+                } @else {
+                  <p class="vc-muted">{{ 'valueConstraint.diff.empty' | translate }}</p>
+                }
+              }
+            </details>
+          }
+          <details class="vc-diff-section" data-section="labelsChanged" (toggle)="onToggle('labelsChanged', $event)">
+            <summary>
+              <cetp-icon name="chevron-down" size="small" class="vc-diff-disclosure" />
+              {{ 'valueConstraint.diff.sections.labelsChanged' | translate: { count: counts.of.labelsChanged } }}
+            </summary>
+            @if (isOpen('labelsChanged')) {
+              @if (diff.labelsChanged.length) {
+                <table class="vc-term-table">
+                  <thead>
+                    <tr>
+                      <th scope="col">{{ 'valueConstraint.terms.labelChange' | translate }}</th>
+                      <th scope="col">{{ 'valueConstraint.terms.code' | translate }}</th>
+                      <th scope="col">{{ 'valueConstraint.terms.source' | translate }}</th>
+                      <th scope="col">{{ 'valueConstraint.terms.iri' | translate }}</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    @for (change of diff.labelsChanged; track $index) {
+                      <tr>
+                        <td class="vc-label-change">
+                          <span class="vc-term-label">{{
+                            change.beforeDisplay || ('valueConstraint.terms.noLabel' | translate)
+                          }}</span>
+                          &ngsp;<cetp-icon name="chevron-right" size="small" class="vc-label-change-icon" /> &ngsp;<span
+                            class="vc-visually-hidden"
+                            >{{ 'valueConstraint.terms.changedTo' | translate }}</span
+                          >
+                          &ngsp;<span class="vc-term-label">{{
+                            change.afterDisplay || ('valueConstraint.terms.noLabel' | translate)
+                          }}</span>
+                        </td>
+                        <td>{{ change.code }}</td>
+                        <td>{{ change.system }}</td>
+                        <td class="vc-term-iri">{{ change.iri }}</td>
+                      </tr>
+                    }
+                  </tbody>
+                </table>
+              } @else {
+                <p class="vc-muted">{{ 'valueConstraint.diff.empty' | translate }}</p>
+              }
+            }
+          </details>
+        }
+      }
+    }
+  }
+</section>

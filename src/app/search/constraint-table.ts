@@ -16,9 +16,31 @@ import {
   signal,
 } from '@angular/core';
 import { Localizer } from '../i18n/localization';
-import type { ControlledTermConfig, ControlledTermSet } from './constraint-set';
+import {
+  BRANCH_OPERATORS,
+  DEFAULT_BRANCH_OPERATOR,
+  isBranchOperator,
+  type BranchOperator,
+  type ControlledTermConfig,
+  type ControlledTermSet,
+} from './constraint-set';
+import type { ClassHit } from './search-types';
 import { constraintKind, constraintLabel, constraintUri, constraintAcronym } from './constraint-presentation';
 import { validIri } from './constraint-validation';
+
+/** What each branch operator is called where an author chooses one. */
+const OPERATOR_LABELS: Readonly<Record<BranchOperator, string>> = {
+  'is-a': 'table.branchScope.isA',
+  'descendant-of': 'table.branchScope.descendantOf',
+  'descendant-leaf': 'table.branchScope.descendantLeaf',
+};
+
+/** What a collapsed row says of a branch that does not select its root and every descendant. */
+const OPERATOR_BADGES: Readonly<Record<BranchOperator, string | null>> = {
+  'is-a': null,
+  'descendant-of': 'table.branchScopeBadge.descendantOf',
+  'descendant-leaf': 'table.branchScopeBadge.descendantLeaf',
+};
 
 /** Whatever a keyboard can reach, in the order it reaches it. */
 const CONTROLS = 'button:not(:disabled), input:not(:disabled), select:not(:disabled), summary, [tabindex="0"]';
@@ -44,10 +66,18 @@ export class ConstraintTableComponent {
   /** The row the picker's message about the draft is about, and the message's id, to describe it. */
   readonly errorRow = input<number | null>(null);
   readonly errorId = input<string | null>(null);
+  /** The term IRIs the picker has seen marked obsolete, so the table can warn about a set naming one. */
+  readonly obsoleteTerms = input<ReadonlySet<string>>(new Set());
+  /** Whether ontology rows offer and show per-ontology exclusions. */
+  readonly ontologyExclusions = input(true);
+  /** Whether the table offers and states the inactive-term policy, and warns about obsolete terms. */
+  readonly inactivePolicy = input(true);
   readonly removed = output<number>();
   readonly actionRemoved = output<number>();
   readonly depthChanged = output<{ index: number; depth: number }>();
   readonly exclusionsChanged = output<{ index: number; exclusions: string[] }>();
+  readonly operatorChanged = output<{ index: number; operator: BranchOperator }>();
+  readonly includeInactiveChanged = output<boolean>();
   protected readonly exclusionErrorKey = signal<ReadonlyMap<number, string>>(new Map());
   protected readonly sourceSystemLabel = sourceSystemLabel;
   protected readonly constraintKind = constraintKind;
@@ -141,6 +171,67 @@ export class ConstraintTableComponent {
     return rows;
   });
 
+  protected readonly branchOperators = BRANCH_OPERATORS;
+
+  protected operatorOf(c: ControlledTermConfig): BranchOperator {
+    return c.sourceType === 'ontology-branch' && isBranchOperator(c.operator) ? c.operator : DEFAULT_BRANCH_OPERATOR;
+  }
+
+  protected operatorLabel(operator: BranchOperator): string {
+    return this.localizer.t(OPERATOR_LABELS[operator]);
+  }
+
+  /** The badge a collapsed branch row shows, or null for a branch that selects as `is-a` does. */
+  protected operatorBadge(c: ControlledTermConfig): string | null {
+    if (c.sourceType !== 'ontology-branch') return null;
+    const key = OPERATOR_BADGES[this.operatorOf(c)];
+    return key === null ? null : this.localizer.t(key);
+  }
+
+  protected changeOperator(index: number, event: Event): void {
+    if (this.readOnly()) return;
+    const value = (event.target as HTMLSelectElement).value;
+    if (isBranchOperator(value)) this.operatorChanged.emit({ index, operator: value });
+  }
+
+  protected changeIncludeInactive(event: Event): void {
+    if (this.readOnly()) return;
+    this.includeInactiveChanged.emit((event.target as HTMLInputElement).checked);
+  }
+
+  protected includeInactive(): void {
+    if (this.readOnly()) return;
+    this.includeInactiveChanged.emit(true);
+  }
+
+  /** The term IRIs an expanded row's metadata reported obsolete. */
+  private readonly resolvedObsolete = signal<ReadonlySet<string>>(new Set());
+
+  protected noteResolved(hit: ClassHit): void {
+    if (hit.obsolete !== true || this.resolvedObsolete().has(hit.termIri)) return;
+    this.resolvedObsolete.set(new Set(this.resolvedObsolete()).add(hit.termIri));
+  }
+
+  /**
+   * The labels of the terms the set names that are known to be obsolete, while the set does not
+   * admit inactive terms. Empty otherwise, which is when no warning shows.
+   */
+  protected readonly obsoleteConstraints = computed<readonly string[]>(() => {
+    const set = this.set();
+    if (set.includeInactive === true) return [];
+    const known = this.obsoleteTerms();
+    const resolved = this.resolvedObsolete();
+    return set.constraints
+      .filter((c) => c.sourceType === 'ontology-term' && (known.has(c.sourceId) || resolved.has(c.sourceId)))
+      .map((c) => constraintLabel(c));
+  });
+
+  /** The warning about obsolete terms a set names, listing them as the author's language lists. */
+  protected obsoleteWarning(labels: readonly string[]): string {
+    const listed = new Intl.ListFormat(this.localizer.language(), { type: 'conjunction' }).format(labels);
+    return this.localizer.plural('table.obsoleteWarning', labels.length, { labels: listed });
+  }
+
   protected shortHash(id: string): string {
     return id.slice(0, 12);
   }
@@ -152,6 +243,7 @@ export class ConstraintTableComponent {
   }
 
   protected exclusionsOf(c: ControlledTermConfig): readonly string[] {
+    if (c.sourceType === 'ontology' && !this.ontologyExclusions()) return [];
     if ((c.sourceType === 'ontology' || c.sourceType === 'value-set') && Array.isArray(c.exclusions)) {
       return c.exclusions;
     }

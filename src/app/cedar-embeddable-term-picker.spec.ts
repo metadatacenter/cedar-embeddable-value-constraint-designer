@@ -1320,6 +1320,37 @@ describe('CedarEmbeddableTermPicker', () => {
     expect(emitted).toHaveBeenCalledWith(seed);
   });
 
+  it('applies a stored ontology with its service address unchanged, and a new one with none', async () => {
+    const stored = {
+      sourceType: 'ontology' as const,
+      ontologyId: 'DOID',
+      ontologyName: 'Human Disease Ontology',
+      uri: 'https://data.bioontology.org/ontologies/DOID',
+    };
+    const fixture = createPicker();
+    fixture.componentRef.setInput('selectionMode', 'constraints');
+    fixture.componentRef.setInput('constraintSet', { constraints: [stored], actions: [] });
+    await fixture.whenStable();
+    const emitted = vi.fn();
+    fixture.componentInstance.constraintsSelected.subscribe(emitted);
+    const picker = fixture.componentInstance as unknown as { choose(hit: unknown): void; applyConstraints(): void };
+    picker.choose({ type: 'ontology', sourceAcronym: 'NCIT', sourceSystem: 'bioportal' });
+    picker.applyConstraints();
+    expect(emitted).toHaveBeenCalledWith({
+      constraints: [
+        stored,
+        {
+          sourceType: 'ontology',
+          sourceId: 'NCIT',
+          ontologyId: 'NCIT',
+          ontologyName: 'NCIT',
+          sourceSystem: 'bioportal',
+        },
+      ],
+      actions: [],
+    });
+  });
+
   it('keeps a browsed term’s own links without inheriting the parent’s links', async () => {
     const fixture = createPicker();
     fixture.componentRef.setInput('selectionMode', 'constraints');
@@ -1371,8 +1402,6 @@ describe('CedarEmbeddableTermPicker', () => {
     const picker = fixture.componentInstance as unknown as {
       choose(hit: unknown): void;
       actionMode: { set(value: string): void };
-      actionPosition: { set(value: number): void };
-      updateAction(i: number, changes: object): void;
       removeAction(i: number): void;
       draft(): { constraints: unknown[]; actions: unknown[] };
     };
@@ -1385,17 +1414,15 @@ describe('CedarEmbeddableTermPicker', () => {
     };
     picker.actionMode.set('delete');
     picker.choose(term);
-    picker.actionMode.set('move');
-    picker.actionPosition.set(0);
+    picker.actionMode.set('delete');
     picker.choose({ ...term, termIri: 'urn:another' });
     expect(picker.draft().actions).toEqual([
       { action: 'delete', termUri: 'urn:term', sourceUri: 'urn:root', source: 'NCIT', type: 'OntologyClass' },
-      { action: 'move', termUri: 'urn:another', sourceUri: 'urn:root', source: 'NCIT', type: 'OntologyClass', to: 0 },
+      { action: 'delete', termUri: 'urn:another', sourceUri: 'urn:root', source: 'NCIT', type: 'OntologyClass' },
     ]);
-    picker.updateAction(1, { to: 4 });
     picker.removeAction(0);
     expect(picker.draft().actions).toEqual([
-      { action: 'move', termUri: 'urn:another', sourceUri: 'urn:root', source: 'NCIT', type: 'OntologyClass', to: 4 },
+      { action: 'delete', termUri: 'urn:another', sourceUri: 'urn:root', source: 'NCIT', type: 'OntologyClass' },
     ]);
     expect(picker.draft().constraints).toEqual(seed.constraints);
   });

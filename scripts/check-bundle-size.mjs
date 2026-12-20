@@ -27,11 +27,27 @@ import { BUNDLES, HOST_FONTS_OUT, OUT, readManifest, sha256 } from './make-bundl
 // and sibling `<cedar-embeddable-term-picker>` with cedar-model-typescript-library value-constraint
 // JSON/YAML readers and writers (without SchemaArtifactValidator).
 // Measured baseline: 1,015,050 raw (335,547 gzip-9) standalone; 892,410 raw (243,315 gzip-9) host-fonts.
-const RAW_LIMIT = 1_040_000;
-const GZIP_LIMIT = 355_000;
+//
+// 2026-12-18: Compositional coded rules. The model library's reference, intersection and top-level
+// exclude codecs, and the designer's composition authoring: referenced value constraints, intersection
+// groups, the Exclude section, the reference and term dialogs, and their English and Hungarian strings.
+// The read-only presentation and branch-operator features had already used the earlier headroom
+// (1,039,861 raw before this change). The library alone took the standalone bundle to 1,043,120 raw.
+// Measured: 1,087,654 raw (352,031 gzip-9) standalone; 965,014 raw (259,112 gzip-9) host-fonts. The
+// limits keep the original headroom of about 24,000 raw and 19,000 gzip-9 bytes above these figures.
+//
+// 2026-12-19: Live expansion preview and semantic version diff. The Preview tab of a controlled-term
+// value constraint, with its filter, paging and CSV and JSON downloads; the Version tab's comparison
+// with the previous version; their response readers; and their English and Hungarian strings.
+// Against the reactor's model library the bundle was already 1,111,326 raw (358,010 gzip-9)
+// standalone and 988,686 raw (265,068 gzip-9) host-fonts before this change, at the earlier limits.
+// Measured: 1,149,814 raw (367,074 gzip-9) standalone; 1,027,174 raw (274,205 gzip-9) host-fonts.
+// The limits leave about 35,000 raw and 20,000 gzip-9 bytes of headroom above these figures.
+const RAW_LIMIT = 1_185_000;
+const GZIP_LIMIT = 387_000;
 
-const HOST_FONTS_RAW_LIMIT = 918_000;
-const HOST_FONTS_GZIP_LIMIT = 262_000;
+const HOST_FONTS_RAW_LIMIT = 1_063_000;
+const HOST_FONTS_GZIP_LIMIT = 294_000;
 
 const LIMITS = {
   [OUT]: { raw: RAW_LIMIT, gzip: GZIP_LIMIT },

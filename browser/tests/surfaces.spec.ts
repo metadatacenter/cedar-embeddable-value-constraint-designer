@@ -206,6 +206,32 @@ const scenarios: Record<string, (page: Page) => Promise<void>> = {
     await name.blur();
     await host.locator('.validation-summary').waitFor();
   },
+  'vc-warning': async (page) => {
+    await page.goto('/');
+    await page.evaluate(async () => {
+      await customElements.whenDefined('cedar-embeddable-value-constraint-designer');
+      document.body.innerHTML = '';
+      const el = document.createElement('cedar-embeddable-value-constraint-designer') as HTMLElement & {
+        loadArtifact: (source: object) => void;
+        validationFindings: { location: string; message: string; severity: 'warning' }[];
+      };
+      document.body.appendChild(el);
+      el.loadArtifact({
+        '@id': 'https://repo.metadatacenter.org/value-constraints/1',
+        '@type': 'https://schema.metadatacenter.org/core/ValueConstraint',
+        'schema:schemaVersion': '1.7.0',
+        'schema:name': 'Specimen code',
+        'schema:description': '',
+        'pav:version': '0.0.1',
+        'bibo:status': 'bibo:draft',
+        _valueConstraints: { datatype: 'xsd:string', minLength: 2 },
+      });
+      el.validationFindings = [
+        { location: '/_valueConstraints/minLength', message: 'Short codes are discouraged.', severity: 'warning' },
+      ];
+    });
+    await page.locator('cedar-embeddable-value-constraint-designer .validation-summary--warning').waitFor();
+  },
   'vc-switch-datatype': async (page) => {
     await page.goto('/');
     await page.evaluate(async () => {
@@ -229,6 +255,48 @@ const scenarios: Record<string, (page: Page) => Promise<void>> = {
     const host = page.locator('cedar-embeddable-value-constraint-designer');
     await host.getByRole('button', { name: 'Numeric', exact: true }).click();
     await host.locator('dialog.vc-confirm-dialog[open]').waitFor();
+  },
+  'vc-reference-dialog': async (page) => {
+    await stubSearch(page, () => MELANOMA);
+    await page.goto('/');
+    await page.evaluate(async () => {
+      await customElements.whenDefined('cedar-embeddable-value-constraint-designer');
+      await customElements.whenDefined('cedar-embeddable-term-picker');
+      document.body.innerHTML = '';
+      const el = document.createElement('cedar-embeddable-value-constraint-designer') as HTMLElement & {
+        config: { terminologyBaseUrl: string };
+        newArtifact: (family?: string) => void;
+      };
+      el.config = { terminologyBaseUrl: '/' };
+      document.body.appendChild(el);
+      el.newArtifact('iri');
+    });
+    const host = page.locator('cedar-embeddable-value-constraint-designer');
+    await host
+      .getByRole('button', { name: /Reference value constraint/i })
+      .first()
+      .click();
+    await host.locator('dialog.vc-reference-dialog[open]').waitFor();
+  },
+  'vc-term-dialog': async (page) => {
+    await stubSearch(page, () => MELANOMA);
+    await page.goto('/');
+    await page.evaluate(async () => {
+      await customElements.whenDefined('cedar-embeddable-value-constraint-designer');
+      await customElements.whenDefined('cedar-embeddable-term-picker');
+      document.body.innerHTML = '';
+      const el = document.createElement('cedar-embeddable-value-constraint-designer') as HTMLElement & {
+        config: { terminologyBaseUrl: string };
+        newArtifact: (family?: string) => void;
+      };
+      el.config = { terminologyBaseUrl: '/' };
+      document.body.appendChild(el);
+      el.newArtifact('iri');
+    });
+    const host = page.locator('cedar-embeddable-value-constraint-designer');
+    await host.locator('details.vc-exclude > summary').click();
+    await host.getByRole('button', { name: /Choose excluded terms/i }).click();
+    await host.locator('dialog.vc-term-dialog[open]').waitFor();
   },
 };
 

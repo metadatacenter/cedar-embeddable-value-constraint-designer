@@ -197,7 +197,6 @@
     "actionNeedsTerm": "A művelethez válasszon egy egyedi fogalmat.",
     "typeNotEnabled": "Ez a fogalomtípus nincs engedélyezve.",
     "outsideFieldVocabulary": "A mező szótárából válasszon fogalmat.",
-    "positionNotWhole": "A találati pozíció nemnegatív egész szám legyen.",
     "actionNeedsSource": "Ehhez a művelethez forrásazonosítóval rendelkező megkötést válasszon.",
     "alreadyInTable": "Ez a kiválasztás már szerepel a táblázatban.",
     "serverAnswered": "A terminológiai szerver {{status}} állapotkóddal válaszolt.",
@@ -265,7 +264,24 @@
     "removeAction": "{{number}}. művelet törlése",
     "added": "{{label}} hozzáadva.",
     "removed": "{{label}} eltávolítva.",
-    "actionRemoved": "{{number}}. művelet törölve."
+    "actionRemoved": "{{number}}. művelet törölve.",
+    "branchScope": {
+      "label": "Ág hatóköre",
+      "isA": "A gyökér és a leszármazottak",
+      "descendantOf": "Csak a leszármazottak (a gyökér nélkül)",
+      "descendantLeaf": "Csak a levélfogalmak"
+    },
+    "branchScopeBadge": {
+      "descendantOf": "Csak leszármazottak",
+      "descendantLeaf": "Csak levélfogalmak"
+    },
+    "includeInactive": "Visszavont / elavult fogalmak bevonása",
+    "includeInactiveHint": "A forrásuk által elavultnak vagy visszavontnak jelölt fogalmak is megengedettek.",
+    "includesInactive": "Visszavont / elavult fogalmakat is tartalmaz",
+    "obsoleteWarning": {
+      "one": "Elavultként jelölt fogalom: {{labels}}. Ez a megkötés kizárja az elavult fogalmakat.",
+      "many": "Elavultként jelölt fogalmak: {{labels}}. Ez a megkötés kizárja az elavult fogalmakat."
+    }
   },
   "property": {
     "details": "Tulajdonság részletei",
@@ -293,6 +309,10 @@
       "one": "{{count}} hiba – javítsa mentés előtt",
       "many": "{{count}} hiba – javítsa mentés előtt"
     },
+    "warningSummary": {
+      "one": "{{count}} figyelmeztetés – a figyelmeztetések nem akadályozzák a mentést",
+      "many": "{{count}} figyelmeztetés – a figyelmeztetések nem akadályozzák a mentést"
+    },
     "inspectionSummary": "Ellenőrzési problémák ({{count}})"
   },
   "fieldTypes": {
@@ -314,7 +334,7 @@
       "regexPlaceholder": "pl. ^[A-Z]+$"
     },
     "numeric": {
-      "datatype": "Értékmegkötés típusa",
+      "datatype": "Adattípus",
       "min": "Minimális érték",
       "max": "Maximális érték",
       "decimalPlaces": "Tizedesjegyek",
@@ -377,16 +397,32 @@
     "tabs": {
       "label": "Értékmegkötés szakaszai",
       "rules": "Megkötés",
+      "preview": "Előnézet",
       "annotations": "Annotációk",
       "metadata": "Metaadatok",
-      "version": "Verzió"
+      "version": "Verzió",
+      "containsErrors": "Hibákat tartalmaz"
     },
     "booleanNote": "Ez az értékmegkötés logikai (igaz vagy hamis) értékeket enged meg. Alapértelmezett érték a mező szintjén állítható be.",
     "errors": {
       "nameRequired": "Adjon nevet ennek az értékmegkötésnek.",
-      "emptyControlledTerms": "Válasszon legalább egy ellenőrzött fogalomforrást."
+      "emptyControlledTerms": "Válasszon legalább egy ellenőrzött fogalomforrást.",
+      "invalidControlledTerms": "Mentés előtt javítsa ki vagy távolítsa el a táblázat érvénytelen megkötését.",
+      "wholeNumber": "Adjon meg 0 vagy nagyobb egész számot.",
+      "lengthOrder": "A maximális hossz nem lehet kisebb a minimális hossznál.",
+      "number": "Adjon meg egy számot tizedesponttal, például 12 vagy 0.5.",
+      "valueOrder": "A maximális érték nem lehet kisebb a minimális értéknél.",
+      "numberType": "Ez az érték nem felel meg a kiválasztott értékmegkötés-típusnak.",
+      "regex": "Adjon meg érvényes reguláris kifejezést.",
+      "patternEvaluation": "A reguláris kifejezés ellenőrzése nem fejeződött be az engedélyezett időn vagy böngésző-erőforrásokon belül. Egyszerűsítse, és próbálja újra.",
+      "granularityOrder": "A legkisebb időegység nem lehet nagyobb a legnagyobb időegységnél.",
+      "durationOrder": "A maximális időtartam nem lehet kisebb a minimális időtartamnál.",
+      "durationIncomparable": "A minimális és a maximális időtartam nem hasonlítható össze, mert a hónap napjainak száma nem állandó. Mindkettőt években és hónapokban, vagy mindkettőt napokban és kisebb egységekben adja meg.",
+      "invalidRules": "Ezek a szabályok nem menthetők. Ellenőrizze a megadott értékeket."
     },
     "annotations": {
+      "rowKey": "{{number}}. annotáció tulajdonsága",
+      "rowValue": "{{number}}. annotáció értéke",
       "key": "Annotációs tulajdonság",
       "keyPlaceholder": "Tulajdonság IRI vagy CURIE",
       "kind": "Annotációs érték típusa",
@@ -417,6 +453,164 @@
       "body": "A(z) {{family}} típusra való váltás törli az aktuális értékmegkötés-típushoz megadott szabályokat.",
       "cancel": "Jelenlegi típus megtartása",
       "confirm": "Típus váltása"
+    },
+    "readOnly": {
+      "untitled": "Névtelen értékmegkötés",
+      "datatype": "Adattípus",
+      "temporalShape": {
+        "date": "ÉÉÉÉ-HH-NN",
+        "time": "óó:pp:mm",
+        "dateTime": "ÉÉÉÉ-HH-NNTóó:pp:mm"
+      },
+      "timezone": "Időzóna",
+      "enabled": "Engedélyezve",
+      "disabled": "Letiltva",
+      "durationAmount": {
+        "year": {
+          "one": "{{count}} év",
+          "many": "{{count}} év"
+        },
+        "month": {
+          "one": "{{count}} hónap",
+          "many": "{{count}} hónap"
+        },
+        "day": {
+          "one": "{{count}} nap",
+          "many": "{{count}} nap"
+        },
+        "hour": {
+          "one": "{{count}} óra",
+          "many": "{{count}} óra"
+        },
+        "minute": {
+          "one": "{{count}} perc",
+          "many": "{{count}} perc"
+        },
+        "second": {
+          "one": "{{count}} másodperc",
+          "many": "{{count}} másodperc"
+        }
+      },
+      "negativeDuration": "mínusz {{amount}}",
+      "noRules": "Nincs beállított opcionális szabály."
+    },
+    "composition": {
+      "references": "Hivatkozott értékmegkötések",
+      "referenceKind": "értékmegkötés",
+      "sharedReference": "Megosztott értékmegkötés",
+      "privateReference": "Privát értékmegkötés",
+      "openTitle": "Az értékmegkötés megnyitása",
+      "addReference": "Értékmegkötés hivatkozása…",
+      "addGroup": "Metszetcsoport hozzáadása…",
+      "allOf": "Mindegyik:",
+      "allOfHint": "Csak azokat a fogalmakat engedi meg, amelyeket minden operandus megenged.",
+      "excluding": "Kizárva:",
+      "groupLabel": "{{number}}. metszetcsoport",
+      "removeGroup": "A(z) {{number}}. metszetcsoport eltávolítása",
+      "removeGroupShort": "Csoport eltávolítása",
+      "chooseTerms": "Fogalmak kiválasztása…",
+      "remove": "Eltávolítás",
+      "removeItem": "{{name}} eltávolítása",
+      "exclude": {
+        "summary": "Fogalmak vagy értékmegkötések kizárása…",
+        "heading": "Kizárt fogalmak és értékmegkötések",
+        "empty": "Semmi sincs kizárva.",
+        "chooseTerms": "Kizárt fogalmak kiválasztása…",
+        "addReference": "Értékmegkötés kizárása…"
+      },
+      "dialog": {
+        "referenceTitle": "Közzétett értékmegkötés hivatkozása",
+        "excludeTitle": "Közzétett értékmegkötés kizárása",
+        "groupTermsTitle": "A metszetcsoport fogalmainak kiválasztása",
+        "excludeTermsTitle": "Kizárt fogalmak kiválasztása",
+        "search": "Keresés a közzétett értékmegkötések között",
+        "searchPlaceholder": "Az értékmegkötés neve",
+        "searchAction": "Keresés",
+        "searching": "Keresés…",
+        "searchFailed": "A keresés nem sikerült. Próbálja újra.",
+        "noResults": "Nincs egyező értékmegkötés.",
+        "select": "Kiválasztás",
+        "selectItem": "{{name}} kiválasztása, {{version}} verzió",
+        "manualHint": "Adja meg egy közzétett ellenőrzött fogalmú értékmegkötés IRI-jét és pontos verzióját.",
+        "id": "Az értékmegkötés IRI-je",
+        "version": "Verzió",
+        "versionPlaceholder": "pl. 1.0.0",
+        "add": "Hivatkozás hozzáadása",
+        "cancel": "Mégse"
+      },
+      "errors": {
+        "intersectionOperands": "Egy metszetcsoportnak legalább két operandusra van szüksége.",
+        "selfReference": "Egy értékmegkötés nem hivatkozhat önmagára.",
+        "notPublished": "Csak közzétett változatra lehet hivatkozni.",
+        "notCoded": "Csak ellenőrzött fogalmú értékmegkötésre lehet hivatkozni.",
+        "duplicate": "Ez a változat már szerepel a listában.",
+        "invalidId": "Adja meg egy értékmegkötés IRI-jét, például https://repo.metadatacenter.org/value-constraints/….",
+        "invalidVersion": "Adjon meg pontos verziót, például 1.0.0."
+      }
+    },
+    "preview": {
+      "intro": "A szabályok által megengedett kifejezések, ahogyan a terminológiai szerver kibontja őket.",
+      "filter": "Kifejezések szűrése",
+      "filterPlaceholder": "Címke, kód vagy IRI",
+      "activeOnly": "Csak aktív kifejezések",
+      "refresh": "Frissítés",
+      "loading": "Kifejezések betöltése…",
+      "stale": "A szabályok megváltoztak az előnézet betöltése óta. Frissítse az előnézetet.",
+      "notConfigured": "Az előnézethez terminológiai szerver szükséges, de nincs beállítva.",
+      "invalidRules": "Adjon meg legalább egy érvényes kontrollált kifejezésre vonatkozó szabályt, hogy megtekinthesse az általa megengedett kifejezéseket.",
+      "failed": "A kifejezéseket nem sikerült betölteni. Próbálja újra.",
+      "failedStatus": "A kifejezéseket nem sikerült betölteni (HTTP {{status}}). Próbálja újra.",
+      "unavailable": "A terminológiai szerver nem tudja felsorolni a szabályok által megengedett kifejezéseket.",
+      "range": {
+        "one": "{{from}}–{{to}}. megjelenítve, összesen {{total}} egyező kifejezés",
+        "many": "{{from}}–{{to}}. megjelenítve, összesen {{total}} egyező kifejezés"
+      },
+      "none": "Nincs egyező kifejezés.",
+      "capped": "A szerver a(z) {{limit}} kifejezéses biztonsági korlátnál megállt. Az ezen túli egyező kifejezéseket nem sorolta fel.",
+      "tableLabel": "Kibontott kifejezések",
+      "pages": "A kibontott kifejezések oldalai",
+      "previous": "Előző",
+      "next": "Következő",
+      "downloadCsv": "CSV letöltése",
+      "downloadJson": "JSON letöltése",
+      "exporting": "A letöltés előkészítése…",
+      "exportTruncated": {
+        "one": "A letöltés az első {{rows}} kifejezést tartalmazza az összesen {{total}} egyező kifejezésből.",
+        "many": "A letöltés az első {{rows}} kifejezést tartalmazza az összesen {{total}} egyező kifejezésből."
+      },
+      "exportCapped": "A letöltés az első {{rows}} egyező kifejezést tartalmazza. A szerver a(z) {{limit}} kifejezéses biztonsági korlátnál megállt, ezért több kifejezés is egyezhet.",
+      "exportUnavailable": "A terminológiai szerver nem tudja felsorolni a kifejezéseket a letöltéshez.",
+      "exportFailed": "A letöltést nem sikerült előkészíteni. Próbálja újra."
+    },
+    "terms": {
+      "label": "Megjelenített címke",
+      "code": "Kód",
+      "source": "Rendszer / forrás",
+      "iri": "IRI-azonosító",
+      "labelChange": "Címkeváltozás",
+      "changedTo": "erre változott:",
+      "obsolete": "Elavult",
+      "noLabel": "Nincs címke",
+      "diagnostics": "A terminológiai szerver megjegyzései"
+    },
+    "diff": {
+      "heading": "Változások az előző verzióhoz képest",
+      "compare": "Összehasonlítás az előző verzióval",
+      "comparing": "Verziók összehasonlítása…",
+      "failed": "A verziókat nem sikerült összehasonlítani. Próbálja újra.",
+      "unavailable": "A terminológiai szerver nem tudja összehasonlítani ezeket a verziókat.",
+      "capped": "Valamelyik verzió több kifejezést enged meg, mint a szerver biztonsági korlátja, ezért az összehasonlítás hiányos.",
+      "truncated": "Szakaszonként az első {{shown}} változás látható. A számok minden változást tartalmaznak.",
+      "noChanges": "Nem változtak sem a megengedett kifejezések, sem a címkék.",
+      "beforeTotal": "Kifejezések az előző verzióban",
+      "afterTotal": "Kifejezések ebben a verzióban",
+      "empty": "Nincs felsorolt kifejezés.",
+      "sections": {
+        "added": "Hozzáadva ({{count}})",
+        "removed": "Eltávolítva ({{count}})",
+        "newlyObsolete": "Újonnan elavult ({{count}})",
+        "labelsChanged": "Megváltozott címkék ({{count}})"
+      }
     }
   }
 }

@@ -155,9 +155,12 @@ export function toControlledTermConfig(picked: PickedConstraint): ControlledTerm
         ...recorded,
       };
     case 'ontology':
+      /*
+       * No `uri`. A lookup finds an ontology by its source system and acronym, and `iri` carries its
+       * canonical identity where the source gives one. A stored constraint keeps the address it states.
+       */
       return {
         sourceType: 'ontology',
-        uri: sourceIri ?? `https://data.bioontology.org/ontologies/${encodeURIComponent(picked.sourceAcronym)}`,
         sourceId: picked.sourceAcronym,
         ontologyId: picked.sourceAcronym,
         ontologyName: sourceName,

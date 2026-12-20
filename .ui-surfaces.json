@@ -167,6 +167,38 @@
       "test": "browser/tests/surfaces.spec.ts"
     },
     {
+      "id": "cevcd.vc-reference-dialog",
+      "name": "Reference Value Constraint Dialog",
+      "section": "Value Constraint Designer",
+      "contract": "dialog",
+      "scenario": "vc-reference-dialog",
+      "selector": "cedar-embeddable-value-constraint-designer dialog.vc-reference-dialog[open]",
+      "states": ["open"],
+      "source": [
+        {
+          "file": "src/app/designer/cedar-embeddable-value-constraint-designer.element.html",
+          "anchor": "class=\"vc-confirm-dialog vc-reference-dialog\""
+        }
+      ],
+      "test": "browser/tests/surfaces.spec.ts"
+    },
+    {
+      "id": "cevcd.vc-term-dialog",
+      "name": "Composition Term Picker Dialog",
+      "section": "Value Constraint Designer",
+      "contract": "dialog",
+      "scenario": "vc-term-dialog",
+      "selector": "cedar-embeddable-value-constraint-designer dialog.vc-term-dialog[open]",
+      "states": ["open"],
+      "source": [
+        {
+          "file": "src/app/designer/cedar-embeddable-value-constraint-designer.element.html",
+          "anchor": "class=\"vc-confirm-dialog vc-term-dialog\""
+        }
+      ],
+      "test": "browser/tests/surfaces.spec.ts"
+    },
+    {
       "id": "cevcd.vc-validation-summary",
       "name": "Value Constraint Validation Summary",
       "section": "Confirmation / Warning / Error",
@@ -178,6 +210,22 @@
         {
           "file": "src/app/designer/cedar-embeddable-value-constraint-designer.element.html",
           "anchor": "class=\"validation-summary\""
+        }
+      ],
+      "test": "browser/tests/surfaces.spec.ts"
+    },
+    {
+      "id": "cevcd.vc-warning-summary",
+      "name": "Value Constraint Warning Summary",
+      "section": "Confirmation / Warning / Error",
+      "contract": "warning-summary",
+      "scenario": "vc-warning",
+      "selector": "cedar-embeddable-value-constraint-designer .validation-summary--warning",
+      "states": ["collapsed", "expanded"],
+      "source": [
+        {
+          "file": "src/app/designer/cedar-embeddable-value-constraint-designer.element.html",
+          "anchor": "[class.validation-summary--warning]"
         }
       ],
       "test": "browser/tests/surfaces.spec.ts"

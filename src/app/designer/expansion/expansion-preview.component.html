@@ -1,0 +1,186 @@
+@let preview = state();
+<div class="vc-preview">
+  @if (blockedKey(); as reason) {
+    <p class="vc-notice vc-notice--info" role="status">{{ reason | translate }}</p>
+  } @else if (preview.ready(); as ready) {
+    <p class="vc-muted">{{ 'valueConstraint.preview.intro' | translate }}</p>
+    <div class="vc-preview-controls">
+      <label class="vc-preview-filter">
+        <span class="vc-field-label">{{ 'valueConstraint.preview.filter' | translate }}</span>
+        <input
+          id="vc-preview-filter"
+          type="search"
+          autocomplete="off"
+          spellcheck="false"
+          [value]="preview.filterText()"
+          [placeholder]="'valueConstraint.preview.filterPlaceholder' | translate"
+          (input)="preview.setFilter($any($event.target).value)"
+          (keydown.enter)="preview.applyFilter()"
+        />
+      </label>
+      @if (ready.includeInactive) {
+        <label class="vc-preview-check">
+          <input
+            type="checkbox"
+            autocomplete="off"
+            spellcheck="false"
+            [checked]="preview.activeOnly()"
+            (change)="preview.setActiveOnly($any($event.target).checked)"
+          />
+          {{ 'valueConstraint.preview.activeOnly' | translate }}
+        </label>
+      }
+      <button type="button" class="vc-btn" [disabled]="preview.phase() === 'loading'" (click)="preview.refresh()">
+        {{ 'valueConstraint.preview.refresh' | translate }}
+      </button>
+    </div>
+
+    @if (preview.stale()) {
+      <p class="vc-notice vc-notice--warning" role="status">{{ 'valueConstraint.preview.stale' | translate }}</p>
+    }
+
+    <div class="vc-preview-status" role="status">
+      @switch (preview.phase()) {
+        @case ('loading') {
+          {{ 'valueConstraint.preview.loading' | translate }}
+        }
+        @case ('done') {
+          @if (range(); as text) {
+            {{ text }}
+          } @else if (preview.page()?.status === 'complete') {
+            {{ 'valueConstraint.preview.none' | translate }}
+          }
+        }
+      }
+    </div>
+
+    @if (preview.phase() === 'failed') {
+      <p class="vc-notice vc-notice--error" role="alert">
+        {{ failureText() }}
+        @if (preview.failure()?.detail; as detail) {
+          <span [attr.lang]="serverLanguage">{{ detail }}</span>
+        }
+      </p>
+    }
+    @if (preview.page(); as page) {
+      @if (page.status === 'unavailable') {
+        <div class="vc-notice vc-notice--warning" role="alert">
+          <p>{{ 'valueConstraint.preview.unavailable' | translate }}</p>
+          @if (page.diagnostics.length) {
+            <ul class="vc-diagnostics" [attr.lang]="serverLanguage">
+              @for (diagnostic of page.diagnostics; track $index) {
+                <li>{{ diagnostic }}</li>
+              }
+            </ul>
+          }
+        </div>
+      } @else {
+        @if (cappedText(); as text) {
+          <p class="vc-notice vc-notice--warning">{{ text }}</p>
+        }
+        @if (page.diagnostics.length) {
+          <div class="vc-notice vc-notice--info">
+            <p>{{ 'valueConstraint.terms.diagnostics' | translate }}</p>
+            <ul class="vc-diagnostics" [attr.lang]="serverLanguage">
+              @for (diagnostic of page.diagnostics; track $index) {
+                <li>{{ diagnostic }}</li>
+              }
+            </ul>
+          </div>
+        }
+        @if (page.members.length) {
+          <table class="vc-term-table" [attr.aria-label]="'valueConstraint.preview.tableLabel' | translate">
+            <thead>
+              <tr>
+                <th scope="col">{{ 'valueConstraint.terms.label' | translate }}</th>
+                <th scope="col">{{ 'valueConstraint.terms.code' | translate }}</th>
+                <th scope="col">{{ 'valueConstraint.terms.source' | translate }}</th>
+                <th scope="col">{{ 'valueConstraint.terms.iri' | translate }}</th>
+              </tr>
+            </thead>
+            <tbody>
+              @for (member of page.members; track $index) {
+                <tr>
+                  <td>
+                    @if (member.display) {
+                      <span class="vc-term-label">{{ member.display }}</span>
+                    } @else {
+                      <span class="vc-term-label vc-muted">{{ 'valueConstraint.terms.noLabel' | translate }}</span>
+                    }
+                    @if (member.inactive) {
+                      &ngsp;<span class="vc-badge vc-obsolete-badge">{{
+                        'valueConstraint.terms.obsolete' | translate
+                      }}</span>
+                    }
+                  </td>
+                  <td>{{ member.code }}</td>
+                  <td>{{ member.sourceAcronym || member.system }}</td>
+                  <td class="vc-term-iri">{{ member.iri }}</td>
+                </tr>
+              }
+            </tbody>
+          </table>
+          <div class="vc-preview-footer">
+            <nav class="vc-pager" [attr.aria-label]="'valueConstraint.preview.pages' | translate">
+              <button
+                type="button"
+                class="vc-btn"
+                [disabled]="!preview.hasPrevious() || preview.phase() === 'loading'"
+                (click)="preview.previous()"
+              >
+                {{ 'valueConstraint.preview.previous' | translate }}
+              </button>
+              <button
+                type="button"
+                class="vc-btn"
+                [disabled]="!preview.hasNext() || preview.phase() === 'loading'"
+                (click)="preview.next()"
+              >
+                {{ 'valueConstraint.preview.next' | translate }}
+              </button>
+            </nav>
+            <div class="vc-preview-downloads">
+              <button
+                type="button"
+                class="vc-btn"
+                [disabled]="preview.exportPhase() === 'exporting'"
+                (click)="preview.download('csv')"
+              >
+                {{ 'valueConstraint.preview.downloadCsv' | translate }}
+              </button>
+              <button
+                type="button"
+                class="vc-btn"
+                [disabled]="preview.exportPhase() === 'exporting'"
+                (click)="preview.download('json')"
+              >
+                {{ 'valueConstraint.preview.downloadJson' | translate }}
+              </button>
+            </div>
+          </div>
+          <div class="vc-preview-export" role="status">
+            @switch (preview.exportPhase()) {
+              @case ('exporting') {
+                <p class="vc-muted">{{ 'valueConstraint.preview.exporting' | translate }}</p>
+              }
+              @case ('failed') {
+                <p class="vc-notice vc-notice--error">{{ 'valueConstraint.preview.exportFailed' | translate }}</p>
+              }
+              @case ('done') {
+                @if (preview.exportResult(); as result) {
+                  @if (result.status === 'unavailable') {
+                    <p class="vc-notice vc-notice--warning">
+                      {{ 'valueConstraint.preview.exportUnavailable' | translate }}
+                    </p>
+                  } @else if (exportShortfall(); as text) {
+                    <p class="vc-notice vc-notice--warning">{{ text }}</p>
+                  }
+                }
+              }
+            }
+          </div>
+        }
+      }
+    }
+  }
+</div>

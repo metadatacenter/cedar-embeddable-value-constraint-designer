@@ -3,17 +3,25 @@ import { TranslatePipe } from '@ngx-translate/core';
 import { TemporalDefaultPolicy } from 'cedar-model-typescript-library';
 import type { TemporalDatatype, TemporalGranularity } from '../model/value-constraint-draft';
 
-/** Temporal datatype, granularity, and timezone controls. */
+/**
+ * Temporal datatype, granularity, and timezone controls.
+ *
+ * The granularity options depend on the type, so they are drawn after the select's own bindings
+ * are set. A value bound to the select would then find no option to choose and fall back to the
+ * first, Year for a date, while the draft holds Day. Each option states whether it is chosen.
+ */
 @Component({
   selector: 'cevcd-temporal-rules',
   imports: [TranslatePipe],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
-    <fieldset [attr.aria-invalid]="invalid || null" [disabled]="locked" class="settings-fields">
+    <fieldset [disabled]="locked" class="settings-fields">
       <label
         >{{ 'fieldSettings.temporal.type' | translate
         }}<select
           name="temporalType"
+          [attr.aria-invalid]="errors.has('temporalType') || null"
+          [attr.aria-describedby]="errors.has('temporalType') ? 'vc-temporalType-error' : null"
           [disabled]="locked || typeLocked"
           [attr.aria-label]="'fieldSettings.temporal.type' | translate"
           [value]="type"
@@ -28,13 +36,16 @@ import type { TemporalDatatype, TemporalGranularity } from '../model/value-const
         >{{ 'fieldSettings.temporal.precision' | translate
         }}<select
           name="granularity"
+          [attr.aria-invalid]="errors.has('granularity') || null"
+          [attr.aria-describedby]="errors.has('granularity') ? 'vc-granularity-error' : null"
           [disabled]="locked || precisionLocked"
           [attr.aria-label]="'fieldSettings.temporal.precision' | translate"
-          [value]="granularity"
           (change)="onGranularityChange($event)"
         >
           @for (value of granularities; track value) {
-            <option [value]="value">{{ 'fieldSettings.temporal.granularity.' + value | translate }}</option>
+            <option [value]="value" [selected]="value === granularity">
+              {{ 'fieldSettings.temporal.granularity.' + value | translate }}
+            </option>
           }
         </select></label
       >
@@ -44,6 +55,8 @@ import type { TemporalDatatype, TemporalGranularity } from '../model/value-const
             spellcheck="false"
             type="checkbox"
             name="timezone"
+            [attr.aria-invalid]="errors.has('timezoneEnabled') || null"
+            [attr.aria-describedby]="errors.has('timezoneEnabled') ? 'vc-timezoneEnabled-error' : null"
             [disabled]="locked || precisionLocked || granularity === 'day'"
             [checked]="timezoneEnabled"
             (change)="onTimezoneChange($event)"
@@ -112,7 +125,7 @@ export class TemporalRulesComponent {
   @Input() locked = false;
   @Input() typeLocked = false;
   @Input() precisionLocked = false;
-  @Input() invalid = false;
+  @Input() errors: ReadonlyMap<string, string> = new Map();
 
   readonly typeChange = output<TemporalDatatype>();
   readonly granularityChange = output<TemporalGranularity>();
