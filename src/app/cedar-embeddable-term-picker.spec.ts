@@ -1402,8 +1402,6 @@ describe('CedarEmbeddableTermPicker', () => {
     const picker = fixture.componentInstance as unknown as {
       choose(hit: unknown): void;
       actionMode: { set(value: string): void };
-      actionPosition: { set(value: number): void };
-      updateAction(i: number, changes: object): void;
       removeAction(i: number): void;
       draft(): { constraints: unknown[]; actions: unknown[] };
     };
@@ -1416,17 +1414,15 @@ describe('CedarEmbeddableTermPicker', () => {
     };
     picker.actionMode.set('delete');
     picker.choose(term);
-    picker.actionMode.set('move');
-    picker.actionPosition.set(0);
+    picker.actionMode.set('delete');
     picker.choose({ ...term, termIri: 'urn:another' });
     expect(picker.draft().actions).toEqual([
       { action: 'delete', termUri: 'urn:term', sourceUri: 'urn:root', source: 'NCIT', type: 'OntologyClass' },
-      { action: 'move', termUri: 'urn:another', sourceUri: 'urn:root', source: 'NCIT', type: 'OntologyClass', to: 0 },
+      { action: 'delete', termUri: 'urn:another', sourceUri: 'urn:root', source: 'NCIT', type: 'OntologyClass' },
     ]);
-    picker.updateAction(1, { to: 4 });
     picker.removeAction(0);
     expect(picker.draft().actions).toEqual([
-      { action: 'move', termUri: 'urn:another', sourceUri: 'urn:root', source: 'NCIT', type: 'OntologyClass', to: 4 },
+      { action: 'delete', termUri: 'urn:another', sourceUri: 'urn:root', source: 'NCIT', type: 'OntologyClass' },
     ]);
     expect(picker.draft().constraints).toEqual(seed.constraints);
   });

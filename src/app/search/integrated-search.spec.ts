@@ -310,7 +310,7 @@ describe('stating a constraint as the integrated search takes it', () => {
     ).toEqual([{ uri: 'urn:set', vsCollection: 'CEDARVS' }]);
   });
 
-  it('sends a move with its position, and an action without a source IRI without one', () => {
+  it('sends no stored move, and an action without a source IRI without one', () => {
     expect(
       request(
         [],
@@ -319,10 +319,7 @@ describe('stating a constraint as the integrated search takes it', () => {
           { action: 'delete', termUri: 'urn:t', sourceUri: '', source: 'DOID', type: 'OntologyClass' },
         ],
       ).actions,
-    ).toEqual([
-      { action: 'move', termUri: 'urn:t', type: 'Value', source: 'DOID', sourceUri: 'urn:s', to: 0 },
-      { action: 'delete', termUri: 'urn:t', type: 'OntologyClass', source: 'DOID' },
-    ]);
+    ).toEqual([{ action: 'delete', termUri: 'urn:t', type: 'OntologyClass', source: 'DOID' }]);
   });
 
   it('prefers ontologyId over a legacy display string in source for class constraints', () => {

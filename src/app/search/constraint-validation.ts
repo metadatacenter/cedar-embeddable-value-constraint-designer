@@ -132,7 +132,9 @@ export function validateConstraints(
       !validReference(action['sourceUri']) ||
       !text(action['source']) ||
       !['OntologyClass', 'Value'].includes(action['type'] as string) ||
-      // A move needs a position. A delete needs none, but the Java reader reads one wherever it is given.
+      // A move is no longer authored, but a stored one is read and written back unchanged, so it stays
+      // valid and needs its position. A delete needs none, but the Java reader reads one wherever it
+      // is given.
       (action['action'] === 'move' ? !position(action['to']) : action['to'] !== undefined && !position(action['to']))
     ) {
       issues.push({ path: `actions/${index}`, row: index + 1, code: 'action' });

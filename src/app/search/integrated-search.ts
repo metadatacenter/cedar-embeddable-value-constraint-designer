@@ -38,7 +38,9 @@ export function integratedSearchRequest(query: string, set: ControlledTermSet, l
     branches: [] as object[],
     classes: [] as object[],
     valueSets: [] as object[],
-    actions: set.actions.map(wireAction),
+    // Only exclusions. A stored move is kept in the set and written back with it, but the server no
+    // longer applies one, so it is not sent.
+    actions: set.actions.filter((action) => action.action === 'delete').map(wireAction),
     // Stated only where it admits inactive terms: absent and false read the same to the server.
     ...(set.includeInactive === true ? { includeInactive: true } : {}),
   };
@@ -146,7 +148,6 @@ function wireAction(action: ControlledTermAction) {
     type: action.type,
     source: action.source,
     ...(action.sourceUri ? { sourceUri: action.sourceUri } : {}),
-    ...(action.to !== undefined ? { to: action.to } : {}),
   };
 }
 

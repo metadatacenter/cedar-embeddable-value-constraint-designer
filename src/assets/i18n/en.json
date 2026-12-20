@@ -197,7 +197,6 @@
     "actionNeedsTerm": "Choose an individual term for the action.",
     "typeNotEnabled": "This term type is not enabled.",
     "outsideFieldVocabulary": "Choose a term from the field vocabulary.",
-    "positionNotWhole": "Use a non-negative whole number for the result position.",
     "actionNeedsSource": "Choose a constraint with a source identifier for this action.",
     "alreadyInTable": "This selection is already in the table.",
     "serverAnswered": "The terminology server answered {{status}}.",
