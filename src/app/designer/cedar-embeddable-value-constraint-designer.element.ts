@@ -91,16 +91,13 @@ import {
 } from './model/value-constraint-draft';
 import { publicationStatusLabel } from './publication-status';
 import {
-  cachedReferenceFailure,
-  cachedReferenceIdentity,
-  failureOf,
+  cachedReferenceOutcome,
   type IdentifiedReference,
-  identityFromSummary,
   needsIdentity,
-  type ReferenceFailure,
-  type ReferenceIdentity,
-  rememberReferenceFailure,
-  rememberReferenceIdentity,
+  readReferenceOutcome,
+  referenceCacheKey,
+  type ReferenceLoader,
+  type ReferenceOutcome,
 } from './reference-identity';
 
 type VcTab = 'rules' | 'preview' | 'annotations' | 'metadata' | 'version';
@@ -250,12 +247,16 @@ export class CedarEmbeddableValueConstraintDesignerElementComponent {
   /** The host's search over published value constraints, when it offers one. */
   readonly searchValueConstraints = signal<CevcdConfig['searchValueConstraints'] | null>(null);
   /** The host's reading of a referenced revision's name, description and status, when it offers one. */
-  readonly loadValueConstraint = signal<NonNullable<CevcdConfig['loadValueConstraint']> | null>(null);
+  readonly loadValueConstraint = signal<ReferenceLoader | null>(null);
   /** The host's means of opening a referenced value constraint, when it offers one. */
   readonly openValueConstraint = signal<NonNullable<CevcdConfig['openValueConstraint']> | null>(null);
-  /** What the host said of each referenced revision the draft does not describe itself, by reference key. */
-  private readonly referenceIdentities = signal<ReadonlyMap<string, ReferenceIdentity | ReferenceFailure>>(new Map());
-  /** The revisions being read, so that each is asked for once. */
+  /**
+   * What the current loader said of each referenced revision the draft does not describe itself, by
+   * the revision's exact identifier and version. Emptied when the host replaces or withdraws the
+   * loader, since another loader's answer says nothing of what this one may read.
+   */
+  private readonly referenceIdentities = signal<ReadonlyMap<string, ReferenceOutcome>>(new Map());
+  /** The revisions this designer is waiting on, so that it waits on each once. */
   private readonly identityRequests = new Set<string>();
   /** Advances when the loader changes or the designer goes, so an answer for the old one is ignored. */
   private identityRun = 0;
@@ -798,54 +799,39 @@ export class CedarEmbeddableValueConstraintDesignerElementComponent {
     ];
   }
 
-  /** Asks the host for the identity of each referenced revision the draft does not describe. */
-  private readReferenceIdentities(
-    draft: ValueConstraintDraft,
-    load: NonNullable<CevcdConfig['loadValueConstraint']> | null,
-  ): void {
+  /**
+   * Asks the host for the identity of each referenced revision the draft does not describe. With no
+   * loader there is no host to ask, and nothing another loader said is shown in its place.
+   */
+  private readReferenceIdentities(draft: ValueConstraintDraft, load: ReferenceLoader | null): void {
     untracked(() => {
-      const known = new Map<string, ReferenceIdentity | ReferenceFailure>();
-      for (const reference of this.allReferences(draft).filter(needsIdentity)) {
-        const cached = cachedReferenceIdentity(reference) ?? cachedReferenceFailure(load, reference);
-        if (cached) known.set(referenceKey(reference), cached);
+      if (!load) return;
+      const references = this.allReferences(draft).filter(needsIdentity);
+      const known = new Map<string, ReferenceOutcome>();
+      for (const reference of references) {
+        const key = referenceCacheKey(reference);
+        if (this.referenceIdentities().has(key)) continue;
+        const cached = cachedReferenceOutcome(load, reference);
+        if (cached !== undefined) known.set(key, cached);
       }
       if (known.size) this.referenceIdentities.update((current) => new Map([...current, ...known]));
-      if (!load) return;
       const run = this.identityRun;
-      for (const reference of this.allReferences(draft).filter(needsIdentity)) {
-        const key = referenceKey(reference);
+      for (const reference of references) {
+        const key = referenceCacheKey(reference);
         if (this.referenceIdentities().has(key) || this.identityRequests.has(key)) continue;
         this.identityRequests.add(key);
-        const settle = (outcome: ReferenceIdentity | ReferenceFailure) => {
+        void readReferenceOutcome(load, reference).then((outcome) => {
+          // The loader this answer came from has been replaced, or the designer is gone.
           if (run !== this.identityRun) return;
           this.identityRequests.delete(key);
           this.referenceIdentities.update((current) => new Map(current).set(key, outcome));
-        };
-        Promise.resolve()
-          .then(() => load(reference.id, reference.version))
-          .then(
-            (answer) => {
-              const identity = identityFromSummary(answer);
-              if (!identity) {
-                rememberReferenceFailure(load, reference, 'unavailable');
-                settle('unavailable');
-                return;
-              }
-              rememberReferenceIdentity(reference, identity);
-              settle(identity);
-            },
-            (error: unknown) => {
-              const failure = failureOf(error);
-              rememberReferenceFailure(load, reference, failure);
-              settle(failure);
-            },
-          );
+        });
       }
     });
   }
 
-  private referenceIdentity(reference: IdentifiedReference): ReferenceIdentity | ReferenceFailure | undefined {
-    return this.referenceIdentities().get(referenceKey(reference));
+  private referenceIdentity(reference: IdentifiedReference): ReferenceOutcome | undefined {
+    return this.referenceIdentities().get(referenceCacheKey(reference));
   }
 
   /** The name a reference shows: its own, the host's, or a label stating why it cannot be read. */

@@ -376,6 +376,58 @@ function expansionPage(body: ExpandBody, total: number, totalCapped = false): ob
   };
 }
 
+test('keeps the complete term IRI readable when the designer is embedded in a narrow host', async ({ page }) => {
+  await stubSearch(page, () => ({ sources: [], results: {} }));
+  const iri = 'http://purl.bioontology.org/ontology/ISSVA/ISSVA_004';
+  await page.route('**/value-constraints/expand', async (route) => {
+    const response = expansionPage(route.request().postDataJSON() as ExpandBody, 1);
+    await route.fulfill({
+      json: {
+        ...response,
+        members: [{ iri, display: 'Anomaly of communication', sourceAcronym: 'ISSVA', code: 'ISSVA_004' }],
+      },
+    });
+  });
+  await page.goto('/');
+  await page.evaluate(async (yaml) => {
+    const tag = 'cedar-embeddable-value-constraint-designer';
+    await customElements.whenDefined(tag);
+    const el = document.createElement(tag) as HTMLElement & { config: object; loadArtifact: (source: string) => void };
+    el.config = { terminologyBaseUrl: '/' };
+    document.body.replaceChildren(el);
+    el.loadArtifact(yaml);
+  }, MELANOMA_YAML);
+  const host = page.locator('cedar-embeddable-value-constraint-designer');
+  await host.getByRole('tab', { name: 'Preview', exact: true }).click();
+  const cell = host.locator('.vc-term-table tbody td.vc-term-iri');
+  await expect(cell).toHaveText(iri);
+  // The page may be wide while its embedded designer is narrow. A table can fit the page
+  // and still leave only a character per line in its final column.
+  for (const width of [343, 288, 468, 1056]) {
+    await host.evaluate((node, w) => (node.style.width = w + 'px'), width);
+    const layout = await cell.evaluate((node) => {
+      const text = document.createRange();
+      text.selectNodeContents(node);
+      const table = node.closest('table')!;
+      return {
+        lines: new Set(Array.from(text.getClientRects(), (rect) => rect.top)).size,
+        tableWidth: table.getBoundingClientRect().width,
+        brokenHeading: Array.from(table.querySelectorAll('th')).some((heading) => {
+          const range = document.createRange();
+          range.selectNodeContents(heading);
+          return range.getClientRects().length > heading.innerText.split(/\s+/).length;
+        }),
+        overflow: Array.from(table.querySelectorAll('th,td')).some((c) => c.scrollWidth > c.clientWidth + 1),
+      };
+    });
+    expect(layout.tableWidth).toBeLessThanOrEqual(width);
+    expect(layout.brokenHeading).toBe(false);
+    expect(layout.overflow).toBe(false);
+    expect(layout.lines).toBeGreaterThan(0);
+    expect(layout.lines, '52-character IRI at host width ' + width).toBeLessThanOrEqual(width < 500 ? 8 : 3);
+  }
+});
+
 test('previews the terms a draft admits: filters, pages, states the safety limit and downloads them', async ({
   page,
 }) => {

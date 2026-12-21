@@ -956,11 +956,7 @@ export function buildValueConstraint(draft: ValueConstraintDraft): ValueConstrai
   if (draft.status) builder.withStatus(draft.status);
 
   if (Object.keys(draft.prefixes).length > 0) {
-    const ext = ModelDrafts.create(() => new SchemaExtensions());
-    for (const [k, v] of Object.entries(draft.prefixes)) {
-      ext.prefixes[k] = v;
-    }
-    builder.withExtensions(ext);
+    builder.withExtensions(new SchemaExtensions(draft.prefixes));
   }
 
   if (draft.annotations.length > 0) {

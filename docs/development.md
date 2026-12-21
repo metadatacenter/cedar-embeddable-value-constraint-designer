@@ -56,7 +56,7 @@ anything fails too.
 GitHub Actions runs the gate and visual baselines on push and pull request. The
 visual runner uses Playwright 1.66.0 on ARM Linux both locally and in CI, with no
 pixel difference allowance. To review an intentional visual change, run `npm run dist` first,
-then run `npm run test:visual -- --update-snapshots` and inspect both images. The build is zoneless, so
+then run `npm run test:visual -- --update-snapshots` and inspect each changed image. The build is zoneless, so
 change detection runs on signals rather than on `zone.js` patching the browser's
 async APIs: a view updates on a microtask after a signal is set, and
 `await fixture.whenStable()` is what a spec waits on.
@@ -76,3 +76,27 @@ before combining components. The Template Designer demonstrates this build.
 
 The default package entry, standalone script, host-fonts script and public element APIs are unchanged.
 Standalone consumers do not need to install Angular or change their embedding code.
+
+### Reusable constraints and host identity
+
+Run `npm run test:ci` followed by `npm run test:visual` for Angular, browser and pixel
+coverage. The pinned Chromium baselines include a populated standalone designer and the
+term picker at both widths. The other engines check layout and interactions.
+
+Use `CEDAR_FUZZ_RUNS=75 npx vitest run` for additional draft histories. Replay a failure
+with `CEDAR_FUZZ_SEED=7 npx vitest run`, substituting the failing seed. Direct Vitest and
+Stryker use the portable designer specs in `vitest.config.mts`. Angular CLI also runs
+the component and TestBed suites. To mutate the committed portable code, run
+
+```sh
+cedarcli test mutate cedar-embeddable-value-constraint-designer \
+  --target src/app/designer/model/value-constraint-draft.ts \
+  --target src/app/designer/reference-identity.ts \
+  --target src/app/designer/expansion/expansion-preview.ts \
+  --target src/app/designer/expansion/value-constraint-expansion.ts \
+  --target src/app/designer/expansion/version-diff.ts
+```
+
+The host's `loadValueConstraint` callback scopes reference identity reuse. Supply a new
+callback when changing user, tenant or permission context. A response from an earlier
+loader must never restore its label or description after a switch.

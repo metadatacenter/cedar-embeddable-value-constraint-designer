@@ -9,7 +9,7 @@ import {
   valueConstraintToJson,
   valueConstraintToYaml,
 } from './model/value-constraint-draft';
-import type { CevcdJsonObject } from '../cevcd-public-api';
+import type { CevcdConfig, CevcdJsonObject } from '../cevcd-public-api';
 import { clearReferenceIdentities } from './reference-identity';
 import type { BranchConstraint, ClassConstraint } from '../search/constraint-set';
 
@@ -809,7 +809,7 @@ describe('CedarEmbeddableValueConstraintDesignerElementComponent', () => {
       const comp = fixture.componentInstance;
       const loads: string[] = [];
       const opened: string[] = [];
-      comp.config = {
+      const config: CevcdConfig = {
         loadValueConstraint: (id, version) => {
           loads.push(`${id}@${version}`);
           return Promise.resolve({
@@ -823,6 +823,7 @@ describe('CedarEmbeddableValueConstraintDesignerElementComponent', () => {
         },
         openValueConstraint: (id) => opened.push(id),
       };
+      comp.config = config;
       savedDraft(fixture, { references: [{ id: TUMOURS, version: '1.0.0' }] });
       const part = root(fixture).querySelector('.vc-composition-part')!;
       await vi.waitFor(() => {
@@ -843,13 +844,49 @@ describe('CedarEmbeddableValueConstraintDesignerElementComponent', () => {
 
       // Another designer on the page reads the same revision from the cache.
       const other = createComponent();
-      other.componentInstance.config = comp.config;
+      other.componentInstance.config = config;
       savedDraft(other, { references: [{ id: TUMOURS, version: '1.0.0' }] });
       await vi.waitFor(() => {
         other.detectChanges();
         expect(text(root(other).querySelector('.vc-reference-name'))).toBe('Count (2018392v1)');
       });
       expect(loads).toEqual([`${TUMOURS}@1.0.0`]);
+    });
+
+    it('forgets labels when a host replaces or removes its loader, including a late reply', async () => {
+      const fixture = createComponent();
+      const comp = fixture.componentInstance;
+      const ref = { id: TUMOURS, version: '1.0.0' };
+      const summary = { ...ref, name: 'Specimens', description: 'First host', status: 'bibo:published' };
+      const label = async (expected: string) =>
+        vi.waitFor(() => {
+          fixture.detectChanges();
+          expect(texts(fixture, '.vc-reference-name')).toEqual([expected]);
+        });
+      comp.config = { loadValueConstraint: async () => summary };
+      savedDraft(fixture, { references: [ref] });
+      await label('Specimens');
+      comp.config = {};
+      await label('Shared value constraint');
+      expect(texts(fixture, '.vc-reference-description')).toEqual([]);
+
+      let finish!: (value: typeof summary) => void;
+      const pending = new Promise<typeof summary>((resolve) => {
+        finish = resolve;
+      });
+      const waiting = vi.fn(() => pending);
+      comp.config = { loadValueConstraint: waiting };
+      fixture.detectChanges();
+      await vi.waitFor(() => expect(waiting).toHaveBeenCalledWith(ref.id, ref.version));
+      comp.config = {
+        loadValueConstraint: () => Promise.reject(Object.assign(new Error('Forbidden'), { status: 403 })),
+      };
+      await label('Private value constraint');
+      finish(summary);
+      await fixture.whenStable();
+      await label('Private value constraint');
+      expect(texts(fixture, '.vc-reference-description')).toEqual([]);
+      expect(comp.isDirty).toBe(false);
     });
 
     it('names a reference the host cannot read as private or shared, never by its identifier', async () => {

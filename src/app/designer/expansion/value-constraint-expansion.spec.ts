@@ -1,3 +1,4 @@
+import { commands, historySeeds } from '../../../testing/seeded-history';
 import { vi } from 'vitest';
 import type { ExpandValueConstraintQuery, ExpandedTermMember } from '../../cevcd-public-api';
 import {
@@ -8,7 +9,9 @@ import {
   expansionRequestBody,
   expansionRules,
   exportToJson,
+  failureDetail,
   fileStem,
+  saveFile,
   membersToCsv,
   readDiff,
   readExpansion,
@@ -283,5 +286,116 @@ describe('downloads', () => {
   it('names a file after the value constraint, safely', () => {
     expect(fileStem('Human diseases (DOID)')).toBe('Human-diseases-DOID');
     expect(fileStem('   ')).toBe('value-constraint');
+  });
+});
+
+describe('generated expansion boundaries', () => {
+  for (const seed of historySeeds(8)) {
+    it(`paginates short responses with no repeated or missing rows, seed ${seed}`, async () => {
+      const { a, b, c } = commands(seed, 1, 1)[0]!;
+      const total = 210 + (a % 400);
+      const pageSize = 10 + (b % 69);
+      const cap = c % 2 ? total + 10 : total - 1;
+      const offsets: number[] = [];
+      const collected = await collectExport(
+        async ({ limit, offset }) => {
+          offsets.push(offset);
+          const count = Math.min(limit, pageSize, total - offset);
+          if (count < 1) throw new Error('Read past the last row');
+          return {
+            status: 'complete',
+            total,
+            limit,
+            offset,
+            diagnostics: ['same note'],
+            members: Array.from({ length: count }, (_, i) => ({ iri: 'urn:test:' + (i + offset) })),
+          };
+        },
+        query(),
+        cap,
+      );
+      const expected = Math.min(total, cap);
+      expect(offsets).toEqual(Array.from({ length: Math.ceil(expected / pageSize) }, (_, i) => i * pageSize));
+      expect(collected.members.map((m) => m.iri)).toEqual(Array.from({ length: expected }, (_, i) => 'urn:test:' + i));
+      expect(collected).toMatchObject({ total, truncated: cap < total, diagnostics: ['same note'] });
+    });
+  }
+  it('discards every prior page if the next one becomes unavailable', async () => {
+    const result = await collectExport(
+      async ({ offset }) =>
+        offset === 0
+          ? { status: 'complete', total: 2, members: [{ iri: 'urn:first' }], diagnostics: ['initial'] }
+          : { status: 'unavailable', diagnostics: ['offline'], members: [] },
+      query(),
+    );
+    expect(result).toEqual({
+      status: 'unavailable',
+      total: 0,
+      totalCapped: false,
+      truncated: false,
+      members: [],
+      diagnostics: ['initial', 'offline'],
+    });
+  });
+});
+
+describe('export resources and host failure details', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.useRealTimers();
+  });
+
+  it.each([true, false])('releases the download URL after the click, including a refused click (%s)', (refused) => {
+    vi.useFakeTimers();
+    const url = 'blob:https://example.org/export';
+    const createObjectURL = vi.fn(() => url);
+    const revokeObjectURL = vi.fn();
+    const click = vi.fn(() => {
+      if (refused) throw new Error('refused');
+    });
+    const link = { href: '', download: '', click };
+    const createElement = vi.fn(() => link);
+    vi.stubGlobal('URL', { createObjectURL, revokeObjectURL });
+    vi.stubGlobal('document', { createElement });
+    const save = () => saveFile('terms.csv', 'iri', 'text/csv');
+    if (refused) expect(save).toThrow('refused');
+    else save();
+    expect(createElement).toHaveBeenCalledWith('a');
+    expect(createObjectURL).toHaveBeenCalledWith(expect.objectContaining({ size: 3, type: 'text/csv' }));
+    expect(link).toMatchObject({ href: url, download: 'terms.csv' });
+    expect(click).toHaveBeenCalledTimes(1);
+    expect(revokeObjectURL).not.toHaveBeenCalled();
+    vi.advanceTimersByTime(0);
+    expect(revokeObjectURL).toHaveBeenCalledExactlyOnceWith(url);
+  });
+
+  it('propagates caller cancellation without replacing it with a network failure', async () => {
+    const controller = new AbortController();
+    const reason = new Error('closed');
+    const fetchMock = vi.fn(
+      (_url: string, { signal }: RequestInit) =>
+        new Promise<Response>((_, reject) => {
+          signal?.addEventListener('abort', () => reject(signal.reason), { once: true });
+        }),
+    );
+    vi.stubGlobal('fetch', fetchMock);
+    const answer = statelessExpander('https://example.org/')(query(), controller.signal);
+    const sent = fetchMock.mock.calls[0]?.[1].signal;
+    expect(sent?.aborted).toBe(false);
+    controller.abort(reason);
+    expect(sent?.aborted).toBe(true);
+    await expect(answer).rejects.toBe(reason);
+    expect(failureDetail(reason)).toBeNull();
+    expect(failureDetail(new ExpansionFailure(403, 'Forbidden'))).toBe('Forbidden');
+  });
+
+  it('retains valid metadata and term changes alongside malformed rows', () => {
+    const metadata = { key: 'version', before: '1.0.0', after: '1.1.0' };
+    const valid = { iri: CLASS.termIri, beforeDisplay: 'old', afterDisplay: 'new' };
+    const rows = [null, { iri: false }, valid];
+    const diff = readDiff({ added: rows, labelsChanged: rows, metadataChanged: [null, [], metadata, 'bad'] });
+    expect(diff.metadataChanged).toEqual([metadata]);
+    expect(diff.added).toEqual([expect.objectContaining({ iri: CLASS.termIri })]);
+    expect(diff.labelsChanged).toEqual([expect.objectContaining(valid)]);
   });
 });

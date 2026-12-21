@@ -1,3 +1,4 @@
+import { commands, historySeeds } from '../../../testing/seeded-history';
 import { JsonSourcePolicy } from 'cedar-model-typescript-library';
 import {
   annotationProblems,
@@ -11,6 +12,9 @@ import {
   locateFinding,
   newValueConstraintDraft,
   readValueConstraint,
+  referenceError,
+  referenceKey,
+  validateValueConstraintArtifact,
   resetDraftRulesForFamily,
   ruleFailure,
   ruleProblems,
@@ -620,5 +624,248 @@ describe('value constraint draft: where a host finding points', () => {
       setting: 'controlledTerms',
       tab: 'rules',
     });
+  });
+});
+
+describe('seeded draft histories', () => {
+  for (const seed of historySeeds(12)) {
+    it(`round-trips each family and clears only its rules on a switch, seed ${seed}`, () => {
+      const { a, b, c } = commands(seed, 1, 3)[0]!;
+      const n = 1 + (a % 15),
+        m = n + 1 + (b % 20);
+      const ref = { id: TUMOURS, version: `1.${n}.${m}` };
+      const coded = composedDraft({
+        valueOrder: c % 2 ? ['references', 'terms', 'intersections'] : ['intersections', 'references', 'terms'],
+        controlledTermSet: {
+          constraints: [branch((['descendant-of', 'descendant-leaf', 'is-a'] as const)[a % 3])],
+          actions: [],
+          includeInactive: Boolean(b % 2),
+        },
+        references: [ref],
+        intersections: [
+          {
+            of: [
+              { kind: 'reference', reference: ref },
+              { kind: 'term', term: melanoma },
+            ],
+          },
+        ],
+        exclude: {
+          terms: [doid],
+          references: [{ id: BENIGN, version: `2.${m}.0` }],
+          intersections: [],
+          order: ['references', 'terms'],
+        },
+      });
+      const drafts = [
+        { ...newValueConstraintDraft('text'), minLength: n, maxLength: m, regex: '^[A-Z]+$' },
+        {
+          ...newValueConstraintDraft('numeric'),
+          minValue: String(n),
+          maxValue: String(m),
+          decimalPlaces: c % 3,
+          unit: 'mg',
+        },
+        {
+          ...newValueConstraintDraft('temporal'),
+          datatype: 'xsd:dateTime',
+          granularity: 'second' as const,
+          timezoneEnabled: Boolean(a % 2),
+        },
+        {
+          ...newValueConstraintDraft('duration'),
+          durationMin: `PT${n}S`,
+          durationMax: `PT${m}S`,
+          coarsestGranularity: 'hour',
+          finestGranularity: 'second',
+        },
+        newValueConstraintDraft('boolean'),
+        coded,
+      ];
+      const annotations: ValueConstraintDraft['annotations'] = [
+        { name: 'study', kind: 'literal', value: `Study ${n} / ${m}` },
+        { name: 'source', kind: 'iri', value: `https://example.org/studies/${m}` },
+      ];
+      for (const [index, rules] of drafts.entries()) {
+        const draft = { ...rules, annotations, name: `Draft ${seed}` };
+        const next = drafts[(index + 1) % drafts.length]!.family;
+        const stored = writtenConstraints(draft);
+        expect(stored['datatype']).toBe(draft.datatype);
+        expect(draftHasRules(draft)).toBe(draft.family !== 'boolean');
+        for (const read of bothRoundTrips(draft)) {
+          expect(read).toMatchObject({ family: draft.family, datatype: draft.datatype, name: draft.name, annotations });
+          expect(writtenConstraints(read)).toEqual(stored);
+          if (read.family === 'iri') {
+            expect(read.references).toEqual([ref]);
+            expect(read.valueOrder).toEqual(coded.valueOrder);
+            expect(read.exclude.references).toEqual(coded.exclude.references);
+            expect(read.intersections[0]!.of[0]).toEqual({ kind: 'reference', reference: ref });
+          } else {
+            expect(read).toMatchObject({
+              minLength: draft.minLength,
+              maxLength: draft.maxLength,
+              regex: draft.regex,
+              minValue: draft.minValue,
+              maxValue: draft.maxValue,
+              unit: draft.unit,
+              decimalPlaces: draft.decimalPlaces,
+              durationMin: draft.durationMin,
+              durationMax: draft.durationMax,
+              coarsestGranularity: draft.coarsestGranularity,
+              finestGranularity: draft.finestGranularity,
+            });
+            if (read.family === 'temporal')
+              expect([read.granularity, read.timezoneEnabled]).toEqual(['second', draft.timezoneEnabled]);
+          }
+          const changed = resetDraftRulesForFamily(read, next);
+          expect(draftHasRules(changed)).toBe(false);
+          expect(changed).toMatchObject({
+            ...newValueConstraintDraft(next),
+            id: read.id,
+            name: draft.name,
+            version: read.version,
+            status: read.status,
+            annotations,
+          });
+        }
+      }
+      expect(ruleProblems({ ...drafts[0]!, minLength: m, maxLength: n })).toContainEqual({
+        setting: 'maxLength',
+        key: 'valueConstraint.errors.lengthOrder',
+      });
+      expect(ruleProblems({ ...drafts[1]!, minValue: String(m), maxValue: String(n) })).toContainEqual({
+        setting: 'maxValue',
+        key: 'valueConstraint.errors.valueOrder',
+      });
+      expect(ruleProblems({ ...drafts[3]!, durationMin: `PT${m}S`, durationMax: `PT${n}S` })).not.toEqual([]);
+      expect(compositionError({ ...coded, references: [{ ...ref, version: 'latest' }] })).not.toBeNull();
+    });
+  }
+});
+
+describe('draft validation at the host boundary', () => {
+  it('distinguishes a saveable artifact, an incomplete name and structurally invalid rules', () => {
+    const doc = valueConstraintToJson(composedDraft({}));
+    const rejected = { canSave: false, valid: false, isValid: false };
+    expect(validateValueConstraintArtifact(doc)).toEqual({
+      findings: [],
+      structurallyValid: true,
+      canSave: true,
+      valid: true,
+      isValid: true,
+    });
+    // The JSON reader rejects an empty trimmed name before the completeness check.
+    expect(validateValueConstraintArtifact({ ...doc, 'schema:name': '   ' })).toMatchObject({
+      ...rejected,
+      structurallyValid: false,
+      findings: [
+        { code: 'invalidValueConstraint', category: 'structural', message: expect.stringContaining('schema:name') },
+      ],
+    });
+    // File separator is blank under CEDAR's TextPolicy, but JavaScript trim preserves it.
+    expect(validateValueConstraintArtifact({ ...doc, 'schema:name': '\u001c' })).toEqual({
+      ...rejected,
+      structurallyValid: true,
+      findings: [
+        { code: 'missingName', category: 'completeness', path: '/schema:name', message: expect.stringMatching(/\S/) },
+      ],
+    });
+    expect(validateValueConstraintArtifact({ ...doc, _valueConstraints: { datatype: 'unknown' } })).toEqual({
+      ...rejected,
+      structurallyValid: false,
+      findings: [
+        { code: 'invalidValueConstraint', category: 'structural', path: '', message: expect.stringMatching(/\S/) },
+      ],
+    });
+  });
+
+  for (const [family, path, setting, key] of [
+    ['text', 'minLength', 'minLength', 'wholeNumber'],
+    ['text', 'maxLength', 'maxLength', 'wholeNumber'],
+    ['numeric', 'minValue', 'minValue', 'numberType'],
+    ['numeric', 'maxValue', 'maxValue', 'numberType'],
+    ['duration', 'minValue', 'minValue', 'invalidRules'],
+    ['duration', 'maxValue', 'maxValue', 'invalidRules'],
+    ['numeric', 'decimalPlace', 'decimalPlaces', 'numberType'],
+    ['numeric', 'decimalPlaces', 'decimalPlaces', 'numberType'],
+    ['numeric', 'numberType', 'datatype', 'numberType'],
+    ['numeric', 'datatype', 'datatype', 'numberType'],
+    ['boolean', 'datatype', 'rules', 'numberType'],
+  ] as const) {
+    it(`locates a rejected ${family} ${path} on its own control`, () => {
+      const refusal = 'Invalid at /_valueConstraints/' + path;
+      const draft = newValueConstraintDraft(family);
+      for (const error of [refusal, new Error(refusal)])
+        expect(ruleFailure(draft, error)).toEqual({ setting, key: 'valueConstraint.errors.' + key });
+    });
+  }
+
+  it('only points at controls that exist for the entry and temporal precision', () => {
+    const draft = iriDraft({ constraints: [branch(), melanoma], actions: [] });
+    for (const property of ['operator', 'termMaxDepth']) {
+      expect(locateFinding('/_valueConstraints/values/0/' + property, draft)).toEqual({
+        tab: 'rules',
+        setting: 'controlledTerms',
+      });
+      expect(locateFinding('/_valueConstraints/values/1/' + property, draft)).toBeNull();
+    }
+    expect(locateFinding('/_valueConstraints/values/0/source', draft)).toBeNull();
+    const temporal = newValueConstraintDraft('temporal');
+    const path = '/_valueConstraints/timezoneEnabled';
+    expect(locateFinding(path, { ...temporal, datatype: 'xsd:date', granularity: 'month' })).toBeNull();
+    expect(locateFinding(path, { ...temporal, datatype: 'xsd:dateTime', granularity: 'day' })).toBeNull();
+    expect(locateFinding(path, { ...temporal, datatype: 'xsd:dateTime', granularity: 'second' })).toEqual({
+      tab: 'rules',
+      setting: 'timezoneEnabled',
+    });
+    expect(ruleProblems(temporal)).toEqual([]);
+  });
+
+  it('leaves an unreadable duration to strict model validation without inventing a range error', () => {
+    const draft = { ...newValueConstraintDraft('duration'), name: 'Elapsed', durationMin: 'bad', durationMax: 'P1D' };
+    expect(ruleProblems(draft)).toEqual([]);
+    expect(() => valueConstraintToJson(draft)).toThrow();
+  });
+
+  it('uses both parts of the reference key and refuses invalid revisions and an empty id', () => {
+    expect(newValueConstraintDraft().family).toBe('iri');
+    expect(referenceKey({ id: TUMOURS, version: '2.0.1' })).toBe(TUMOURS + '@2.0.1');
+    expect(referenceError({ id: ' ', version: '1.0.0' }, SELF)).toBe('valueConstraint.composition.errors.invalidId');
+    expect(referenceError({ id: TUMOURS, version: '1.x' }, SELF)).toBe(
+      'valueConstraint.composition.errors.invalidVersion',
+    );
+    expect(referenceError({ id: ' ' + TUMOURS + ' ', version: ' 1.0.0 ' }, SELF)).toBeNull();
+  });
+
+  it('preserves pins, prefixes, annotations and links when the host supplies JSON text', () => {
+    const version = { id: 'a'.repeat(64), effectiveDate: '2026-06-01', declaredVersion: 'release-6' };
+    const links = { landingPage: 'https://example.org/doid' };
+    const draft = composedDraft({
+      controlledTermSet: { constraints: [{ ...doid, version, links }], actions: [] },
+      prefixes: { example: 'https://example.org/' },
+      annotations: [
+        { name: 'https://example.org/ref', kind: 'iri', value: ROOT },
+        { name: 'https://example.org/note', kind: 'literal', value: 'Note' },
+      ],
+    });
+    const read = readValueConstraint(JSON.stringify(valueConstraintToJson(draft)));
+    expect(read.controlledTermSet.constraints[0]).toMatchObject({ version, links });
+    expect(read.annotations).toEqual(draft.annotations);
+    expect(read.prefixes).toEqual(draft.prefixes);
+    expect(readValueConstraint(valueConstraintToYaml(draft)).prefixes).toEqual(draft.prefixes);
+    expect(() => buildValueConstraint({ ...draft, prefixes: { example: 'not an IRI' } })).toThrow();
+    expect(() =>
+      buildValueConstraint({ ...draft, annotations: [{ name: '', kind: 'literal', value: 'note' }] }),
+    ).toThrow('annotations.nameRequired');
+  });
+
+  it('does not duplicate an existing class exclusion when lifting ontology exclusions', () => {
+    const draft = composedDraft({
+      controlledTermSet: { constraints: [{ ...doid, exclusions: [melanoma.sourceId] }], actions: [] },
+      exclude: { terms: [branch(), melanoma], references: [], intersections: [] },
+    });
+    const lifted = liftOntologyExclusions(draft);
+    expect(lifted.exclude.terms).toEqual([branch(), melanoma]);
+    expect(lifted.controlledTermSet.constraints).toEqual([doid]);
   });
 });

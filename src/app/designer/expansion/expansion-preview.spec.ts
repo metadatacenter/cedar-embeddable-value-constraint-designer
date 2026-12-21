@@ -208,3 +208,120 @@ describe('VersionDiffState', () => {
     expect(state.failure()).toEqual({ httpStatus: null, detail: null });
   });
 });
+
+describe('superseded callbacks', () => {
+  function deferred() {
+    let resolve!: (value: unknown) => void;
+    let reject!: (reason: unknown) => void;
+    const promise = new Promise<unknown>((accept, refuse) => {
+      resolve = accept;
+      reject = refuse;
+    });
+    return { promise, resolve, reject };
+  }
+
+  it.each(['success', 'failure'])('discards a late comparison %s after the language changes', async (outcome) => {
+    const state = new VersionDiffState();
+    const pending = deferred();
+    const first = { id: 'v2', against: 'v1', lang: 'en', diff: () => pending.promise };
+    expect(state.phase()).toBe('idle');
+    const previous = state.compare(first);
+    expect(state.phase()).toBe('loading');
+    const next = {
+      ...first,
+      lang: 'hu',
+      diff: async () => ({ status: 'unavailable', totalCapped: true, truncated: true, diagnostics: ['offline'] }),
+    };
+    state.retarget(next);
+    expect(state.phase()).toBe('idle');
+    await state.compare(next);
+    if (outcome === 'success') pending.resolve({ status: 'complete' });
+    else pending.reject(new ExpansionFailure(503, 'Old request'));
+    await previous;
+    expect(state.phase()).toBe('done');
+    expect(state.failure()).toBeNull();
+    expect(state.result()).toMatchObject({
+      status: 'unavailable',
+      totalCapped: true,
+      truncated: true,
+      diagnostics: ['offline'],
+    });
+    state.retarget(next);
+    expect(state.phase()).toBe('done');
+    state.retarget(null);
+    expect(state.result()).toBeNull();
+  });
+
+  it('reports an export failure, permits a retry and saves only the successful file', async () => {
+    const expand = vi.fn<Expander>(async (q) => page(q, 1)).mockRejectedValueOnce(new Error('offline'));
+    const state = new ExpansionPreviewState(signal(ready(expand)));
+    const save = vi.fn();
+    state.saver = save;
+    expect([state.phase(), state.filterText(), state.appliedFilter(), state.activeOnly(), state.exportPhase()]).toEqual(
+      ['idle', '', '', false, 'idle'],
+    );
+    await state.download('csv');
+    expect(state.exportPhase()).toBe('failed');
+    expect(state.exportResult()).toBeNull();
+    expect(save).not.toHaveBeenCalled();
+    await state.download('json');
+    expect(state.exportPhase()).toBe('done');
+    expect(save).toHaveBeenCalledTimes(1);
+    expect(save.mock.calls[0]?.[0]).toBe('neoplasms-terms.json');
+  });
+
+  it('disposes the page and ignores a late download failure after abort', async () => {
+    const pending = deferred();
+    const expand = vi.fn<Expander>(async (q) => page(q, 1));
+    const state = new ExpansionPreviewState(signal(ready(expand)));
+    state.saver = vi.fn();
+    state.activate();
+    await vi.waitFor(() => expect(state.page()?.members).toHaveLength(1));
+    expand.mockImplementationOnce(() => pending.promise);
+    const download = state.download('json');
+    const sent = expand.mock.calls[1]![1];
+    expect(sent?.aborted).toBe(false);
+    state.dispose();
+    expect(sent?.aborted).toBe(true);
+    expect(state.page()).toBeNull();
+    expect(state.phase()).toBe('idle');
+    pending.reject(new Error('late failure'));
+    await download;
+    expect(state.exportPhase()).toBe('idle');
+    expect(state.exportResult()).toBeNull();
+    expect(state.saver).not.toHaveBeenCalled();
+  });
+
+  it('cancels an export on reset and never offers the old file, even if the host ignores cancellation', async () => {
+    const pending = deferred();
+    const expand = vi.fn<Expander>(() => pending.promise);
+    const state = new ExpansionPreviewState(signal(ready(expand)));
+    const save = vi.fn();
+    state.saver = save;
+    const first = state.download('json');
+    await state.download('csv');
+    expect(expand).toHaveBeenCalledTimes(1);
+    const [query, signalSent] = expand.mock.calls[0]!;
+    expect(signalSent?.aborted).toBe(false);
+    state.reset();
+    expect(signalSent?.aborted).toBe(true);
+    pending.resolve(page(query, 1));
+    await first;
+    expect(save).not.toHaveBeenCalled();
+    expect(state.exportPhase()).toBe('idle');
+    expect(state.exportResult()).toBeNull();
+  });
+});
+
+it('keeps a comparison with no language until a language is requested', async () => {
+  const diff = vi.fn(async () => ({ status: 'complete' }));
+  const target = { id: 'v2', against: 'v1', diff };
+  const state = new VersionDiffState();
+  await state.compare(target);
+  expect(diff).toHaveBeenCalledWith('v2', 'v1', undefined);
+  state.retarget({ ...target, lang: '' });
+  expect(state.phase()).toBe('done');
+  state.retarget({ ...target, lang: 'en' });
+  expect(state.phase()).toBe('idle');
+  expect(state.result()).toBeNull();
+});

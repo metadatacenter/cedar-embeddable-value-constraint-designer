@@ -919,6 +919,28 @@ textarea[cevcdWrappingName] {
   }
 }
 
+// Keep cell padding inside the column percentages in narrow hosts. Otherwise the first
+// three columns consume the space for the IRI, forcing it to wrap one character at a time.
+@container (max-width: 500px) {
+  .vc-term-table {
+    th,
+    td {
+      box-sizing: border-box;
+      padding-inline: var(--cedar-space-1);
+    }
+    // Leave space for the Code and System / Source headings as well as the two long values.
+    th:nth-child(1) {
+      width: 29%;
+    }
+    th:nth-child(2) {
+      width: 19%;
+    }
+    th:nth-child(3) {
+      width: 26%;
+    }
+  }
+}
+
 .vc-term-iri {
   color: var(--cedar-text-muted);
   font-size: var(--cedar-font-size-small);

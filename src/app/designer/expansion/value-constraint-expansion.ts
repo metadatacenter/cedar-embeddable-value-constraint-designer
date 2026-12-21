@@ -259,12 +259,15 @@ export function fileStem(name: string): string {
 /** Offers text to the browser as a file to save. */
 export function saveFile(name: string, text: string, type: string): void {
   const url = URL.createObjectURL(new Blob([text], { type }));
-  const link = document.createElement('a');
-  link.href = url;
-  link.download = name;
-  link.click();
-  // A link clicked synchronously has started its download; revoking later keeps Safari's copy.
-  setTimeout(() => URL.revokeObjectURL(url), 0);
+  try {
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = name;
+    link.click();
+  } finally {
+    // Delay revocation for Safari, and release the blob even if the host refuses the click.
+    setTimeout(() => URL.revokeObjectURL(url), 0);
+  }
 }
 
 function isObject(value: unknown): value is Record<string, unknown> {
