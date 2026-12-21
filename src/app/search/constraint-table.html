@@ -1,9 +1,10 @@
 <section
   class="constraint-set"
   [class.constraint-set--readonly]="readOnly()"
-  [attr.aria-label]="'table.label' | translate"
+  [class.constraint-set--embedded]="embedded()"
+  [attr.aria-label]="embedded() ? null : ('table.label' | translate)"
 >
-  @if (!readOnly()) {
+  @if (!readOnly() && !embedded()) {
   <h2>{{ 'table.heading' | translate }}</h2>
   } @let obsolete = obsoleteConstraints(); @if (obsolete.length && inactivePolicy()) {
   <div class="obsolete-warning" role="status">
@@ -64,7 +65,7 @@
           <button
             type="button"
             (click)="removeConstraint(i)"
-            [attr.aria-label]="localizer.t('table.removeConstraint', { number: i + 1 })"
+            [attr.aria-label]="removeLabels()[i] ?? localizer.t('table.removeConstraint', { number: i + 1 })"
             [title]="localizer.t('table.removeConstraintTitle')"
           >
             <cetp-icon name="delete" />
@@ -80,7 +81,18 @@
       >
         <td [attr.colspan]="readOnly() ? 2 : 3">
           <div class="details-content">
-            @if (expanded) {
+            @if (expanded) { @if (storedDetails(); as stored) {
+            <dl class="stored-details">
+              @for (detail of stored[i]; track $index) {
+              <dt>{{ detail.label }}</dt>
+              <dd [class.stored-literal]="detail.kind === 'literal'">
+                @if (detail.kind === 'latest') {
+                <em>{{ detail.value }}</em>
+                } @else { {{ detail.value }} }
+              </dd>
+              }
+            </dl>
+            } @else {
             <dl
               [cetpMetadata]="c.sourceType === 'ontology-term' || c.sourceType === 'ontology-branch' ? constraintUri(c) : ''"
               [acronym]="constraintAcronym(c)"
@@ -215,7 +227,7 @@
               </dd>
               }
             </dl>
-            }
+            } }
           </div>
         </td>
       </tr>

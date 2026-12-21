@@ -214,22 +214,28 @@
         } @if (excludes()) {
         <section class="vc-composition-part vc-exclude-readonly">
           <h3 class="vc-composition-heading">{{ 'valueConstraint.composition.excluding' | translate }}</h3>
+          @if (draft().exclude.terms.length) {
+          <ng-container
+            *ngTemplateOutlet="excludedTermsView; context: { $implicit: excludedTermsTable(), removable: false }"
+          />
+          } @if (draft().exclude.references.length || draft().exclude.intersections.length) {
           <ul class="vc-operand-list">
-            @for (term of draft().exclude.terms; track $index) {
-            <li class="vc-operand">
-              <ng-container *ngTemplateOutlet="termView; context: { $implicit: term }" />
-            </li>
-            } @for (ref of draft().exclude.references; track referenceKey(ref)) {
+            @for (ref of draft().exclude.references; track referenceKey(ref)) {
             <li class="vc-operand">
               <ng-container *ngTemplateOutlet="referenceView; context: { $implicit: ref, openable: true }" />
             </li>
             } @for (group of draft().exclude.intersections; track $index) {
-            <li class="vc-operand vc-operand--group">
-              <span class="vc-operand-kind">{{ 'valueConstraint.composition.allOf' | translate }}</span>
-              <ng-container *ngTemplateOutlet="groupView; context: { $implicit: group }" />
+            <li class="vc-operand vc-operand--group vc-excluded-group">
+              <div class="vc-excluded-group-header">
+                <span class="vc-operand-kind">{{ 'valueConstraint.composition.allOf' | translate }}</span>
+              </div>
+              <ng-container
+                *ngTemplateOutlet="excludedGroupView; context: { $implicit: excludedGroupRuns()[$index] }"
+              />
             </li>
             }
           </ul>
+          }
         </section>
         }
       </div>
@@ -330,22 +336,13 @@
           >
         </summary>
         <div class="vc-exclude-body">
-          @if (excludes()) {
+          @if (excludes()) { @if (draft().exclude.terms.length) {
+          <ng-container
+            *ngTemplateOutlet="excludedTermsView; context: { $implicit: excludedTermsTable(), removable: true }"
+          />
+          } @if (draft().exclude.references.length || draft().exclude.intersections.length) {
           <ul class="vc-operand-list">
-            @for (term of draft().exclude.terms; track $index) {
-            <li class="vc-operand">
-              <ng-container *ngTemplateOutlet="termView; context: { $implicit: term }" />
-              <button
-                type="button"
-                class="vc-icon-btn"
-                [attr.aria-label]="'valueConstraint.composition.removeItem' | translate: { name: constraintLabel(term) }"
-                [title]="'valueConstraint.composition.remove' | translate"
-                (click)="removeExcludedTerm($index)"
-              >
-                <cetp-icon name="close" size="small" />
-              </button>
-            </li>
-            } @for (ref of draft().exclude.references; track referenceKey(ref)) {
+            @for (ref of draft().exclude.references; track referenceKey(ref)) {
             <li class="vc-operand">
               <ng-container *ngTemplateOutlet="referenceView; context: { $implicit: ref, openable: true }" />
               <button
@@ -359,22 +356,26 @@
               </button>
             </li>
             } @for (group of draft().exclude.intersections; track $index) {
-            <li class="vc-operand vc-operand--group">
-              <span class="vc-operand-kind">{{ 'valueConstraint.composition.allOf' | translate }}</span>
-              <ng-container *ngTemplateOutlet="groupView; context: { $implicit: group }" />
-              <button
-                type="button"
-                class="vc-icon-btn"
-                [attr.aria-label]="'valueConstraint.composition.removeGroup' | translate: { number: $index + 1 }"
-                [title]="'valueConstraint.composition.remove' | translate"
-                (click)="removeIntersectionGroup('exclude', $index)"
-              >
-                <cetp-icon name="close" size="small" />
-              </button>
+            <li class="vc-operand vc-operand--group vc-excluded-group">
+              <div class="vc-excluded-group-header">
+                <span class="vc-operand-kind">{{ 'valueConstraint.composition.allOf' | translate }}</span>
+                <button
+                  type="button"
+                  class="vc-icon-btn"
+                  [attr.aria-label]="'valueConstraint.composition.removeGroup' | translate: { number: $index + 1 }"
+                  [title]="'valueConstraint.composition.remove' | translate"
+                  (click)="removeIntersectionGroup('exclude', $index)"
+                >
+                  <cetp-icon name="close" size="small" />
+                </button>
+              </div>
+              <ng-container
+                *ngTemplateOutlet="excludedGroupView; context: { $implicit: excludedGroupRuns()[$index] }"
+              />
             </li>
             }
           </ul>
-          } @else {
+          } } @else {
           <p class="vc-muted">{{ 'valueConstraint.composition.exclude.empty' | translate }}</p>
           }
           <div class="vc-composition-actions">
@@ -1016,6 +1017,26 @@
   <span class="vc-operand-label">{{ constraintLabel(term) }}</span>
 </ng-template>
 
+<!--
+  Excluded terms take the rows of the constraint table. Two exclusions may share a label and differ only
+  in source or release, so each row states both and expands to every fact the term stores.
+-->
+<ng-template #excludedTermsView let-table let-removable="removable">
+  <cetp-constraint-table
+    class="vc-excluded-terms"
+    [attr.lang]="language"
+    [embedded]="true"
+    [readOnly]="!removable"
+    [ontologyExclusions]="false"
+    [inactivePolicy]="false"
+    [set]="table.set"
+    [versions]="table.versions"
+    [storedDetails]="table.details"
+    [removeLabels]="table.removeLabels"
+    (removed)="removeExcludedTerm($event)"
+  />
+</ng-template>
+
 <ng-template #referenceView let-ref let-openable="openable">
   <span class="vc-reference-identity">
     <cetp-icon class="vc-reference-icon" name="field-multi-list" size="small" />
@@ -1054,6 +1075,21 @@
       <ng-container *ngTemplateOutlet="termView; context: { $implicit: operand.term }" />
       } @else {
       <ng-container *ngTemplateOutlet="referenceView; context: { $implicit: operand.reference, openable: true }" />
+      }
+    </li>
+    }
+  </ul>
+</ng-template>
+
+<!-- An excluded group's operands in order. Consecutive terms share one constraint table, removed with their group. -->
+<ng-template #excludedGroupView let-runs>
+  <ul class="vc-operand-list vc-excluded-group-operands">
+    @for (run of runs; track $index) {
+    <li class="vc-operand">
+      @if (run.kind === 'terms') {
+      <ng-container *ngTemplateOutlet="excludedTermsView; context: { $implicit: run.table, removable: false }" />
+      } @else {
+      <ng-container *ngTemplateOutlet="referenceView; context: { $implicit: run.reference, openable: true }" />
       }
     </li>
     }

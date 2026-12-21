@@ -45,6 +45,14 @@ const OPERATOR_BADGES: Readonly<Record<BranchOperator, string | null>> = {
 /** Whatever a keyboard can reach, in the order it reaches it. */
 const CONTROLS = 'button:not(:disabled), input:not(:disabled), select:not(:disabled), summary, [tabindex="0"]';
 
+/** One labelled fact an expanded row states from what its constraint stores. */
+export interface ConstraintRowDetail {
+  readonly label: string;
+  readonly value: string;
+  /** `literal` is an IRI or release identifier, `latest` the word for an unpinned release. */
+  readonly kind: 'text' | 'literal' | 'latest';
+}
+
 /** Displays a draft and emits editing intents; the picker owns application and cancellation, and their buttons. */
 @Component({
   imports: [Icon, TranslatePipe, ConstraintMetadata],
@@ -52,6 +60,7 @@ const CONTROLS = 'button:not(:disabled), input:not(:disabled), select:not(:disab
   templateUrl: './constraint-table.html',
   styleUrl: './constraint-table.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
+  host: { '[class.constraint-table-embedded]': 'embedded()' },
 })
 export class ConstraintTableComponent {
   protected readonly localizer = inject(Localizer);
@@ -72,6 +81,18 @@ export class ConstraintTableComponent {
   readonly ontologyExclusions = input(true);
   /** Whether the table offers and states the inactive-term policy, and warns about obsolete terms. */
   readonly inactivePolicy = input(true);
+  /**
+   * Whether a component other than the picker hosts the table. The host supplies the heading and the
+   * frame, and the table reads CEDAR's design properties in place of the picker's private ones.
+   */
+  readonly embedded = input(false);
+  /**
+   * The facts each expanded row states, by row. A table given them shows only those facts and
+   * requests no metadata. A table given none resolves each row's metadata from the terminology server.
+   */
+  readonly storedDetails = input<readonly (readonly ConstraintRowDetail[])[] | null>(null);
+  /** The accessible name of each row's remove control, by row, where the host states one. */
+  readonly removeLabels = input<readonly string[]>([]);
   readonly removed = output<number>();
   readonly actionRemoved = output<number>();
   readonly depthChanged = output<{ index: number; depth: number }>();
@@ -135,7 +156,8 @@ export class ConstraintTableComponent {
   }
 
   private readonly rowIds = new WeakMap<ControlledTermConfig, number>();
-  private nextRowId = 0;
+  // Multiple tables can share a shadow root. Each aria-controls must name just one detail row.
+  private static nextRowId = 0;
   private shownRows: readonly ControlledTermConfig[] = [];
 
   /** Gives each constraint of the set its row's id, before any row's key is read. */
@@ -165,7 +187,7 @@ export class ConstraintTableComponent {
           if (continued !== undefined) id = this.rowIds.get(continued.row);
         }
       }
-      this.rowIds.set(row, id ?? this.nextRowId++);
+      this.rowIds.set(row, id ?? ConstraintTableComponent.nextRowId++);
     }
     this.shownRows = rows;
     return rows;

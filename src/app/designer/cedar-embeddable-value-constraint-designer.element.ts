@@ -44,11 +44,19 @@ import { CedarEmbeddableTermPicker } from '../cedar-embeddable-term-picker';
 import { FontRegistrar } from '../font-registrar/font-registrar';
 import { countKey, languageOf, Localizer, provideLocalization } from '../i18n/localization';
 import { Icon } from '../icon';
-import { constraintKind, constraintLabel } from '../search/constraint-presentation';
+import {
+  constraintAcronym,
+  constraintKind,
+  constraintLabel,
+  constraintUri,
+  servedAcronym,
+} from '../search/constraint-presentation';
 import type { ControlledTermConfig, ControlledTermSet } from '../search/constraint-set';
+import { ConstraintTableComponent, type ConstraintRowDetail } from '../search/constraint-table';
+import { sourceSystemLabel } from '../search/source-key';
 import { validateConstraints } from '../search/constraint-validation';
 import { plainCopy } from '../search/plain-copy';
-import type { SearchKind } from '../search/search-types';
+import type { SearchKind, VersionInfo } from '../search/search-types';
 import { serverBase } from '../search/server-base';
 import { DurationInputComponent, durationUnits } from './controls/duration-input.component';
 import { TemporalRulesComponent } from './controls/temporal-rules.component';
@@ -177,6 +185,89 @@ interface ReferenceCandidate {
 
 type ReferenceSearchState = 'idle' | 'searching' | 'failed' | 'done';
 
+/**
+ * The source and release an excluded term states, read from the term alone.
+ *
+ * The server checks an exclusion against the named source and release, so two exclusions can share
+ * a label and differ only there. Nothing is looked up, and a part the term does not state is null.
+ */
+export interface ExcludedTermSource {
+  /** The term's IRI, where it differs from the label shown for the term. */
+  readonly termIri: string | null;
+  readonly acronym: string | null;
+  /** The source system as the constraint table writes it. An unnamed system is BioPortal. */
+  readonly system: string;
+  readonly ontologyName: string | null;
+  /** The source's own IRI, where the term states one. */
+  readonly sourceIri: string | null;
+  /** The pinned release, or null for the latest release the terminology server serves. */
+  readonly release: {
+    readonly id: string;
+    readonly declaredVersion: string | null;
+    readonly effectiveDate: string | null;
+  } | null;
+}
+
+const trimmed = (value: unknown): string => (typeof value === 'string' ? value.trim() : '');
+
+export function excludedTermSource(term: ControlledTermConfig): ExcludedTermSource {
+  const label = constraintLabel(term);
+  const stated = trimmed(constraintAcronym(term));
+  const acronym = servedAcronym(stated);
+  // A legacy class may store its source as a display string, such as "Human Disease Ontology (DOID)".
+  const named = trimmed(term.ontologyName);
+  const legacyName = stated && stated !== acronym && !stated.includes('/') ? stated : '';
+  const ontologyName = named && named !== acronym ? named : legacyName;
+  // An ontology names no term, and its identifier is its acronym or address.
+  const termIri = term.sourceType === 'ontology' ? '' : trimmed(constraintUri(term));
+  const version = term.version;
+  const pinned = version && typeof version.id === 'string' && version.id.trim() !== '' ? version : null;
+  return {
+    termIri: termIri && termIri !== label ? termIri : null,
+    acronym: acronym || null,
+    system: sourceSystemLabel(trimmed(term.sourceSystem) || null),
+    ontologyName: ontologyName && ontologyName !== label ? ontologyName : null,
+    sourceIri: trimmed(term.iri) || null,
+    release: pinned
+      ? {
+          id: pinned.id,
+          declaredVersion: trimmed(pinned.declaredVersion) || null,
+          effectiveDate: trimmed(pinned.effectiveDate) || null,
+        }
+      : null,
+  };
+}
+
+/** One labelled fact an excluded term's expanded row states. */
+export type ExcludedTermDetail = ConstraintRowDetail;
+
+/** An excluded term's row: its labelled source and release, and the name its Remove control reads. */
+export interface ExcludedTermView {
+  readonly details: readonly ExcludedTermDetail[];
+  readonly removeLabel: string;
+}
+
+/**
+ * Excluded terms as the constraint table takes them. Each list holds one entry per term, in the
+ * order of the terms.
+ */
+export interface ExcludedTermTable {
+  readonly set: ControlledTermSet;
+  /** Each term's pinned release, whose identifier the collapsed row abbreviates. */
+  readonly versions: readonly (VersionInfo | undefined)[];
+  /** The facts each expanded row states. */
+  readonly details: readonly (readonly ExcludedTermDetail[])[];
+  readonly removeLabels: readonly string[];
+}
+
+/**
+ * A stretch of an excluded intersection group's operands, in the group's order: consecutive terms,
+ * which share one constraint table, or one referenced value constraint.
+ */
+export type ExcludedOperandRun =
+  | { readonly kind: 'terms'; readonly table: ExcludedTermTable }
+  | { readonly kind: 'reference'; readonly reference: ValueConstraintReferenceDraft };
+
 @Component({
   selector: 'cevcd-designer',
   standalone: true,
@@ -186,6 +277,7 @@ type ReferenceSearchState = 'idle' | 'searching' | 'failed' | 'done';
     FontRegistrar,
     Icon,
     CedarEmbeddableTermPicker,
+    ConstraintTableComponent,
     DurationInputComponent,
     TemporalRulesComponent,
     WrappingNameDirective,
@@ -280,6 +372,12 @@ export class CedarEmbeddableValueConstraintDesignerElementComponent {
   readonly referenceKey = referenceKey;
   readonly composes = computed(() => draftComposes(this.draft()));
   readonly excludes = computed(() => draftExcludes(this.draft()));
+  /** The directly excluded terms as the constraint table shows them, in the order of `exclude.terms`. */
+  readonly excludedTermsTable = computed(() => this.excludedTermTable(this.draft().exclude.terms));
+  /** Each excluded intersection group's operands as runs, in the group's order. */
+  readonly excludedGroupRuns = computed(() =>
+    this.draft().exclude.intersections.map((group) => this.excludedOperandRuns(group)),
+  );
 
   /** The control that asked to switch the value constraint type, which focus returns to. */
   private switchInvoker: HTMLElement | null = null;
@@ -1180,6 +1278,63 @@ export class CedarEmbeddableValueConstraintDesignerElementComponent {
         exclude: { ...current.exclude, references: current.exclude.references.filter((_, i) => i !== index) },
       });
     }
+  }
+
+  /**
+   * The labelled source and release of one excluded term, in the active language. The Remove control
+   * reads the same facts, so each of two exclusions sharing a label names its own.
+   */
+  private excludedTermView(term: ControlledTermConfig): ExcludedTermView {
+    const t = (key: string) => this.localizer.t(key);
+    const source = excludedTermSource(term);
+    const details: ExcludedTermDetail[] = [];
+    const add = (key: string, value: string, kind: ExcludedTermDetail['kind'] = 'text') =>
+      details.push({ label: t(key), value, kind });
+    if (source.termIri) add('valueConstraint.terms.iri', source.termIri, 'literal');
+    // Acronym, then system, as the constraint table writes a source.
+    add('history.source', source.acronym ? `${source.acronym} · ${source.system}` : source.system);
+    if (source.ontologyName) add('table.ontology', source.ontologyName);
+    if (source.sourceIri) add('detail.ontologyIri', source.sourceIri, 'literal');
+    if (source.release) {
+      add('history.release', source.release.declaredVersion ?? t('common.pinned'));
+      if (source.release.effectiveDate) add('history.effectiveDate', source.release.effectiveDate);
+      add('history.contentHash', source.release.id, 'literal');
+    } else {
+      add('history.release', t('common.latest'), 'latest');
+    }
+    const name = [constraintLabel(term), ...details.map((detail) => `${detail.label}: ${detail.value}`)].join(', ');
+    return { details, removeLabel: this.localizer.t('valueConstraint.composition.removeItem', { name }) };
+  }
+
+  /** The terms, their pinned releases, stored facts and Remove names, as one constraint table takes them. */
+  private excludedTermTable(terms: readonly ControlledTermConfig[]): ExcludedTermTable {
+    const views = terms.map((term) => this.excludedTermView(term));
+    return {
+      set: { constraints: [...terms], actions: [] },
+      versions: terms.map((term) => term.version),
+      details: views.map((view) => view.details),
+      removeLabels: views.map((view) => view.removeLabel),
+    };
+  }
+
+  /** Splits a group's operands into runs, so consecutive terms share a table and the order stays the group's. */
+  private excludedOperandRuns(group: IntersectionGroupDraft): ExcludedOperandRun[] {
+    const runs: ExcludedOperandRun[] = [];
+    let terms: ControlledTermConfig[] = [];
+    const closeTerms = () => {
+      if (terms.length) runs.push({ kind: 'terms', table: this.excludedTermTable(terms) });
+      terms = [];
+    };
+    for (const operand of group.of) {
+      if (operand.kind === 'term') {
+        terms.push(operand.term);
+      } else {
+        closeTerms();
+        runs.push({ kind: 'reference', reference: operand.reference });
+      }
+    }
+    closeTerms();
+    return runs;
   }
 
   removeExcludedTerm(index: number): void {
