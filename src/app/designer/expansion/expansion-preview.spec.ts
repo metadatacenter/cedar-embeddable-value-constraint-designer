@@ -480,3 +480,87 @@ it('keeps a comparison with no language until a language is requested', async ()
   expect(state.phase()).toBe('idle');
   expect(state.result()).toBeNull();
 });
+
+it('cancels an in-flight export when a new preview page is loaded', async () => {
+  let rejectExport!: (reason: unknown) => void;
+  let exportSignal: AbortSignal | undefined;
+  const expand = vi.fn<Expander>((query, signal) => {
+    if (query.limit > 50) {
+      exportSignal = signal;
+      return new Promise((_, reject) => (rejectExport = reject));
+    }
+    return Promise.resolve(page(query, 1));
+  });
+  const state = new ExpansionPreviewState(signal(ready(expand)));
+  state.saver = vi.fn();
+
+  const downloading = state.download('csv');
+  expect(state.exportPhase()).toBe('exporting');
+  expect(exportSignal?.aborted).toBe(false);
+
+  await state.load(0);
+  expect(exportSignal?.aborted).toBe(true);
+  expect(state.exportPhase()).toBe('idle');
+  expect(state.exportResult()).toBeNull();
+
+  rejectExport(new Error('aborted'));
+  await downloading;
+  expect(state.exportPhase()).toBe('idle');
+  expect(state.saver).not.toHaveBeenCalled();
+});
+
+it('clears loadedKey on a failed load so stale stays false until a load succeeds', async () => {
+  const expand = vi
+    .fn<Expander>()
+    .mockRejectedValueOnce(new ExpansionFailure(503, 'Down'))
+    .mockImplementationOnce(async (q) => page(q, 1));
+  const source = signal<PreviewSource | null>(ready(expand, { key: 'v1' }));
+  const state = new ExpansionPreviewState(source);
+
+  await state.load(0);
+  expect(state.phase()).toBe('failed');
+  expect(state.loadedKey()).toBeNull();
+  source.set(ready(expand, { key: 'v2' }));
+  expect(state.stale()).toBe(false);
+
+  await state.load(0);
+  expect(state.loadedKey()).toBe('v2');
+  source.set(ready(expand, { key: 'v3' }));
+  expect(state.stale()).toBe(true);
+});
+
+it('cancels a pending debounced filter reload when toggling activeOnly', async () => {
+  vi.useFakeTimers();
+  try {
+    const expand = vi.fn<Expander>(async (q) => page(q, 1));
+    const state = new ExpansionPreviewState(signal(ready(expand, { includeInactive: true })));
+    await state.load(0);
+    expand.mockClear();
+
+    state.setFilter('  melanoma  ');
+    state.setActiveOnly(true);
+    await vi.waitFor(() => expect(expand).toHaveBeenCalledTimes(1));
+    expect(state.appliedFilter()).toBe('melanoma');
+    expect(expand.mock.calls[0]?.[0]).toMatchObject({ filter: 'melanoma', activeOnly: true });
+
+    await vi.advanceTimersByTimeAsync(500);
+    expect(expand).toHaveBeenCalledTimes(1);
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+it('resets VersionDiffState when target.diff callback changes and reports whether it reset', async () => {
+  const firstDiff = vi.fn(async () => ({ status: 'complete', addedCount: 1 }));
+  const secondDiff = vi.fn(async () => ({ status: 'complete', addedCount: 2 }));
+  const state = new VersionDiffState();
+  const target = { id: 'v2', against: 'v1', lang: 'en', diff: firstDiff };
+
+  await state.compare(target);
+  expect(state.retarget(target)).toBe(false);
+  expect(state.phase()).toBe('done');
+
+  expect(state.retarget({ ...target, diff: secondDiff })).toBe(true);
+  expect(state.phase()).toBe('idle');
+  expect(state.result()).toBeNull();
+});

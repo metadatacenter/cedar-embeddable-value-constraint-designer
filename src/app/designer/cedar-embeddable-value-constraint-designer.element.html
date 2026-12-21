@@ -80,7 +80,7 @@
                 [attr.aria-label]="'containerEditor.version' | translate"
               />
             </div>
-            } @if (publicationStatusLabel(draft().status ?? 'bibo:draft'); as status) {
+            } @if (publicationStatusLabel(draft().status); as status) {
             <span
               class="publication-status"
               [class.vc-badge]="locked()"
@@ -199,7 +199,7 @@
         <section class="vc-composition-part" [attr.aria-label]="'valueConstraint.composition.references' | translate">
           <h3 class="vc-composition-heading">{{ 'valueConstraint.composition.references' | translate }}</h3>
           <ul class="vc-operand-list">
-            @for (ref of draft().references; track referenceKey(ref)) {
+            @for (ref of draft().references; track referenceKey(ref) + '\u0000' + $index) {
             <li class="vc-operand">
               <ng-container *ngTemplateOutlet="referenceView; context: { $implicit: ref, openable: true }" />
             </li>
@@ -220,7 +220,7 @@
           />
           } @if (draft().exclude.references.length || draft().exclude.intersections.length) {
           <ul class="vc-operand-list">
-            @for (ref of draft().exclude.references; track referenceKey(ref)) {
+            @for (ref of draft().exclude.references; track referenceKey(ref) + '\u0000' + $index) {
             <li class="vc-operand">
               <ng-container *ngTemplateOutlet="referenceView; context: { $implicit: ref, openable: true }" />
             </li>
@@ -245,7 +245,7 @@
         <section class="vc-composition-part" [attr.aria-label]="'valueConstraint.composition.references' | translate">
           <h3 class="vc-composition-heading">{{ 'valueConstraint.composition.references' | translate }}</h3>
           <ul class="vc-operand-list">
-            @for (ref of draft().references; track referenceKey(ref)) {
+            @for (ref of draft().references; track referenceKey(ref) + '\u0000' + $index) {
             <li class="vc-operand">
               <ng-container *ngTemplateOutlet="referenceView; context: { $implicit: ref, openable: true }" />
               <button
@@ -309,20 +309,32 @@
           <p class="ced-field-error">{{ 'valueConstraint.composition.errors.intersectionOperands' | translate }}</p>
           }
           <div class="vc-composition-actions">
-            <button type="button" class="vc-btn" (click)="openTermDialog({ scope: 'include', group: g })">
+            <button
+              type="button"
+              class="vc-btn"
+              (click)="openTermDialog({ scope: 'include', group: g }, $any($event.currentTarget))"
+            >
               {{ 'valueConstraint.composition.chooseTerms' | translate }}
             </button>
-            <button type="button" class="vc-btn" (click)="openReferenceDialog({ scope: 'include', group: g })">
+            <button
+              type="button"
+              class="vc-btn"
+              (click)="openReferenceDialog({ scope: 'include', group: g }, $any($event.currentTarget))"
+            >
               {{ 'valueConstraint.composition.addReference' | translate }}
             </button>
           </div>
         </section>
         }
         <div class="vc-composition-actions">
-          <button type="button" class="vc-btn" (click)="openReferenceDialog({ scope: 'include', group: null })">
+          <button
+            type="button"
+            class="vc-btn"
+            (click)="openReferenceDialog({ scope: 'include', group: null }, $any($event.currentTarget))"
+          >
             {{ 'valueConstraint.composition.addReference' | translate }}
           </button>
-          <button type="button" class="vc-btn vc-btn--quiet" (click)="addIntersectionGroup()">
+          <button type="button" class="vc-btn vc-btn--quiet" (click)="addIntersectionGroup($any($event.currentTarget))">
             {{ 'valueConstraint.composition.addGroup' | translate }}
           </button>
         </div>
@@ -342,7 +354,7 @@
           />
           } @if (draft().exclude.references.length || draft().exclude.intersections.length) {
           <ul class="vc-operand-list">
-            @for (ref of draft().exclude.references; track referenceKey(ref)) {
+            @for (ref of draft().exclude.references; track referenceKey(ref) + '\u0000' + $index) {
             <li class="vc-operand">
               <ng-container *ngTemplateOutlet="referenceView; context: { $implicit: ref, openable: true }" />
               <button
@@ -379,10 +391,18 @@
           <p class="vc-muted">{{ 'valueConstraint.composition.exclude.empty' | translate }}</p>
           }
           <div class="vc-composition-actions">
-            <button type="button" class="vc-btn" (click)="openTermDialog({ scope: 'exclude', group: null })">
+            <button
+              type="button"
+              class="vc-btn"
+              (click)="openTermDialog({ scope: 'exclude', group: null }, $any($event.currentTarget))"
+            >
               {{ 'valueConstraint.composition.exclude.chooseTerms' | translate }}
             </button>
-            <button type="button" class="vc-btn" (click)="openReferenceDialog({ scope: 'exclude', group: null })">
+            <button
+              type="button"
+              class="vc-btn"
+              (click)="openReferenceDialog({ scope: 'exclude', group: null }, $any($event.currentTarget))"
+            >
               {{ 'valueConstraint.composition.exclude.addReference' | translate }}
             </button>
           </div>
@@ -480,10 +500,10 @@
                 spellcheck="false"
                 min="0"
                 step="1"
-                [value]="draft().minLength ?? ''"
+                [cevcdWholeNumber]="draft().minLength"
                 [attr.aria-invalid]="errorFor('minLength') ? 'true' : null"
                 [attr.aria-describedby]="errorFor('minLength') ? 'vc-minLength-error' : null"
-                (input)="onNumberInput('minLength', $any($event.target).value)"
+                (input)="onNumberInput('minLength', $any($event.target))"
               />
             </label>
             @if (errorFor('minLength'); as message) {
@@ -500,10 +520,10 @@
                 spellcheck="false"
                 min="0"
                 step="1"
-                [value]="draft().maxLength ?? ''"
+                [cevcdWholeNumber]="draft().maxLength"
                 [attr.aria-invalid]="errorFor('maxLength') ? 'true' : null"
                 [attr.aria-describedby]="errorFor('maxLength') ? 'vc-maxLength-error' : null"
-                (input)="onNumberInput('maxLength', $any($event.target).value)"
+                (input)="onNumberInput('maxLength', $any($event.target))"
               />
             </label>
             @if (errorFor('maxLength'); as message) {
@@ -602,10 +622,10 @@
                 spellcheck="false"
                 min="0"
                 step="1"
-                [value]="draft().decimalPlaces ?? ''"
+                [cevcdWholeNumber]="draft().decimalPlaces"
                 [attr.aria-invalid]="errorFor('decimalPlaces') ? 'true' : null"
                 [attr.aria-describedby]="errorFor('decimalPlaces') ? 'vc-decimalPlaces-error' : null"
-                (input)="onNumberInput('decimalPlaces', $any($event.target).value)"
+                (input)="onNumberInput('decimalPlaces', $any($event.target))"
               />
             </label>
             @if (errorFor('decimalPlaces'); as message) {
@@ -844,7 +864,7 @@
         <dl class="identity">
           <dt>{{ 'settings.version' | translate }}</dt>
           <dd>{{ draft().version || '0.0.1' }}</dd>
-          @if (publicationStatusLabel(draft().status ?? 'bibo:draft'); as status) {
+          @if (publicationStatusLabel(draft().status); as status) {
           <dt>{{ 'common.publicationStatus' | translate }}</dt>
           <dd>{{ status | translate }}</dd>
           } @if (draft().derivedFrom; as derivedFrom) {
@@ -921,7 +941,7 @@
     </p>
     @if (referenceResults().length) {
     <ul class="vc-reference-results">
-      @for (candidate of referenceResults(); track referenceKey(candidate.summary)) {
+      @for (candidate of referenceResults(); track referenceKey(candidate.summary) + '\u0000' + $index) {
       <li class="vc-reference-result" [class.vc-reference-result--unavailable]="candidate.unavailable !== null">
         <ng-container *ngTemplateOutlet="referenceView; context: { $implicit: candidate.summary }" />
         @if (candidate.unavailable; as reason) {

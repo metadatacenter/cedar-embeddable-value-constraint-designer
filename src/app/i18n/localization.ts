@@ -213,6 +213,7 @@ export class Localizer {
       return resolved;
     }
     this.language();
+    this.translationRevision();
     let written: InterpolationParameters | undefined;
     for (const name in params) {
       if (!Object.hasOwn(params, name)) continue;

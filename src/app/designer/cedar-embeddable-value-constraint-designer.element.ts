@@ -60,6 +60,7 @@ import type { SearchKind, VersionInfo } from '../search/search-types';
 import { serverBase } from '../search/server-base';
 import { DurationInputComponent, durationUnits } from './controls/duration-input.component';
 import { TemporalRulesComponent } from './controls/temporal-rules.component';
+import { WholeNumberInputDirective } from './controls/whole-number-input.directive';
 import { WrappingNameDirective } from './controls/wrapping-name.directive';
 import { ExpansionPreviewState, type PreviewSource } from './expansion/expansion-preview';
 import { ExpansionPreviewComponent } from './expansion/expansion-preview.component';
@@ -69,6 +70,8 @@ import { VersionDiffComponent } from './expansion/version-diff.component';
 import {
   annotationProblems,
   buildValueConstraint,
+  codedRulesArtifact,
+  compositionError,
   defaultGranularityForTemporal,
   draftComposes,
   draftExcludes,
@@ -95,7 +98,6 @@ import {
   ValueConstraintFamilyId,
   type ValueConstraintReferenceDraft,
   valueConstraintToJson,
-  valueConstraintToYaml,
 } from './model/value-constraint-draft';
 import { publicationStatusLabel } from './publication-status';
 import {
@@ -126,6 +128,7 @@ const SETTING_LABELS: Readonly<Record<string, string>> = {
   annotations: 'valueConstraint.tabs.annotations',
   controlledTerms: 'valueConstraint.families.iri',
   composition: 'valueConstraint.tabs.rules',
+  exclude: 'valueConstraint.composition.exclude.heading',
   minLength: 'fieldSettings.text.minLength',
   maxLength: 'fieldSettings.text.maxLength',
   regex: 'fieldSettings.text.regex',
@@ -268,6 +271,17 @@ export type ExcludedOperandRun =
   | { readonly kind: 'terms'; readonly table: ExcludedTermTable }
   | { readonly kind: 'reference'; readonly reference: ValueConstraintReferenceDraft };
 
+/** Stable identity token per host callback, so replacing a config callback invalidates preview state. */
+const callbackIds = new WeakMap<(...args: never[]) => unknown, number>();
+let nextCallbackId = 1;
+function callbackIdentity(fn: (...args: never[]) => unknown): number {
+  let id = callbackIds.get(fn);
+  if (id === undefined) {
+    id = nextCallbackId++;
+    callbackIds.set(fn, id);
+  }
+  return id;
+}
 @Component({
   selector: 'cevcd-designer',
   standalone: true,
@@ -280,6 +294,7 @@ export type ExcludedOperandRun =
     ConstraintTableComponent,
     DurationInputComponent,
     TemporalRulesComponent,
+    WholeNumberInputDirective,
     WrappingNameDirective,
     TranslatePipe,
     NgTemplateOutlet,
@@ -323,10 +338,6 @@ export class CedarEmbeddableValueConstraintDesignerElementComponent {
    * a set the model can write, and given back to the picker so the edit survives a change of tab.
    */
   readonly invalidTermSet = signal<ControlledTermSet | null>(null);
-  readonly exchangeFormat = signal<'json' | 'yaml'>('json');
-  readonly importText = signal('');
-  readonly importError = signal<string | null>(null);
-  readonly copyNotice = signal<string | null>(null);
 
   /** The tabs the draft's type offers. Only a controlled-term value constraint has a Preview tab. */
   readonly tabs = computed<readonly VcTab[]>(() => this.tabsFor(this.draft()));
@@ -381,6 +392,8 @@ export class CedarEmbeddableValueConstraintDesignerElementComponent {
 
   /** The control that asked to switch the value constraint type, which focus returns to. */
   private switchInvoker: HTMLElement | null = null;
+  /** The control that opened the reference or term composition dialog, which focus returns to. */
+  private dialogInvoker: HTMLElement | null = null;
 
   private readonly switchDialog = viewChild<ElementRef<HTMLDialogElement>>('switchDialog');
   private readonly referenceDialog = viewChild<ElementRef<HTMLDialogElement>>('referenceDialog');
@@ -451,18 +464,8 @@ export class CedarEmbeddableValueConstraintDesignerElementComponent {
     () => Object.keys(this.durationDrafts()).length > 0 || this.invalidTermSet() !== null,
   );
 
-  readonly serializedExport = computed(() => {
-    if (this.hasPendingInput()) return '';
-    try {
-      const current = this.draft();
-      if (this.exchangeFormat() === 'yaml') {
-        return valueConstraintToYaml(current);
-      }
-      return JSON.stringify(valueConstraintToJson(current), null, 2);
-    } catch {
-      return '';
-    }
-  });
+  /** Whether the draft differs from its last loaded/created baseline or holds unparsed pending input. */
+  private readonly dirty = computed(() => draftFingerprint(this.draft()) !== this.baseline() || this.hasPendingInput());
 
   // As in CED, a pattern runs in the model's worker. Replacing the pattern or the family
   // retires the old check, so a late answer cannot change the next draft.
@@ -533,6 +536,13 @@ export class CedarEmbeddableValueConstraintDesignerElementComponent {
       );
     }
 
+    if (iri) {
+      const compErr = compositionError(current);
+      if (compErr) {
+        add('composition', 'rules', 'invalidComposition', this.localizer.t(compErr), 'model', true);
+      }
+    }
+
     for (const problem of annotationProblems(current.annotations)) {
       add(
         `annotation-${problem.index}-${problem.control}`,
@@ -565,10 +575,14 @@ export class CedarEmbeddableValueConstraintDesignerElementComponent {
       );
     }
 
-    // The model makes the final decision. Translate any remaining failure at its control.
-    if (issues.every((issue) => issue.setting === 'name')) {
+    // The model makes the final decision on rules even when an unrelated annotation is incomplete.
+    if (issues.every((issue) => issue.tab !== 'rules' || issue.setting === 'name')) {
       try {
-        buildValueConstraint(nameBlank ? { ...current, name: 'Placeholder' } : current);
+        buildValueConstraint({
+          ...current,
+          name: nameBlank ? 'Placeholder' : current.name,
+          annotations: [],
+        });
       } catch (error: unknown) {
         if (error instanceof Error && error.message.startsWith('valueConstraint.composition.')) {
           add('composition', 'rules', 'invalidComposition', this.localizer.t(error.message), 'model', true);
@@ -669,36 +683,80 @@ export class CedarEmbeddableValueConstraintDesignerElementComponent {
    * Lists the terms a draft admits: the host's expansion when it offers one, else the terminology
    * server's stateless expansion of the draft's coded rules, else nothing.
    */
-  private readonly expander = computed<Expander | null>(() => {
+  private readonly expander = computed<{
+    readonly key: string;
+    readonly host: boolean;
+    readonly expand: Expander;
+  } | null>(() => {
     const host = this.expandValueConstraint();
-    if (host) return (query) => host(query);
+    if (host) return { key: `host:${callbackIdentity(host)}`, host: true, expand: (query) => host(query) };
     const base = serverBase(this.terminologyBaseUrl());
-    return typeof base === 'string' ? statelessExpander(base) : null;
+    return typeof base === 'string' ? { key: `base:${base}`, host: false, expand: statelessExpander(base) } : null;
   });
+
+  /** Only the coded-rule slice of an IRI draft, so unrelated metadata edits skip re-serialization. */
+  private readonly codedSlice = computed(
+    () => {
+      const current = this.draft();
+      if (current.family !== 'iri') return null;
+      return {
+        id: current.id,
+        controlledTermSet: current.controlledTermSet,
+        references: current.references,
+        intersections: current.intersections,
+        exclude: current.exclude,
+        valueOrder: current.valueOrder,
+      };
+    },
+    {
+      equal: (a, b) =>
+        a === b ||
+        (a !== null &&
+          b !== null &&
+          a.id === b.id &&
+          a.controlledTermSet === b.controlledTermSet &&
+          a.references === b.references &&
+          a.intersections === b.intersections &&
+          a.exclude === b.exclude &&
+          a.valueOrder === b.valueOrder),
+    },
+  );
+
+  /** Expansion rules derived from the coded slice alone, unaffected by invalid annotations or title edits. */
+  private readonly codedExpansionRules = computed<{ readonly rules: CevcdJsonObject; readonly json: string } | null>(
+    () => {
+      const slice = this.codedSlice();
+      if (!slice || this.invalidTermSet() !== null) return null;
+      const rulesDraft: ValueConstraintDraft = { ...newValueConstraintDraft('iri'), ...slice };
+      if (!draftHasValues(rulesDraft)) return null;
+      try {
+        const rules = expansionRules(codedRulesArtifact(rulesDraft));
+        return rules ? { rules, json: JSON.stringify(rules) } : null;
+      } catch {
+        return null;
+      }
+    },
+  );
 
   /** What the Preview tab expands, or why it cannot. Null for a value constraint that is not controlled-term. */
   readonly previewSource = computed<PreviewSource | null>(() => {
+    const slice = this.codedSlice();
+    if (!slice) return null;
+    const expander = this.expander();
+    if (!expander) return { blockedKey: 'valueConstraint.preview.notConfigured' };
+    const coded = this.codedExpansionRules();
+    if (!coded) return { blockedKey: 'valueConstraint.preview.invalidRules' };
     const current = this.draft();
-    if (current.family !== 'iri') return null;
-    const expand = this.expander();
-    if (!expand) return { blockedKey: 'valueConstraint.preview.notConfigured' };
-    if (this.invalidTermSet() !== null || !draftHasValues(current)) {
-      return { blockedKey: 'valueConstraint.preview.invalidRules' };
-    }
-    let rules: CevcdJsonObject | null;
-    try {
-      // The name plays no part in what the rules admit, and an unnamed draft can still be previewed.
-      rules = expansionRules(valueConstraintToJson(current.name.trim() ? current : { ...current, name: '-' }));
-    } catch {
-      rules = null;
-    }
-    if (!rules) return { blockedKey: 'valueConstraint.preview.invalidRules' };
     const lang = this.localizer.language();
+    const unsavedChanges = this.dirty();
+    const key = expander.host
+      ? JSON.stringify([coded.json, lang, expander.key, current.id, current.version, unsavedChanges])
+      : JSON.stringify([coded.json, lang, expander.key]);
     return {
-      key: `${JSON.stringify(rules)}\n${lang}`,
-      query: { valueConstraints: rules, id: current.id, version: current.version, unsavedChanges: this.isDirty, lang },
-      includeInactive: current.controlledTermSet.includeInactive === true,
-      expand,
+      key,
+      query: { valueConstraints: coded.rules, id: current.id, version: current.version, unsavedChanges, lang },
+      includeInactive: slice.controlledTermSet.includeInactive === true,
+      expand: expander.expand,
       fileStem: fileStem(current.name),
     };
   });
@@ -719,7 +777,7 @@ export class CedarEmbeddableValueConstraintDesignerElementComponent {
       id: current.id,
       against: current.previousVersion,
       lang,
-      diff: (id, againstId, language) => diff(id, againstId, language),
+      diff,
     };
   });
 
@@ -776,7 +834,6 @@ export class CedarEmbeddableValueConstraintDesignerElementComponent {
     this.nameTouched.set(true);
     this.controlledTermsTouched.set(true);
     this.pendingFamilySwitch.set(null);
-    this.importError.set(null);
     this.closeCompositionDialogs();
     this.excludeExpanded.set(draftExcludes(parsed));
     this.activeTab.set(keepTab);
@@ -794,7 +851,6 @@ export class CedarEmbeddableValueConstraintDesignerElementComponent {
     this.nameTouched.set(false);
     this.controlledTermsTouched.set(false);
     this.pendingFamilySwitch.set(null);
-    this.importError.set(null);
     this.closeCompositionDialogs();
     this.excludeExpanded.set(false);
     this.activeTab.set('rules');
@@ -811,7 +867,7 @@ export class CedarEmbeddableValueConstraintDesignerElementComponent {
   }
 
   get isDirty(): boolean {
-    return draftFingerprint(this.draft()) !== this.baseline() || this.hasPendingInput();
+    return this.dirty();
   }
 
   get canSave(): boolean {
@@ -850,18 +906,28 @@ export class CedarEmbeddableValueConstraintDesignerElementComponent {
     const destroyRef = inject(DestroyRef);
     destroyRef.onDestroy(() => this.regex.dispose());
     destroyRef.onDestroy(() => this.preview.dispose());
+    destroyRef.onDestroy(() => this.versionDiff.reset());
     destroyRef.onDestroy(() => this.identityRun++);
     const injector = inject(EnvironmentInjector);
+    let lastEmittedArtifact: string | null = null;
 
     for (const callback of [
-      () => this.dirtyChange.emit(this.isDirty),
+      () => this.dirtyChange.emit(this.dirty()),
       () => this.validationChange.emit(JsonSourcePolicy.clone(this.internalValidation())),
       () => {
-        if (!this.internalValidation().valid) return;
+        if (!this.internalValidation().valid) {
+          lastEmittedArtifact = null;
+          return;
+        }
         try {
-          this.artifactChange.emit(valueConstraintToJson(this.draft()));
+          const json = valueConstraintToJson(this.draft());
+          const serialized = JSON.stringify(json);
+          if (serialized === lastEmittedArtifact) return;
+          lastEmittedArtifact = serialized;
+          this.artifactChange.emit(json);
         } catch {
           // Validation already tracks invalid rule combinations.
+          lastEmittedArtifact = null;
         }
       },
       () => this.readReferenceIdentities(this.draft(), this.loadValueConstraint()),
@@ -1029,6 +1095,7 @@ export class CedarEmbeddableValueConstraintDesignerElementComponent {
     if (!this.locked()) {
       if (target.setting === 'name') this.nameTouched.set(true);
       if (target.setting === 'controlledTerms') this.controlledTermsTouched.set(true);
+      if (target.setting === 'exclude') this.excludeExpanded.set(true);
     }
     // The header stays in view above every tab, so its controls are reached without leaving one.
     if (!HEADER_SETTINGS.has(target.setting) && this.tabs().includes(target.tab)) this.activeTab.set(target.tab);
@@ -1056,6 +1123,8 @@ export class CedarEmbeddableValueConstraintDesignerElementComponent {
         return root.querySelector<HTMLElement>(
           '.vc-intersection-card:has(.ced-field-error) button, .vc-composition-actions button',
         );
+      case 'exclude':
+        return root.querySelector<HTMLElement>('.vc-exclude .vc-composition-actions button, .vc-exclude > summary');
       case 'controlledTerms': {
         const picker = root.querySelector('cetp-term-picker')?.shadowRoot;
         const invalid = this.invalidTermSet();
@@ -1167,9 +1236,7 @@ export class CedarEmbeddableValueConstraintDesignerElementComponent {
     this.restoreSwitchFocus();
   }
 
-  private restoreSwitchFocus(): void {
-    const invoker = this.switchInvoker;
-    this.switchInvoker = null;
+  private restoreFocus(invoker: HTMLElement | null): void {
     if (!invoker) return;
     afterNextRender(
       () => {
@@ -1177,6 +1244,18 @@ export class CedarEmbeddableValueConstraintDesignerElementComponent {
       },
       { injector: this.injector },
     );
+  }
+
+  private restoreSwitchFocus(): void {
+    const invoker = this.switchInvoker;
+    this.switchInvoker = null;
+    this.restoreFocus(invoker);
+  }
+
+  private restoreDialogFocus(): void {
+    const invoker = this.dialogInvoker;
+    this.dialogInvoker = null;
+    this.restoreFocus(invoker);
   }
 
   private focusedElement(): HTMLElement | null {
@@ -1242,12 +1321,11 @@ export class CedarEmbeddableValueConstraintDesignerElementComponent {
     else this.patchDraft({ exclude: { ...this.draft().exclude, intersections: groups } });
   }
 
-  addIntersectionGroup(): void {
+  addIntersectionGroup(invoker?: HTMLElement | null): void {
     if (this.locked()) return;
-    const groups = [...this.draft().intersections, { of: [] }];
-    this.patchIntersections('include', groups);
-    this.newGroup = groups.length - 1;
-    this.openTermDialog({ scope: 'include', group: groups.length - 1 });
+    const nextIndex = this.draft().intersections.length;
+    this.newGroup = nextIndex;
+    this.openTermDialog({ scope: 'include', group: nextIndex }, invoker);
   }
 
   removeIntersectionGroup(scope: CompositionScope, index: number): void {
@@ -1347,8 +1425,9 @@ export class CedarEmbeddableValueConstraintDesignerElementComponent {
     this.excludeExpanded.set((event.target as HTMLDetailsElement).open);
   }
 
-  openReferenceDialog(target: CompositionTarget): void {
+  openReferenceDialog(target: CompositionTarget, invoker?: HTMLElement | null): void {
     if (this.locked()) return;
+    this.dialogInvoker = invoker ?? this.focusedElement();
     this.referenceQuery.set('');
     this.referenceResults.set([]);
     this.referenceSearchState.set('idle');
@@ -1361,16 +1440,18 @@ export class CedarEmbeddableValueConstraintDesignerElementComponent {
   closeReferenceDialog(): void {
     this.referenceSearchRun++;
     this.referenceTarget.set(null);
+    this.restoreDialogFocus();
   }
 
   /** Why a search result cannot be referenced from the open dialog's target, or null when it can. */
   private unavailableReason(summary: CevcdValueConstraintSummary): UnavailableReason | null {
     const target = this.referenceTarget();
     const selfId = this.draft().id;
-    if (selfId !== null && summary.id === selfId) return 'selfReference';
+    const trimmed = { id: summary.id.trim(), version: summary.version.trim() };
+    if (selfId !== null && trimmed.id === selfId) return 'selfReference';
     if (summary.status !== 'bibo:published') return 'notPublished';
     if (summary.datatype !== 'iri') return 'notCoded';
-    if (target && this.referencesAt(target).some((entry) => referenceKey(entry) === referenceKey(summary))) {
+    if (target && this.referencesAt(target).some((entry) => referenceKey(entry) === referenceKey(trimmed))) {
       return 'duplicate';
     }
     return null;
@@ -1403,8 +1484,8 @@ export class CedarEmbeddableValueConstraintDesignerElementComponent {
     if (candidate.unavailable !== null) return;
     const { id, version, name, description, status } = candidate.summary;
     this.addReference({
-      id,
-      version,
+      id: id.trim(),
+      version: version.trim(),
       ...(name?.trim() ? { name: name.trim() } : {}),
       ...(description?.trim() ? { description: description.trim() } : {}),
       ...(status ? { status } : {}),
@@ -1419,9 +1500,14 @@ export class CedarEmbeddableValueConstraintDesignerElementComponent {
   addReference(reference: ValueConstraintReferenceDraft): boolean {
     const target = this.referenceTarget();
     if (this.locked() || target === null) return false;
+    const normalized: ValueConstraintReferenceDraft = {
+      ...reference,
+      id: reference.id.trim(),
+      version: reference.version.trim(),
+    };
     const error =
-      referenceError(reference, this.draft().id) ??
-      (this.referencesAt(target).some((entry) => referenceKey(entry) === referenceKey(reference))
+      referenceError(normalized, this.draft().id) ??
+      (this.referencesAt(target).some((entry) => referenceKey(entry) === referenceKey(normalized))
         ? 'valueConstraint.composition.errors.duplicate'
         : null);
     if (error) {
@@ -1433,13 +1519,13 @@ export class CedarEmbeddableValueConstraintDesignerElementComponent {
       this.patchIntersections(
         target.scope,
         this.intersectionsOf(target.scope).map((group, i) =>
-          i === target.group ? { of: [...group.of, { kind: 'reference', reference }] } : group,
+          i === target.group ? { of: [...group.of, { kind: 'reference', reference: normalized }] } : group,
         ),
       );
     } else if (target.scope === 'include') {
-      this.patchDraft({ references: [...current.references, reference] });
+      this.patchDraft({ references: [...current.references, normalized] });
     } else {
-      this.patchDraft({ exclude: { ...current.exclude, references: [...current.exclude.references, reference] } });
+      this.patchDraft({ exclude: { ...current.exclude, references: [...current.exclude.references, normalized] } });
     }
     this.controlledTermsTouched.set(true);
     if (target.group === this.newGroup) this.newGroup = null;
@@ -1447,8 +1533,9 @@ export class CedarEmbeddableValueConstraintDesignerElementComponent {
     return true;
   }
 
-  openTermDialog(target: CompositionTarget): void {
+  openTermDialog(target: CompositionTarget, invoker?: HTMLElement | null): void {
     if (this.locked()) return;
+    this.dialogInvoker = invoker ?? this.focusedElement();
     const terms: ControlledTermConfig[] =
       target.group !== null
         ? (this.intersectionsOf(target.scope)[target.group]?.of ?? []).flatMap((operand) =>
@@ -1461,14 +1548,11 @@ export class CedarEmbeddableValueConstraintDesignerElementComponent {
     this.termTarget.set(target);
   }
 
-  /** Closes the term dialog. A group just added that still has no operands leaves with it. */
+  /** Closes the term dialog without creating an empty intersection group. */
   closeTermDialog(): void {
-    const added = this.newGroup;
     this.newGroup = null;
     this.termTarget.set(null);
-    if (added !== null && this.draft().intersections[added]?.of.length === 0) {
-      this.removeIntersectionGroup('include', added);
-    }
+    this.restoreDialogFocus();
   }
 
   /** Replaces the terms the term dialog's target holds with the ones the author chose. */
@@ -1482,19 +1566,27 @@ export class CedarEmbeddableValueConstraintDesignerElementComponent {
       return rest;
     });
     if (target.group !== null) {
-      this.patchIntersections(
-        target.scope,
-        this.intersectionsOf(target.scope).map((group, i) =>
-          i === target.group
-            ? {
-                of: [
-                  ...terms.map((term) => ({ kind: 'term' as const, term })),
-                  ...group.of.filter((operand) => operand.kind === 'reference'),
-                ],
-              }
-            : group,
-        ),
-      );
+      const existing = this.intersectionsOf(target.scope);
+      if (target.group === this.newGroup && target.group >= existing.length) {
+        this.patchIntersections(target.scope, [
+          ...existing,
+          { of: terms.map((term) => ({ kind: 'term' as const, term })) },
+        ]);
+      } else {
+        this.patchIntersections(
+          target.scope,
+          existing.map((group, i) =>
+            i === target.group
+              ? {
+                  of: [
+                    ...terms.map((term) => ({ kind: 'term' as const, term })),
+                    ...group.of.filter((operand) => operand.kind === 'reference'),
+                  ],
+                }
+              : group,
+          ),
+        );
+      }
     } else if (target.scope === 'exclude') {
       this.patchDraft({ exclude: { ...this.draft().exclude, terms } });
     } else {
@@ -1503,16 +1595,23 @@ export class CedarEmbeddableValueConstraintDesignerElementComponent {
     this.controlledTermsTouched.set(true);
     this.newGroup = null;
     this.termTarget.set(null);
+    this.restoreDialogFocus();
   }
 
   private closeCompositionDialogs(): void {
     this.newGroup = null;
+    this.dialogInvoker = null;
     this.referenceSearchRun++;
     this.referenceTarget.set(null);
     this.termTarget.set(null);
   }
 
-  onNumberInput(field: 'minLength' | 'maxLength' | 'decimalPlaces', raw: string): void {
+  onNumberInput(field: 'minLength' | 'maxLength' | 'decimalPlaces', source: HTMLInputElement | string): void {
+    if (typeof source !== 'string' && source.validity?.badInput) {
+      this.patchDraft({ [field]: Number.NaN });
+      return;
+    }
+    const raw = typeof source === 'string' ? source : source.value;
     const trimmed = raw.trim();
     if (trimmed === '') {
       this.patchDraft({ [field]: null });
@@ -1570,6 +1669,7 @@ export class CedarEmbeddableValueConstraintDesignerElementComponent {
 
   setDurationDraft(bound: 'minValue' | 'maxValue', draft: string | null): void {
     if (this.locked()) return;
+    if (draft !== null) this.hostFindings.set([]);
     this.durationDrafts.update((current) => {
       const next = { ...current };
       if (draft === null) delete next[bound];
@@ -1608,63 +1708,5 @@ export class CedarEmbeddableValueConstraintDesignerElementComponent {
       },
       { injector: this.injector },
     );
-  }
-
-  async copyExport(): Promise<void> {
-    const text = this.serializedExport();
-    if (!text || typeof navigator === 'undefined' || !navigator.clipboard) return;
-    try {
-      await navigator.clipboard.writeText(text);
-      this.copyNotice.set(this.localizer.t('valueConstraint.exchange.copied'));
-      setTimeout(() => this.copyNotice.set(null), 2000);
-    } catch {
-      this.copyNotice.set(null);
-    }
-  }
-
-  downloadExport(): void {
-    const text = this.serializedExport();
-    if (!text) return;
-    const ext = this.exchangeFormat() === 'yaml' ? 'yaml' : 'json';
-    const mime = ext === 'yaml' ? 'application/yaml' : 'application/json';
-    const safeName = (this.draft().name.trim() || 'value-constraint').replace(/[^a-zA-Z0-9._-]+/g, '-');
-    const blob = new Blob([text], { type: mime });
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement('a');
-    link.href = url;
-    link.download = `${safeName}.${ext}`;
-    link.click();
-    URL.revokeObjectURL(url);
-  }
-
-  applyImport(): void {
-    if (this.locked()) return;
-    const raw = this.importText().trim();
-    if (!raw) return;
-    try {
-      const parsed = readValueConstraint(raw);
-      // Preserve current resource identity & lifecycle when importing rules into an existing draft.
-      const current = this.draft();
-      this.draft.set({
-        ...parsed,
-        id: current.id,
-        version: current.version,
-        status: current.status,
-        previousVersion: current.previousVersion,
-        createdOn: current.createdOn,
-        createdBy: current.createdBy,
-        lastUpdatedOn: current.lastUpdatedOn,
-        modifiedBy: current.modifiedBy,
-      });
-      this.durationDrafts.set({});
-      this.invalidTermSet.set(null);
-      this.importError.set(null);
-      this.importText.set('');
-      this.closeCompositionDialogs();
-      this.excludeExpanded.set(draftExcludes(parsed));
-      this.activeTab.set('rules');
-    } catch (error: unknown) {
-      this.importError.set(error instanceof Error ? error.message : String(error));
-    }
   }
 }

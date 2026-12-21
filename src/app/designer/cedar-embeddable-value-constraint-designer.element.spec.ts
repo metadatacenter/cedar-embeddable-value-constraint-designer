@@ -230,8 +230,7 @@ describe('CedarEmbeddableValueConstraintDesignerElementComponent', () => {
       name: 'Imported text',
       minLength: 5,
     });
-    comp.importText.set(sourceYaml);
-    comp.applyImport();
+    comp.loadArtifact(sourceYaml);
     expect(comp.draft().name).toBe('Imported text');
     expect(comp.draft().minLength).toBe(5);
   });
@@ -2647,6 +2646,227 @@ describe('CedarEmbeddableValueConstraintDesignerElementComponent', () => {
         expect(text(root(fixture).querySelector('.vc-diff .vc-notice--error'))).toBe(
           'The versions could not be compared. Try again.',
         );
+      });
+
+      it('resets open diff sections on re-compare and retarget, and formats large section counts', async () => {
+        const firstDiff = vi.fn(async () =>
+          diffAnswer({
+            truncated: true,
+            addedCount: 1234,
+            removedCount: 2500,
+            newlyObsoleteCount: 1001,
+            labelsChangedCount: 1000,
+          }),
+        );
+        const secondDiff = vi.fn(async () => diffAnswer({ addedCount: 2 }));
+        const fixture = createComponent();
+        const comp = fixture.componentInstance;
+        comp.config = { diffValueConstraints: firstDiff } as never;
+        savedDraft(fixture, { previousVersion: PREVIOUS });
+        openVersion(fixture);
+
+        buttonNamed(fixture, 'Compare with previous version').click();
+        await vi.waitFor(() => expect(comp.versionDiff.phase()).toBe('done'));
+        fixture.detectChanges();
+        expect(texts(fixture, '.vc-diff-section summary')).toEqual([
+          'Added (1,234)',
+          'Removed (2,500)',
+          'Newly obsolete (1,001)',
+          'Labels changed (1,000)',
+        ]);
+
+        const added = openSection(fixture, 'added');
+        expect(added.open).toBe(true);
+
+        // Re-comparing resets openSections and collapses <details>.
+        buttonNamed(fixture, 'Compare with previous version').click();
+        await vi.waitFor(() => expect(comp.versionDiff.phase()).toBe('done'));
+        fixture.detectChanges();
+        expect(root(fixture).querySelector<HTMLDetailsElement>('details[data-section="added"]')?.open).toBe(false);
+
+        // Changing config.diffValueConstraints retargets and resets diff state.
+        openSection(fixture, 'added');
+        comp.config = { diffValueConstraints: secondDiff } as never;
+        fixture.detectChanges();
+        expect(comp.versionDiff.phase()).toBe('idle');
+      });
+    });
+
+    describe('audit regression guards', () => {
+      it('clears stale invalid duration input state when starting a new duration artifact', () => {
+        const fixture = createComponent();
+        const comp = fixture.componentInstance;
+        comp.newArtifact('duration');
+        comp.onNameChange('Window');
+        fixture.detectChanges();
+
+        const minYears = root(fixture).querySelector<HTMLInputElement>('cevcd-duration-input input[data-unit="year"]')!;
+        minYears.value = 'abc';
+        minYears.dispatchEvent(new Event('input'));
+        fixture.detectChanges();
+        expect(comp.durationDrafts().minValue).toBeDefined();
+        expect(minYears.value).toBe('abc');
+
+        comp.newArtifact('duration');
+        fixture.detectChanges();
+        expect(comp.durationDrafts().minValue).toBeUndefined();
+        expect(
+          root(fixture).querySelector<HTMLInputElement>('cevcd-duration-input input[data-unit="year"]')!.value,
+        ).toBe('');
+      });
+
+      it('rejects browser badInput on whole-number inputs without erasing user text and resets on reload', () => {
+        const fixture = createComponent();
+        const comp = fixture.componentInstance;
+        comp.newArtifact('text');
+        comp.onNameChange('Code');
+        fixture.detectChanges();
+
+        const minInput = root(fixture).querySelector<HTMLInputElement>('#vc-minLength')!;
+        const fakeInput = { value: '', validity: { badInput: true } } as unknown as HTMLInputElement;
+        comp.onNumberInput('minLength', fakeInput);
+        fixture.detectChanges();
+        expect(Number.isNaN(comp.draft().minLength)).toBe(true);
+        expect(comp.canSave).toBe(false);
+
+        comp.newArtifact('text');
+        fixture.detectChanges();
+        expect(comp.draft().minLength).toBeNull();
+        expect(minInput.value).toBe('');
+      });
+
+      it('reports rule and composition errors even when an annotation is invalid', () => {
+        const fixture = createComponent();
+        const comp = fixture.componentInstance;
+        comp.newArtifact('numeric');
+        comp.onNameChange('Score');
+        comp.onTextField('minValue', '10');
+        comp.onTextField('maxValue', '5');
+        comp.addAnnotation();
+        comp.updateAnnotation(0, { name: '', kind: 'iri', value: 'bad iri' });
+        fixture.detectChanges();
+
+        const settings = comp.validationReport.issues.map((issue) => issue.setting);
+        expect(settings).toContain('maxValue');
+        expect(settings).toContain('annotation-0-name');
+
+        // Self-reference composition error is also surfaced alongside an invalid annotation.
+        const selfDraft = {
+          ...newValueConstraintDraft('iri'),
+          id: SELF,
+          name: 'Self loop',
+          references: [{ id: SELF, version: '1.0.0' }],
+          annotations: [{ name: '', kind: 'literal' as const, value: 'Note' }],
+        };
+        comp.draft.set(selfDraft);
+        fixture.detectChanges();
+        const iriSettings = comp.validationReport.issues.map((issue) => issue.setting);
+        expect(iriSettings).toContain('composition');
+        expect(iriSettings).toContain('annotation-0-name');
+      });
+
+      it('keeps expansion preview available despite invalid annotations and invalidates on save or expander swap', async () => {
+        const firstExpand = vi.fn(async () => ({
+          status: 'complete',
+          total: 1,
+          members: [{ iri: 'urn:a', display: 'A' }],
+        }));
+        const secondExpand = vi.fn(async () => ({
+          status: 'complete',
+          total: 1,
+          members: [{ iri: 'urn:b', display: 'B' }],
+        }));
+        const previewKey = (source: ReturnType<typeof comp.previewSource>) =>
+          source && 'key' in source ? source.key : null;
+        const fixture = createComponent();
+        const comp = fixture.componentInstance;
+        comp.config = { expandValueConstraint: firstExpand } as never;
+        savedDraft(fixture);
+        comp.addAnnotation();
+        comp.updateAnnotation(0, { name: '', kind: 'iri', value: 'not an iri' });
+        fixture.detectChanges();
+
+        const beforeSave = previewKey(comp.previewSource());
+        expect(beforeSave).not.toBeNull();
+        await comp.preview.load(0);
+        expect(comp.preview.stale()).toBe(false);
+
+        // Reloading after save with preserveView: true updates the preview key so it refreshes against the new revision.
+        const savedDoc = {
+          ...valueConstraintToJson({ ...comp.draft(), annotations: [], version: '1.1.0' }),
+          '@id': SELF,
+        } as CevcdJsonObject;
+        comp.loadArtifact(savedDoc, { preserveView: true });
+        fixture.detectChanges();
+        const afterSaveKey = previewKey(comp.previewSource());
+        expect(afterSaveKey).not.toBe(beforeSave);
+
+        // Swapping expandValueConstraint invalidates the preview key too.
+        comp.config = { expandValueConstraint: secondExpand } as never;
+        fixture.detectChanges();
+        expect(previewKey(comp.previewSource())).not.toBe(afterSaveKey);
+      });
+
+      it('leaves no phantom empty intersection group when toggling readOnly mid-dialog', () => {
+        const fixture = createComponent();
+        const comp = fixture.componentInstance;
+        comp.newArtifact('iri');
+        comp.onNameChange('Composed');
+        fixture.detectChanges();
+
+        comp.addIntersectionGroup();
+        expect(comp.draft().intersections).toHaveLength(0);
+        expect(comp.termTarget()).toEqual({ scope: 'include', group: 0 });
+
+        comp.readOnly = true;
+        fixture.detectChanges();
+        expect(comp.draft().intersections).toHaveLength(0);
+        expect(comp.termTarget()).toBeNull();
+      });
+
+      it('does not invent a Draft badge when status is null, deduplicates dirtyChange/artifactChange, and trims chosen references', () => {
+        const fixture = createComponent();
+        const comp = fixture.componentInstance;
+        const dirtyEvents: boolean[] = [];
+        const artifactEvents: unknown[] = [];
+        comp.dirtyChange.subscribe((v) => dirtyEvents.push(v));
+        comp.artifactChange.subscribe((v) => artifactEvents.push(v));
+
+        const statuslessDoc = {
+          ...valueConstraintToJson({ ...newValueConstraintDraft('text'), name: 'Statusless' }),
+        } as Record<string, unknown>;
+        delete statuslessDoc['bibo:status'];
+        comp.loadArtifact(statuslessDoc as CevcdJsonObject);
+        comp.draft.update((d) => ({ ...d, status: null }));
+        fixture.detectChanges();
+        expect(root(fixture).querySelector('.vc-status-badge')).toBeNull();
+
+        const dirtyBefore = dirtyEvents.length;
+        const artifactBefore = artifactEvents.length;
+        comp.language = 'hu';
+        fixture.detectChanges();
+        comp.language = 'en';
+        fixture.detectChanges();
+        expect(dirtyEvents.length).toBe(dirtyBefore);
+        expect(artifactEvents.length).toBe(artifactBefore);
+
+        // Duplicate references render cleanly without NG0955 and chooseReference trims id/version.
+        comp.newArtifact('iri');
+        comp.onNameChange('Refs');
+        comp.openReferenceDialog({ scope: 'include', group: null });
+        comp.chooseReference({
+          summary: { id: `  ${PREVIOUS}  `, version: '  1.0.0  ', name: 'Prev', status: 'bibo:published' },
+          unavailable: null,
+        });
+        expect(comp.draft().references).toEqual([expect.objectContaining({ id: PREVIOUS, version: '1.0.0' })]);
+        comp.draft.update((d) => ({
+          ...d,
+          references: [
+            { id: PREVIOUS, version: '1.0.0' },
+            { id: PREVIOUS, version: '1.0.0' },
+          ],
+        }));
+        expect(() => fixture.detectChanges()).not.toThrow();
       });
     });
   });

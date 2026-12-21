@@ -103,6 +103,9 @@ describe('validating a constraint draft', () => {
     expect(codes([{ ...ontology, ontologyId: 'DOID', sourceId: 'not read' }])).toEqual([]);
     expect(codes([{ ...branch, branchRootId: 'bare' }])).toEqual(['identifier']);
     expect(codes([{ ...branch, branchRootId: 'urn:root', sourceId: 'DOID' }])).toEqual([]);
+    expect(codes([{ ...branch, sourceId: '   ' }])).toEqual(['identifier']);
+    expect(codes([{ ...branch, source: '' }])).toEqual(['identifier']);
+    expect(codes([{ sourceType: 'ontology-branch', branchRootId: 'urn:root' }])).toEqual([]);
     expect(codes([{ ...term, sourceId: 'bare' }])).toEqual(['identifier']);
     expect(codes([{ ...valueSet, sourceId: undefined }])).toEqual(['identifier']);
   });

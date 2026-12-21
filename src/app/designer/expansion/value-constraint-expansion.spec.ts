@@ -518,4 +518,39 @@ describe('export resources and host failure details', () => {
     expect(diff.added).toEqual([expect.objectContaining({ iri: CLASS.termIri })]);
     expect(diff.labelsChanged).toEqual([expect.objectContaining(valid)]);
   });
+
+  it('propagates aborts and timeouts raised while reading the response body', async () => {
+    const controller = new AbortController();
+    const reason = new Error('cancelled mid-stream');
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => ({
+        ok: true,
+        status: 200,
+        json: async () => {
+          controller.abort(reason);
+          throw reason;
+        },
+      })),
+    );
+    await expect(statelessExpander('https://example.org/')(query(), controller.signal)).rejects.toBe(reason);
+
+    const timedOut = new AbortController();
+    timedOut.abort(new DOMException('timed out', 'TimeoutError'));
+    vi.spyOn(AbortSignal, 'timeout').mockReturnValue(timedOut.signal);
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => ({
+        ok: true,
+        status: 200,
+        json: async () => {
+          throw new DOMException('timed out', 'TimeoutError');
+        },
+      })),
+    );
+    await expect(statelessExpander('https://example.org/')(query())).rejects.toMatchObject({
+      httpStatus: null,
+      detail: null,
+    });
+  });
 });

@@ -28,8 +28,8 @@
       </tr>
     </thead>
     <tbody>
-      @for (c of set().constraints; track rowKey(c); let i = $index) { @let key = rowKey(c); @let expanded =
-      expandedRows().has(key);
+      @for (entry of keyedRows(); track entry.key; let i = $index) { @let c = entry.row; @let key = entry.key; @let
+      expanded = expandedRows().has(key);
       <tr>
         <td>
           <button
@@ -38,7 +38,7 @@
             class="constraint-toggle"
             (keydown.escape)="collapse($event, key, toggle)"
             [attr.aria-expanded]="expanded"
-            [attr.aria-controls]="'constraint-details-' + key"
+            [attr.aria-controls]="'constraint-details-' + tableId + '-' + key"
             (click)="toggleDetails(key)"
           >
             <cetp-icon name="chevron-down" size="small" aria-hidden="true" />
@@ -77,7 +77,7 @@
         (keydown.escape)="collapse($event, key, toggle)"
         class="constraint-details"
         [hidden]="!expanded"
-        [id]="'constraint-details-' + key"
+        [id]="'constraint-details-' + tableId + '-' + key"
       >
         <td [attr.colspan]="readOnly() ? 2 : 3">
           <div class="details-content">
@@ -99,7 +99,7 @@
               [system]="c.sourceSystem"
               [releaseId]="c.version?.id || versions()[i]?.id"
               [endpoint]="endpoint()"
-              (resolved)="noteResolved($event)"
+              (resolved)="noteResolved(c, i, $event)"
               #metadata="cetpMetadata"
             >
               @let resolved = metadata.result(); @let release = resolved?.version;
@@ -186,7 +186,7 @@
               <dd class="exclusions-editor">
                 @let exclusions = exclusionsOf(c); @if (exclusions.length) {
                 <ul class="exclusion-list">
-                  @for (iri of exclusions; track iri) {
+                  @for (iri of exclusions; track iri + '\u0000' + $index) {
                   <li class="exclusion-chip">
                     <code class="exclusion-iri" [title]="iri">{{ iri }}</code>
                     @if (!readOnly()) {

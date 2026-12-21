@@ -40,17 +40,28 @@ const SELECTION_TIMEOUT_MS = 5_000;
  * until the browser gave up on the socket, so every request also ends at `REQUEST_TIMEOUT_MS`, and
  * says so in the author's language. The caller's own signal still cancels it as before.
  */
-async function reach(input: string, init?: RequestInit): Promise<Response> {
+async function reachJson(input: string, init?: RequestInit): Promise<{ response: Response; body: unknown }> {
   const cancelled = init?.signal ?? undefined;
   const deadline = AbortSignal.timeout(REQUEST_TIMEOUT_MS);
+  let response: Response;
   try {
-    return await fetch(input, { ...init, signal: cancelled ? AbortSignal.any([cancelled, deadline]) : deadline });
+    response = await fetch(input, { ...init, signal: cancelled ? AbortSignal.any([cancelled, deadline]) : deadline });
   } catch (error) {
     if (cancelled?.aborted) throw error;
     if (deadline.aborted) throw new MessageError(phrase('errors.timedOut', { seconds: REQUEST_TIMEOUT_MS / 1000 }));
     if ((error as { name?: string } | null)?.name === 'AbortError') throw error;
     throw new MessageError(phrase('errors.unreachable'));
   }
+  let body: unknown;
+  try {
+    body = await response.json();
+  } catch (error) {
+    if (cancelled?.aborted) throw error;
+    if (deadline.aborted) throw new MessageError(phrase('errors.timedOut', { seconds: REQUEST_TIMEOUT_MS / 1000 }));
+    if ((error as { name?: string } | null)?.name === 'AbortError') throw error;
+    body = null;
+  }
+  return { response, body };
 }
 
 /**
@@ -120,7 +131,7 @@ export class TerminologyClient {
       };
     }
     if (!types.length) return { query: query.query, sources: [], results: {} };
-    const response = await reach(this.requireEndpoint(), {
+    const { response, body } = await reachJson(this.requireEndpoint(), {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
@@ -134,7 +145,6 @@ export class TerminologyClient {
       }),
       signal: signal ?? null,
     });
-    const body: unknown = await response.json().catch(() => null);
     if (!response.ok) {
       throw new MessageError(refusalMessage(body) ?? phrase('errors.serverAnswered', { status: response.status }));
     }
@@ -152,13 +162,12 @@ export class TerminologyClient {
   async searchWithin(query: SearchQuery, within: ControlledTermSet, signal?: AbortSignal): Promise<SearchResponse> {
     const limit = query.pageSize ?? SEARCH_DEFAULT_LIMIT;
     const offset = ((query.page ?? 1) - 1) * limit;
-    const response = await reach(this.requireEndpoint().replace(/search$/, INTEGRATED_SEARCH_PATH), {
+    const { response, body } = await reachJson(this.requireEndpoint().replace(/search$/, INTEGRATED_SEARCH_PATH), {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(integratedSearchRequest(query.query, within, limit, offset)),
       signal: signal ?? null,
     });
-    const body: unknown = await response.json().catch(() => null);
     if (!response.ok) {
       throw new MessageError(refusalMessage(body) ?? phrase('errors.serverAnswered', { status: response.status }));
     }
@@ -176,8 +185,7 @@ export class TerminologyClient {
    * refuses it with any other answer it cannot use, so the detail never takes a malformed one apart.
    */
   private async propertyRequest<T>(path: string, read: (body: unknown) => T | null, init?: RequestInit): Promise<T> {
-    const response = await reach(`${this.propertyEndpoint()}${path}`, init);
-    const body: unknown = await response.json().catch(() => null);
+    const { response, body } = await reachJson(`${this.propertyEndpoint()}${path}`, init);
     if (!response.ok)
       throw new MessageError(
         refusalMessage(body) ?? phrase('errors.propertyLookupFailed', { status: response.status }),
@@ -298,8 +306,7 @@ export class TerminologyClient {
     if (this.endpoint === null) {
       return { kind: 'failed', reason: phrase('errors.terminologyNotConfigured') };
     }
-    const response = await reach(`${this.endpoint}/hierarchy?${query}`, { signal: signal ?? null });
-    const body: unknown = await response.json().catch(() => null);
+    const { response, body } = await reachJson(`${this.endpoint}/hierarchy?${query}`, { signal: signal ?? null });
     if (response.status === 404) {
       return {
         kind: 'absent',

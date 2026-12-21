@@ -88,7 +88,9 @@
     <dl class="detail">
       @if (hit.type === 'ontology' || hit.type === 'valueSet') {
       <dt>{{ (hit.type === 'ontology' ? 'detail.ontologyIri' : 'detail.valueSetIri') | translate }}</dt>
-      <dd class="iri" [title]="termIriOf(hit)">{{ hit.type === 'ontology' ? sourceIriOf(hit) : termIriOf(hit) }}</dd>
+      <dd class="iri" [title]="hit.type === 'ontology' ? sourceIriOf(hit) : termIriOf(hit)">
+        {{ hit.type === 'ontology' ? sourceIriOf(hit) : termIriOf(hit) }}
+      </dd>
       } @if (hit.type === 'class' || hit.type === 'branch') {
       <!--
           Unlabelled on screen, unlike the sections around it: a tree of terms under the row it
@@ -846,7 +848,7 @@
     <p class="empty">{{ 'results.noBranches' | translate }}</p>
     } } } @case ('ontology') { @if (ontologyRows().length) {
     <ul class="hits" [style.--_cetp-grid-rows]="gridRowsOf(ontologies())">
-      @for (row of ontologyRows(); track row.sourceKey) {
+      @for (row of ontologyRows(); track row.sourceKey + '\u0000' + $index) {
       <li
         class="hit"
         [style.--_cetp-grid-rows]="
@@ -917,7 +919,7 @@
       @if (expanded() === group.label) {
       <div class="children properties">
         <ul class="hits">
-          @for (hit of group.hits; track keyOf(hit)) { @let hitKey = keyOf(hit);
+          @for (hit of group.hits; track keyOf(hit) + '\u0000' + $index) { @let hitKey = keyOf(hit);
           <li class="hit">
             <!-- eslint-disable-next-line @angular-eslint/template/click-events-have-key-events, @angular-eslint/template/interactive-supports-focus -- the row's name is its keyboard route, and a click on the row does what a click on the name does -->
             <div

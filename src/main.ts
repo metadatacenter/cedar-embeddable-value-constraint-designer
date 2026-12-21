@@ -53,25 +53,30 @@ const bootstrapState =
 if (!servedElsewhere() && !bootstrapState.cedarEmbeddableValueConstraintDesignerBootstrap) {
   bootstrapState.cedarEmbeddableValueConstraintDesignerVersion = version;
   const nonce = resolveCspNonce(typeof document === 'undefined' ? undefined : document, scriptNonce);
-  const bootstrap = createApplication(nonce ? { providers: [{ provide: CSP_NONCE, useValue: nonce }] } : undefined)
-    .then((application) => {
-      if (servedElsewhere()) {
-        application.destroy();
-        return;
-      }
-      defineCustomElementOnce(CEVCD_TAG, () =>
-        createValueConstraintDesignerCustomElement(
-          createCustomElement(CedarEmbeddableValueConstraintDesignerElementComponent, {
-            injector: application.injector,
-          }),
-        ),
-      );
-      defineCustomElementOnce(CETP_TAG, () =>
-        createTermPickerCustomElement(
-          createCustomElement(CedarEmbeddableTermPicker, { injector: application.injector }),
-        ),
-      );
-    })
-    .catch((error: unknown) => console.error(error));
+  const bootstrap = createApplication(
+    nonce ? { providers: [{ provide: CSP_NONCE, useValue: nonce }] } : undefined,
+  ).then((application) => {
+    if (servedElsewhere()) {
+      application.destroy();
+      return;
+    }
+    defineCustomElementOnce(CEVCD_TAG, () =>
+      createValueConstraintDesignerCustomElement(
+        createCustomElement(CedarEmbeddableValueConstraintDesignerElementComponent, {
+          injector: application.injector,
+        }),
+      ),
+    );
+    defineCustomElementOnce(CETP_TAG, () =>
+      createTermPickerCustomElement(createCustomElement(CedarEmbeddableTermPicker, { injector: application.injector })),
+    );
+  });
   bootstrapState.cedarEmbeddableValueConstraintDesignerBootstrap = bootstrap;
+  void bootstrap.catch((error: unknown) => {
+    if (bootstrapState.cedarEmbeddableValueConstraintDesignerBootstrap === bootstrap) {
+      delete bootstrapState.cedarEmbeddableValueConstraintDesignerBootstrap;
+      delete bootstrapState.cedarEmbeddableValueConstraintDesignerVersion;
+    }
+    console.error(error);
+  });
 }

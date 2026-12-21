@@ -814,3 +814,43 @@ it('fails closed on selection telemetry when unconfigured and swallows fetch fai
   await Promise.resolve();
   expect(fetcher).toHaveBeenCalledTimes(1);
 });
+
+it('preserves caller aborts and timeouts raised while reading JSON response bodies', async () => {
+  const controller = new AbortController();
+  const abortError = new DOMException('Aborted', 'AbortError');
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async () => ({
+      ok: true,
+      status: 200,
+      json: async () => {
+        controller.abort(abortError);
+        throw abortError;
+      },
+    })),
+  );
+  await expect(configured().search({ query: 'melanoma', types: ['class'] }, controller.signal)).rejects.toBe(
+    abortError,
+  );
+
+  const expired = new AbortController();
+  expired.abort(new DOMException('Timed out', 'TimeoutError'));
+  vi.spyOn(AbortSignal, 'timeout').mockReturnValue(expired.signal);
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async () => ({
+      ok: true,
+      status: 200,
+      json: async () => {
+        throw new DOMException('Timed out', 'TimeoutError');
+      },
+    })),
+  );
+  const failure = await configured()
+    .search({ query: 'melanoma', types: ['class'] })
+    .then(
+      () => null,
+      (error: unknown) => error,
+    );
+  expect(messageOf(failure, phrase('errors.searchFailed'))).toEqual(phrase('errors.timedOut', { seconds: 30 }));
+});

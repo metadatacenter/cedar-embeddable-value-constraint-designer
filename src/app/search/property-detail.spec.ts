@@ -217,4 +217,46 @@ describe('the property panel', () => {
     expect(escape.defaultPrevented).toBe(true);
     expect(shown().querySelector('.releases')).toBeNull();
   });
+
+  it('stops offering more children when a full page adds no unseen IRIs and closes releases on navigate', async () => {
+    const repeated = Array.from({ length: PROPERTY_CHILD_PAGE }, (_, i) => ({
+      iri: `urn:child${i}`,
+      kind: 'object' as const,
+      label: `child ${i}`,
+      obsolete: false,
+      hasChildren: false,
+    }));
+    const client = {
+      propertyHierarchy: vi
+        .fn()
+        .mockResolvedValueOnce({ ...hierarchy, children: repeated })
+        .mockResolvedValueOnce({ ...hierarchy, children: repeated })
+        .mockResolvedValueOnce({
+          ...hierarchy,
+          selected: {
+            ...hierarchy.selected,
+            property: { ...hierarchy.selected.property, iri: 'urn:child0', label: 'child 0' },
+          },
+          children: [],
+        }),
+      propertyVersions: vi.fn().mockResolvedValue([
+        { id: 'current', effectiveDate: '2026-11-01', declaredVersion: '2026-11', propertiesAvailable: true },
+        { id: 'older', effectiveDate: '2025-01-01', declaredVersion: '2025-01', propertiesAvailable: true },
+      ]),
+    };
+    const { fixture, shown } = await panel(client);
+    expect(shown().querySelector('.more button')).not.toBeNull();
+    shown().querySelector<HTMLButtonElement>('.more button')!.click();
+    await fixture.whenStable();
+    fixture.detectChanges();
+    expect(shown().querySelector('.more button')).toBeNull();
+
+    shown().querySelector<HTMLButtonElement>('.release-toggle')!.click();
+    fixture.detectChanges();
+    expect(shown().querySelector('.releases')).not.toBeNull();
+    shown().querySelector<HTMLButtonElement>('.node.self ~ .node button.term')!.click();
+    await fixture.whenStable();
+    fixture.detectChanges();
+    expect(shown().querySelector('.releases')).toBeNull();
+  });
 });

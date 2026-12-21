@@ -1,5 +1,5 @@
 import { DEFAULT_BRANCH_OPERATOR, type ControlledTermConfig } from './constraint-set';
-import { systemOf } from './source-key';
+import { sourceKey, systemOf } from './source-key';
 
 /** The translation key of the word a constraint row uses for its kind. */
 export function constraintKind(c: ControlledTermConfig): string {
@@ -90,6 +90,26 @@ export function constraintAcronym(c: ControlledTermConfig): string {
     default:
       return '';
   }
+}
+
+/**
+ * Identity of a term within its vocabulary and release, so an obsolescence observation from one
+ * ontology or release does not warn about the same IRI in another.
+ *
+ * `releaseId` is empty (`''`) when no release identifier is pinned (meaning the current/latest
+ * release on the active terminology server).
+ */
+export function scopedTermKey(
+  sourceSystem: string | undefined,
+  sourceAcronym: string,
+  releaseId: string | undefined,
+  termIri: string,
+): string {
+  return JSON.stringify([
+    sourceKey({ sourceSystem, sourceAcronym: servedAcronym(sourceAcronym) }),
+    releaseId ?? '',
+    termIri,
+  ]);
 }
 
 /** Semantic identity excludes labels and other display metadata. */

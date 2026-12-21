@@ -88,6 +88,11 @@ export function validateConstraints(
         ? text(c['ontologyId'])
         : validIri(c['sourceType'] === 'ontology-branch' ? c['branchRootId'] : c['sourceId']);
     if (!identifier) add('identifier');
+    if (
+      c['sourceType'] === 'ontology-branch' &&
+      ((c['sourceId'] !== undefined && !text(c['sourceId'])) || (c['source'] !== undefined && !text(c['source'])))
+    )
+      add('identifier');
     if (c['sourceSystem'] !== undefined && !text(c['sourceSystem'])) add('identifier');
     if (c['iri'] !== undefined && !validIri(c['iri'])) add('identifier');
     if (c['sourceType'] === 'ontology' && c['uri'] !== undefined && !validIri(c['uri'])) add('identifier');

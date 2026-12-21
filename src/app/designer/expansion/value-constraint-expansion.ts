@@ -90,7 +90,14 @@ export function statelessExpander(base: string): Expander {
       if (signal?.aborted) throw error;
       throw new ExpansionFailure(null, null);
     }
-    const body: unknown = await response.json().catch(() => null);
+    let body: unknown;
+    try {
+      body = await response.json();
+    } catch (error) {
+      if (signal?.aborted) throw error;
+      if (deadline.aborted) throw new ExpansionFailure(null, null);
+      body = null;
+    }
     if (!response.ok) {
       const message = isObject(body) && typeof body['message'] === 'string' ? body['message'] : null;
       throw new ExpansionFailure(response.status, message);

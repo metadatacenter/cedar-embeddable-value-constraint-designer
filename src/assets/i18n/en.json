@@ -194,10 +194,8 @@
       "many": "A corpus-wide search needs at least {{count}} characters. Narrow to an ontology to search it with fewer."
     },
     "searchFailed": "The search failed.",
-    "actionNeedsTerm": "Choose an individual term for the action.",
     "typeNotEnabled": "This term type is not enabled.",
     "outsideFieldVocabulary": "Choose a term from the field vocabulary.",
-    "actionNeedsSource": "Choose a constraint with a source identifier for this action.",
     "alreadyInTable": "This selection is already in the table.",
     "serverAnswered": "The terminology server answered {{status}}.",
     "propertySearchFailed": "Property search failed.",
@@ -444,9 +442,6 @@
       "identifier": "Schema identifier",
       "language": "Language",
       "languagePlaceholder": "e.g. en"
-    },
-    "exchange": {
-      "copied": "Copied to clipboard."
     },
     "switchDialog": {
       "title": "Switch value constraint type?",

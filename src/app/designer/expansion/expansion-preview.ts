@@ -130,6 +130,8 @@ export class ExpansionPreviewState {
 
   setActiveOnly(value: boolean): void {
     this.activeOnly.set(value);
+    this.cancelFilterTimer();
+    this.appliedFilter.set(this.filterText().trim());
     void this.load(0);
   }
 
@@ -153,9 +155,9 @@ export class ExpansionPreviewState {
   /** Forgets every page and download, for another value constraint or one that is no longer controlled-term. */
   reset(): void {
     this.run++;
-    this.exportRun++;
     this.controller?.abort();
-    this.exportController?.abort();
+    this.controller = null;
+    this.cancelExport();
     this.cancelFilterTimer();
     this.filterText.set('');
     this.appliedFilter.set('');
@@ -164,6 +166,12 @@ export class ExpansionPreviewState {
     this.page.set(null);
     this.failure.set(null);
     this.loadedKey.set(null);
+  }
+
+  private cancelExport(): void {
+    this.exportRun++;
+    this.exportController?.abort();
+    this.exportController = null;
     this.exportPhase.set('idle');
     this.exportResult.set(null);
   }
@@ -191,21 +199,21 @@ export class ExpansionPreviewState {
     this.controller = controller;
     this.phase.set('loading');
     this.failure.set(null);
-    this.exportPhase.set('idle');
-    this.exportResult.set(null);
+    this.cancelExport();
     try {
       const raw = await ready.expand({ ...this.request(ready), limit: PREVIEW_PAGE_SIZE, offset }, controller.signal);
       if (run !== this.run) return;
       this.page.set(readExpansion(raw));
+      this.loadedKey.set(ready.key);
       this.phase.set('done');
     } catch (failure) {
       if (run !== this.run) return;
       this.page.set(null);
+      this.loadedKey.set(null);
       this.failure.set(loadFailure(failure));
       this.phase.set('failed');
     } finally {
       if (run === this.run) {
-        this.loadedKey.set(ready.key);
         this.controller = null;
       }
     }

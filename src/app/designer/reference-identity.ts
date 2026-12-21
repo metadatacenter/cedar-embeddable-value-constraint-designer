@@ -34,7 +34,20 @@ type LoaderAnswers = Map<string, ReferenceOutcome | Promise<ReferenceOutcome>>;
  * Designers given the same loader share its answers for the life of the page. A host that signs in
  * or out supplies a new loader, which starts with no answers and reads each revision again.
  */
+/** Maximum cached revisions held per loader callback, keeping memory bounded on long-lived pages. */
+const MAX_CACHED_REFERENCES = 1024;
+
 let answers = new WeakMap<ReferenceLoader, LoaderAnswers>();
+
+function setBounded(held: LoaderAnswers, key: string, entry: ReferenceOutcome | Promise<ReferenceOutcome>): void {
+  held.delete(key);
+  held.set(key, entry);
+  while (held.size > MAX_CACHED_REFERENCES) {
+    const oldest = held.keys().next().value;
+    if (oldest === undefined) break;
+    held.delete(oldest);
+  }
+}
 
 /** The key of one revision. An identifier and a version never run together into another pair's key. */
 export function referenceCacheKey(reference: { id: string; version: string }): string {
@@ -81,10 +94,10 @@ export function readReferenceOutcome(
     // Reading a property on a host response or rejection can itself throw.
     .catch((): ReferenceOutcome => 'unavailable')
     .then((outcome) => {
-      held.set(key, outcome);
+      setBounded(held, key, outcome);
       return outcome;
     });
-  held.set(key, request);
+  setBounded(held, key, request);
   return request;
 }
 

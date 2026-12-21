@@ -439,4 +439,17 @@ describe('choosing a term within a field', () => {
     await picker['readHierarchy'](hit);
     expect(picker['pinOf'](hit)?.id).toBe('hash-2026');
   });
+
+  it('forwards includeInactive on fieldConstraints to integrated search and updates question identity', async () => {
+    const { fixture, picker } = setup('term', { ...field, includeInactive: true });
+    const withInactive = picker['question']();
+    await picker['run']('asthma');
+    expect(client.searchWithin).toHaveBeenCalledOnce();
+    expect(at(client.searchWithin.mock.calls, 0)[1]).toMatchObject({ includeInactive: true });
+
+    fixture.componentRef.setInput('fieldConstraints', { ...field });
+    fixture.detectChanges();
+    expect(picker['question']()).not.toBe(withInactive);
+    expect(picker['fieldScope']()).not.toHaveProperty('includeInactive');
+  });
 });

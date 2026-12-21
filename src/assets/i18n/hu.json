@@ -194,10 +194,8 @@
       "many": "A teljes gyűjteményben való kereséshez legalább {{count}} karakter szükséges. Rövidebb kereséshez szűkítsen egy ontológiára."
     },
     "searchFailed": "A keresés sikertelen.",
-    "actionNeedsTerm": "A művelethez válasszon egy egyedi fogalmat.",
     "typeNotEnabled": "Ez a fogalomtípus nincs engedélyezve.",
     "outsideFieldVocabulary": "A mező szótárából válasszon fogalmat.",
-    "actionNeedsSource": "Ehhez a művelethez forrásazonosítóval rendelkező megkötést válasszon.",
     "alreadyInTable": "Ez a kiválasztás már szerepel a táblázatban.",
     "serverAnswered": "A terminológiai szerver {{status}} állapotkóddal válaszolt.",
     "propertySearchFailed": "A tulajdonságkeresés sikertelen.",
@@ -444,9 +442,6 @@
       "identifier": "Sémaazonosító",
       "language": "Nyelv",
       "languagePlaceholder": "pl. hu"
-    },
-    "exchange": {
-      "copied": "A vágólapra másolva."
     },
     "switchDialog": {
       "title": "Értékmegkötés típusának váltása?",

@@ -3,6 +3,7 @@ import { JsonSourcePolicy } from 'cedar-model-typescript-library';
 import {
   annotationProblems,
   buildValueConstraint,
+  codedRulesArtifact,
   compositionError,
   draftComposes,
   draftHasRules,
@@ -1344,5 +1345,165 @@ describe('draft finding locations and operand identity', () => {
       expect(read.valueOrder).toEqual([]);
       expect(read.references).toMatchObject([{ id: TUMOURS, version: '1.0.0' }]);
     }
+  });
+
+  it('round-trips skos:prefLabel and skos:altLabel through JSON and YAML without dropping them', () => {
+    const base = valueConstraintToJson({
+      ...newValueConstraintDraft('text'),
+      name: 'Specimen code',
+      minLength: 2,
+    }) as Record<string, unknown>;
+    const enriched = {
+      ...base,
+      'skos:prefLabel': 'Specimen identifier',
+      'skos:altLabel': ['Sample ID', 'Biospecimen code'],
+    };
+    const draft = readValueConstraint(enriched);
+    expect(draft.preferredLabel).toBe('Specimen identifier');
+    expect(draft.alternateLabels).toEqual(['Sample ID', 'Biospecimen code']);
+
+    const json = valueConstraintToJson(draft) as Record<string, unknown>;
+    expect(json['skos:prefLabel']).toBe('Specimen identifier');
+    expect(json['skos:altLabel']).toEqual(['Sample ID', 'Biospecimen code']);
+
+    const fromYaml = readValueConstraint(valueConstraintToYaml(draft));
+    expect(fromYaml.preferredLabel).toBe('Specimen identifier');
+    expect(fromYaml.alternateLabels).toEqual(['Sample ID', 'Biospecimen code']);
+  });
+
+  it('preserves picked branch ontologyName as sourceName when source is omitted', () => {
+    const pickedBranch: BranchConstraint = {
+      sourceType: 'ontology-branch',
+      branchRootId: ROOT,
+      branchRootName: 'Neoplasm',
+      sourceId: 'NCIT',
+      ontologyName: 'NCI Thesaurus',
+      searchDepth: 2,
+    };
+    const draft = iriDraft({ constraints: [pickedBranch], actions: [] });
+    expect(writtenValues(draft)[0]).toMatchObject({
+      type: 'branch',
+      sourceName: 'NCI Thesaurus',
+    });
+    for (const read of bothRoundTrips(draft)) {
+      expect(read.controlledTermSet.constraints[0]).toMatchObject({
+        sourceType: 'ontology-branch',
+        sourceId: 'NCIT',
+        source: 'NCI Thesaurus',
+      });
+    }
+  });
+
+  it('locates findings across interleaved composed values and non-empty exclusions', () => {
+    const draft = composedDraft({
+      controlledTermSet: { constraints: [melanoma, branch()], actions: [] },
+      references: [{ id: TUMOURS, version: '1.0.0' }],
+      intersections: [
+        {
+          of: [
+            { kind: 'term', term: doid },
+            { kind: 'reference', reference: { id: TUMOURS, version: '1.0.0' } },
+          ],
+        },
+      ],
+      valueOrder: ['references', 'terms', 'intersections', 'terms'],
+      exclude: { terms: [branch(), melanoma], references: [], intersections: [] },
+    });
+    expect(locateFinding('/_valueConstraints/values/0/version', draft)).toEqual({
+      tab: 'rules',
+      setting: 'composition',
+    });
+    expect(locateFinding('/_valueConstraints/values/1/termMaxDepth', draft)).toBeNull();
+    expect(locateFinding('/_valueConstraints/values/2/of/1/version', draft)).toEqual({
+      tab: 'rules',
+      setting: 'composition',
+    });
+    expect(locateFinding('/_valueConstraints/values/3/termMaxDepth', draft)).toEqual({
+      tab: 'rules',
+      setting: 'controlledTerms',
+    });
+    expect(locateFinding('/_valueConstraints/values/3/operator', draft)).toEqual({
+      tab: 'rules',
+      setting: 'controlledTerms',
+    });
+    expect(locateFinding('/_valueConstraints/exclude/0', draft)).toEqual({
+      tab: 'rules',
+      setting: 'exclude',
+    });
+    expect(locateFinding('/_valueConstraints/exclude/0/termMaxDepth', draft)).toEqual({
+      tab: 'rules',
+      setting: 'exclude',
+    });
+    expect(locateFinding('/_valueConstraints/exclude/1/termIri', draft)).toBeNull();
+    expect(locateFinding('/_valueConstraints/exclude/2', draft)).toBeNull();
+  });
+
+  it('reports self-references and collects all findings together in validateValueConstraintArtifact', () => {
+    const directSelf = structuredClone(
+      valueConstraintToJson(
+        composedDraft({
+          controlledTermSet: { constraints: [], actions: [] },
+          references: [{ id: TUMOURS, version: '1.0.0' }],
+        }),
+      ),
+    );
+    ((directSelf['_valueConstraints'] as Record<string, unknown>)['values'] as Array<Record<string, unknown>>)[0]![
+      'id'
+    ] = SELF;
+    expect(validateValueConstraintArtifact(directSelf)).toMatchObject({
+      structurallyValid: true,
+      canSave: false,
+      findings: [
+        {
+          code: 'selfReference',
+          category: 'constraint',
+          path: '/_valueConstraints/values/0',
+        },
+      ],
+    });
+
+    const nestedSelf = structuredClone(
+      valueConstraintToJson(
+        composedDraft({
+          exclude: {
+            terms: [],
+            references: [],
+            intersections: [
+              {
+                of: [
+                  { kind: 'term', term: melanoma },
+                  { kind: 'reference', reference: { id: TUMOURS, version: '1.0.0' } },
+                ],
+              },
+            ],
+          },
+        }),
+      ),
+    );
+    (
+      ((nestedSelf['_valueConstraints'] as Record<string, unknown>)['exclude'] as Array<Record<string, unknown>>)[0]![
+        'of'
+      ] as Array<Record<string, unknown>>
+    )[1]!['id'] = SELF;
+    nestedSelf['schema:name'] = '\u001c';
+    nestedSelf['_annotations'] = { bad: { '@id': 'https:missing-host' } };
+    const verdict = validateValueConstraintArtifact(nestedSelf);
+    expect(verdict.structurallyValid).toBe(true);
+    expect(verdict.canSave).toBe(false);
+    expect(verdict.findings.map((f) => [f.code, f.path])).toEqual([
+      ['missingName', '/schema:name'],
+      ['selfReference', '/_valueConstraints/exclude/0/of/1'],
+      ['valueIri', '/_annotations/bad/@id'],
+    ]);
+  });
+
+  it('serializes codedRulesArtifact without failing on invalid annotations or missing metadata', () => {
+    const draft = composedDraft({
+      name: '',
+      annotations: [{ name: '', kind: 'iri', value: 'not an iri' }],
+    });
+    const artifact = codedRulesArtifact(draft) as Record<string, unknown>;
+    expect(artifact).toHaveProperty('_valueConstraints');
+    expect(artifact).not.toHaveProperty('_annotations');
   });
 });

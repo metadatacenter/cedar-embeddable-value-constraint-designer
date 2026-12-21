@@ -25,13 +25,15 @@ export class VersionDiffState {
   readonly phase = signal<LoadPhase>('idle');
   readonly result = signal<ValueConstraintDiffResponse | null>(null);
   readonly failure = signal<LoadFailure | null>(null);
-  /** The pair the shown comparison is for. */
+  /** The pair and host callback the shown comparison is for. */
   private compared: string | null = null;
+  private comparedDiff: DiffTarget['diff'] | null = null;
   private run = 0;
 
   async compare(target: DiffTarget): Promise<void> {
     const run = ++this.run;
     this.compared = pairKey(target);
+    this.comparedDiff = target.diff;
     this.phase.set('loading');
     this.failure.set(null);
     try {
@@ -47,14 +49,19 @@ export class VersionDiffState {
     }
   }
 
-  /** Forgets a comparison made for any other pair of revisions. */
-  retarget(target: DiffTarget | null): void {
-    if (target === null || this.compared !== pairKey(target)) this.reset();
+  /** Forgets a comparison made for any other pair of revisions or host callback. */
+  retarget(target: DiffTarget | null): boolean {
+    if (target === null || this.compared !== pairKey(target) || this.comparedDiff !== target.diff) {
+      this.reset();
+      return true;
+    }
+    return false;
   }
 
   reset(): void {
     this.run++;
     this.compared = null;
+    this.comparedDiff = null;
     this.phase.set('idle');
     this.result.set(null);
     this.failure.set(null);

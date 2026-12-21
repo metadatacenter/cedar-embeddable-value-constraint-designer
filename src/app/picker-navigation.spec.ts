@@ -765,23 +765,6 @@ describe('picker selection and browsing', () => {
     const roots = (picker: CedarEmbeddableTermPicker) =>
       picker['draft']().constraints.map((c) => (c.sourceType === 'ontology-branch' ? c.branchRootId : c.ontologyId));
 
-    it('moves a constraint past rows of other kinds to the next of its own, and no further than the end', () => {
-      const { picker } = setup({ constraintSet: { constraints, actions: [] } });
-      expect(picker['adjacentConstraint'](0, 1)).toBe(2);
-      expect(picker['adjacentConstraint'](2, -1)).toBe(0);
-      expect(picker['adjacentConstraint'](3, 1)).toBe(-1);
-      expect(picker['adjacentConstraint'](1, 1)).toBe(-1);
-      expect(picker['adjacentConstraint'](0, -1)).toBe(-1);
-      picker['editConstraint'](3);
-      picker['actionMode'].set('delete');
-      picker['moveConstraint'](0, 1);
-      expect(roots(picker)).toEqual(['urn:b', 'DOID', 'urn:a', 'urn:c']);
-      expect(picker['editing']()).toBeNull();
-      expect(picker['actionMode']()).toBeNull();
-      picker['moveConstraint'](3, 1);
-      expect(roots(picker)).toEqual(['urn:b', 'DOID', 'urn:a', 'urn:c']);
-    });
-
     it('changes the depth of the branch at a row and of nothing else', () => {
       const { picker } = setup({ constraintSet: { constraints, actions: [] } });
       picker['updateBranchDepth'](2, 4);
@@ -792,40 +775,12 @@ describe('picker selection and browsing', () => {
       ).toEqual([undefined, 'none', 4, undefined]);
     });
 
-    it('edits a row by searching for its label, and the next choice replaces it', async () => {
+    it('removes a row and clears any prior selection problem', () => {
       const { picker } = setup({ constraintSet: { constraints, actions: [] } });
-      await picker['run']('melanoma');
-      picker['editConstraint'](2);
-      expect(picker['editing']()).toBe(2);
-      expect(picker['text']()).toBe('b');
-      picker['choose'](melanoma);
-      expect(picker['editing']()).toBe(2);
-      await picker['run'](picker['text']());
-      picker['choose'](melanoma);
-      expect(picker['editing']()).toBeNull();
-      expect(roots(picker)).toEqual(['urn:a', 'DOID', 'DOID', 'urn:c']);
-      expect(picker['draft']().constraints[2]).toMatchObject({
-        sourceType: 'ontology-term',
-        sourceId: `${DOID}1909`,
-        ontologyName: 'Human Disease Ontology',
-        iri: 'http://purl.obolibrary.org/obo/doid',
-      });
-    });
-
-    it('removes a row and forgets any edit or action under way', () => {
-      const { picker } = setup({ constraintSet: { constraints, actions: [] } });
-      picker['actionMode'].set('delete');
-      picker['editConstraint'](1);
-      expect(picker['actionMode']()).toBeNull();
-      picker['actionMode'].set('delete');
-      picker['actionConstraint'].set(2);
       picker['selectionProblem'].set('full');
       picker['removeConstraint'](0);
       expect(picker['selectionProblem']()).toBeNull();
       expect(roots(picker)).toEqual(['DOID', 'urn:b', 'urn:c']);
-      expect(picker['editing']()).toBeNull();
-      expect(picker['actionMode']()).toBeNull();
-      expect(picker['actionConstraint']()).toBe(0);
     });
 
     it('keeps a stored move as it was saved, and removes one by its row', () => {
@@ -877,46 +832,20 @@ describe('picker selection and browsing', () => {
       expect(picker['selectionProblem']()).not.toBeNull();
     });
 
-    it('refuses to add past the maximum, but lets a row be replaced at it', async () => {
+    it('refuses to add past the maximum', async () => {
       const { picker } = setup({ constraintSet: { constraints: [constraints[1]], actions: [] }, maximumTerms: 1 });
       await picker['run']('melanoma');
       picker['choose'](melanoma);
       expect(picker['draft']().constraints).toHaveLength(1);
       expect(picker['selectionProblem']()).not.toBeNull();
-      picker['editConstraint'](0);
-      await picker['run'](picker['text']());
-      picker['choose'](melanoma);
-      expect(picker['draft']().constraints).toEqual([expect.objectContaining({ sourceType: 'ontology-term' })]);
-      expect(picker['selectionProblem']()).toBeNull();
     });
 
-    it('records a term removed from a constraint as an action on it, with no position', async () => {
-      const { picker } = setup({ constraintSet: { constraints, actions: [] } });
-      picker['actionMode'].set('delete');
-      picker['actionConstraint'].set(2);
-      picker['choose']({ ...melanoma, termType: 'value' });
-      expect(picker['draft']().actions).toEqual([
-        { action: 'delete', termUri: `${DOID}1909`, sourceUri: 'urn:b', source: 'DOID', type: 'Value' },
-      ]);
-      expect(picker['actionMode']()).toBeNull();
-      picker['actionMode'].set('delete');
-      picker['actionConstraint'].set(1);
-      picker['choose'](melanoma);
-      expect(picker['draft']().actions[1]).toEqual({
-        action: 'delete',
-        termUri: `${DOID}1909`,
-        sourceUri: 'DOID',
-        source: 'DOID',
-        type: 'OntologyClass',
-      });
-      expect(picker['draft']().constraints).toEqual(constraints);
-    });
-
-    it('has no move mode and no result position to author', () => {
+    it('has no legacy action-authoring or row-reordering mode', () => {
       const { picker } = setup({ constraintSet: { constraints, actions: [] } });
       expect(picker).not.toHaveProperty('actionPosition');
-      picker['actionMode'].set('delete');
-      expect(picker['actionMode']()).toBe('delete');
+      expect(picker).not.toHaveProperty('actionMode');
+      expect(picker).not.toHaveProperty('moveConstraint');
+      expect(picker).not.toHaveProperty('editConstraint');
     });
   });
 
@@ -1366,10 +1295,6 @@ describe('picker selection and browsing', () => {
     });
 
     it('refuses what the table cannot record, and says which rule refused it', () => {
-      const action = setup({ termTypes: ['class', 'ontology'] }).picker;
-      action['actionMode'].set('delete');
-      expect(action['unrecordable'](ontology)).not.toBeNull();
-      expect(action['unrecordable'](melanoma)).toBeNull();
       const classes = setup({ termTypes: ['class'] }).picker;
       expect(classes['unrecordable'](ontology)).not.toBeNull();
       expect(classes['unrecordable'](melanoma)).toBeNull();
@@ -1405,20 +1330,6 @@ describe('picker selection and browsing', () => {
       fixture.destroy();
       picker['choose'](ontology);
       expect(emitted).not.toHaveBeenCalled();
-    });
-
-    it('records an action only for a term of a constraint that names its source', () => {
-      const constraints: ControlledTermConfig[] = [{ sourceType: 'ontology-branch', branchRootId: 'urn:a' }];
-      const { picker } = setup({ constraintSet: { constraints, actions: [] } });
-      picker['actionMode'].set('delete');
-      picker['choose']({ ...disease, sourceAcronym: 'DOID' });
-      expect(picker['draft']().actions).toEqual([]);
-      expect(picker['error']()).toBeNull();
-      picker['actionConstraint'].set(3);
-      picker['choose'](melanoma);
-      expect(picker['draft']().actions).toEqual([]);
-      expect(picker['error']()).not.toBeNull();
-      expect(picker['actionMode']()).toBe('delete');
     });
 
     it('closes an unread opened node when a release step supersedes its read', async () => {

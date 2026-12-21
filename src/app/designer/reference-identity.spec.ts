@@ -393,4 +393,24 @@ describe('reference identity', () => {
       expect(needsIdentity(reference)).toBe(needed);
     });
   });
+
+  it('bounds the per-loader cache by evicting the oldest entries past 1024', async () => {
+    const loader: ReferenceLoader = async (id, version) => ({
+      id,
+      version: version ?? '1.0.0',
+      name: `Name ${version}`,
+      description: '',
+      status: 'bibo:published',
+      datatype: 'iri',
+    });
+    for (let i = 0; i < 1030; i++) {
+      await readReferenceOutcome(loader, { id: ALPHA, version: `1.0.${i}` });
+    }
+    expect(cachedReferenceOutcome(loader, { id: ALPHA, version: '1.0.0' })).toBeUndefined();
+    expect(cachedReferenceOutcome(loader, { id: ALPHA, version: '1.0.5' })).toBeUndefined();
+    expect(cachedReferenceOutcome(loader, { id: ALPHA, version: '1.0.6' })).toMatchObject({ name: 'Name 1.0.6' });
+    expect(cachedReferenceOutcome(loader, { id: ALPHA, version: '1.0.1029' })).toMatchObject({
+      name: 'Name 1.0.1029',
+    });
+  });
 });
