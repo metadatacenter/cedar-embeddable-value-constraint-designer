@@ -89,7 +89,7 @@ describe('CedarEmbeddableValueConstraintDesignerElementComponent', () => {
           ontologyId: 'DOID',
           ontologyName: 'Human Disease Ontology',
           sourceSystem: 'bioportal',
-          exclusions: ['http://purl.obolibrary.org/obo/DOID_4'],
+          exclusions: ['http://purl.obolibrary.org/obo/DOID_4', 'http://purl.obolibrary.org/obo/DOID_4'],
         },
       ],
       actions: [],
@@ -110,6 +110,9 @@ describe('CedarEmbeddableValueConstraintDesignerElementComponent', () => {
       sourceType: 'ontology-term',
       sourceId: 'http://purl.obolibrary.org/obo/DOID_4',
     });
+    comp.loadArtifact(iriJson);
+    comp.removeExcludedTerm(0);
+    expect(readValueConstraint(comp.currentArtifact!).exclude.terms).toEqual([]);
   });
 
   it('tracks branch operator and includeInactive edits as unsaved changes and keeps them through save and reload', () => {

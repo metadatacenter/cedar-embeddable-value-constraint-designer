@@ -102,6 +102,26 @@ describe('reference identity', () => {
       expect(calls).toHaveLength(1);
     });
 
+    for (const [kind, answer, expected] of [
+      ['success', () => Promise.resolve(summary('Synthetic label')), identity('Synthetic label')],
+      ['forbidden', () => Promise.reject({ status: 403 }), 'private'],
+      ['missing', () => Promise.resolve(null), 'unavailable'],
+    ] as const) {
+      it(`replaces the shared request with the settled result on ${kind}`, async () => {
+        const { loader, calls } = answeringLoader(answer);
+        const request = readReferenceOutcome(loader, alpha);
+        expect(readReferenceOutcome(loader, alpha)).toBe(request);
+        expect(cachedReferenceOutcome(loader, alpha)).toBeUndefined();
+        const outcome = await request;
+        expect(outcome).toEqual(expected);
+        expect(cachedReferenceOutcome(loader, alpha)).toBe(outcome);
+        const repeat = readReferenceOutcome(loader, alpha);
+        expect(repeat).not.toBe(request);
+        await expect(repeat).resolves.toBe(outcome);
+        expect(calls).toHaveLength(1);
+      });
+    }
+
     it('does not answer for another loader, whether the first read succeeded or failed', async () => {
       const allowed = answeringLoader(() => Promise.resolve(summary('Synthetic label')));
       const refused = answeringLoader(() => Promise.reject(Object.assign(new Error('Forbidden'), { status: 403 })));
@@ -126,6 +146,18 @@ describe('reference identity', () => {
   });
 
   describe('the exact revision', () => {
+    it('keeps the requested revision when a host reuses its reference object before the loader runs', async () => {
+      const { loader, calls } = answeringLoader(() => Promise.resolve(summary('Original')));
+      const edited = { ...alpha };
+      const request = readReferenceOutcome(loader, edited);
+      edited.id = BETA;
+      edited.version = '2.0.0';
+      await expect(request).resolves.toEqual(identity('Original'));
+      expect(calls).toEqual([`${ALPHA} 1.0.0`]);
+      expect(cachedReferenceOutcome(loader, alpha)).toEqual(identity('Original'));
+      expect(cachedReferenceOutcome(loader, edited)).toBeUndefined();
+    });
+
     it('holds an answer under the identifier and version asked for, and under no other revision', async () => {
       const { loader, calls } = answeringLoader(() => Promise.resolve(summary('Synthetic label')));
       await readReferenceOutcome(loader, alpha);

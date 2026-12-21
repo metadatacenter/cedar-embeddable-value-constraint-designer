@@ -25,12 +25,8 @@ export interface IdentifiedReference {
 /** The host's `loadValueConstraint` callback. */
 export type ReferenceLoader = NonNullable<CevcdConfig['loadValueConstraint']>;
 
-interface LoaderAnswers {
-  /** What the loader has said of each revision it was asked for. */
-  readonly settled: Map<string, ReferenceOutcome>;
-  /** The revisions the loader is being asked for, so that designers sharing it ask once. */
-  readonly pending: Map<string, Promise<ReferenceOutcome>>;
-}
+/** One slot per revision. Its answer replaces the in-flight promise when the loader settles. */
+type LoaderAnswers = Map<string, ReferenceOutcome | Promise<ReferenceOutcome>>;
 
 /*
  * A loader answers with the access of the host that supplied it, so everything it says is held under
@@ -50,7 +46,8 @@ export function cachedReferenceOutcome(
   loader: ReferenceLoader | null,
   reference: IdentifiedReference,
 ): ReferenceOutcome | undefined {
-  return loader ? answers.get(loader)?.settled.get(referenceCacheKey(reference)) : undefined;
+  const entry = loader ? answers.get(loader)?.get(referenceCacheKey(reference)) : undefined;
+  return entry instanceof Promise ? undefined : entry;
 }
 
 /**
@@ -61,38 +58,33 @@ export function cachedReferenceOutcome(
  */
 export function readReferenceOutcome(
   loader: ReferenceLoader,
-  reference: IdentifiedReference,
+  { id, version }: IdentifiedReference,
 ): Promise<ReferenceOutcome> {
   let held = answers.get(loader);
   if (!held) {
-    held = { settled: new Map(), pending: new Map() };
+    held = new Map();
     answers.set(loader, held);
   }
-  const { settled, pending } = held;
-  const key = referenceCacheKey(reference);
-  const known = settled.get(key);
+  const key = referenceCacheKey({ id, version });
+  const known = held.get(key);
   if (known !== undefined) return Promise.resolve(known);
-  let request = pending.get(key);
-  if (!request) {
-    request = Promise.resolve()
-      .then(() => loader(reference.id, reference.version))
-      .then(
-        (answer): ReferenceOutcome =>
-          answer?.id === reference.id && answer.version === reference.version
-            ? (identityFromSummary(answer) ?? 'unavailable')
-            : 'unavailable',
-        failureOf,
-      )
-      // Reading a property on a host response or rejection can itself throw.
-      // Always settle the shared request so the pending map releases it.
-      .catch((): ReferenceOutcome => 'unavailable')
-      .then((outcome) => {
-        pending.delete(key);
-        settled.set(key, outcome);
-        return outcome;
-      });
-    pending.set(key, request);
-  }
+
+  const request = Promise.resolve()
+    .then(() => loader(id, version))
+    .then(
+      (answer): ReferenceOutcome =>
+        answer?.id === id && answer.version === version
+          ? (identityFromSummary(answer) ?? 'unavailable')
+          : 'unavailable',
+      failureOf,
+    )
+    // Reading a property on a host response or rejection can itself throw.
+    .catch((): ReferenceOutcome => 'unavailable')
+    .then((outcome) => {
+      held.set(key, outcome);
+      return outcome;
+    });
+  held.set(key, request);
   return request;
 }
 

@@ -937,6 +937,91 @@ describe('draft validation at the host boundary', () => {
     expect(lifted.exclude.terms).toEqual([branch(), melanoma]);
     expect(lifted.controlledTermSet.constraints).toEqual([doid]);
   });
+
+  it('lifts each excluded term once per source and preserves authored metadata and order', () => {
+    const existing = { id: BENIGN, version: '2.0.0' };
+    const first = 'http://purl.obolibrary.org/obo/DOID_4';
+    const second = 'http://purl.obolibrary.org/obo/DOID_7';
+    const draft = composedDraft({
+      controlledTermSet: {
+        constraints: [
+          { ...doid, exclusions: [first, melanoma.sourceId, first] },
+          { ...doid, ontologyId: 'OTHER', ontologyName: 'Other', exclusions: [second, first] },
+        ],
+        actions: [],
+      },
+      exclude: { terms: [melanoma], references: [existing], intersections: [], order: ['references', 'terms'] },
+    });
+    const original = structuredClone(draft);
+    const expected = [
+      { type: 'reference', ...existing },
+      { type: 'class', termIri: melanoma.sourceId, termLabel: melanoma.label },
+      { type: 'class', termIri: first, sourceAcronym: 'DOID' },
+      { type: 'class', termIri: second, sourceAcronym: 'OTHER' },
+      { type: 'class', termIri: first, sourceAcronym: 'OTHER' },
+    ];
+    expect(writtenConstraints(draft)['exclude']).toMatchObject(expected);
+    for (const read of bothRoundTrips(draft)) {
+      expect(writtenConstraints(read)['exclude']).toMatchObject(expected);
+      expect(read.controlledTermSet.constraints.every((row) => !('exclusions' in row))).toBe(true);
+    }
+    expect(draft).toEqual(original);
+  });
+
+  it('retains the source IRI, system and release when lifting a term that other sources also exclude', () => {
+    const iri = 'https://example.org/ontology/doid';
+    const version = { id: 'a'.repeat(64), effectiveDate: '2026-06-01', declaredVersion: 'release-6' };
+    const term = { ...melanoma, iri, version };
+    const draft = composedDraft({
+      controlledTermSet: { constraints: [{ ...doid, iri, version, exclusions: [melanoma.sourceId] }], actions: [] },
+      exclude: {
+        terms: [
+          { ...term, sourceSystem: 'agroportal' },
+          { ...term, iri: 'https://example.org/other' },
+          { ...term, version: { id: 'b'.repeat(64) } },
+        ],
+        references: [],
+        intersections: [],
+      },
+    });
+    const lifted = liftOntologyExclusions(draft);
+    const expected = { sourceId: melanoma.sourceId, sourceSystem: 'bioportal', ontologyId: 'DOID', iri, version };
+    expect(lifted.exclude.terms).toHaveLength(4);
+    expect(lifted.exclude.terms[3]).toMatchObject(expected);
+    for (const read of bothRoundTrips(draft)) {
+      expect(read.exclude.terms).toHaveLength(4);
+      expect(read.exclude.terms[3]).toMatchObject(expected);
+    }
+  });
+
+  it('keeps a class exclusion even if a branch source identifier matches its IRI', () => {
+    const draft = composedDraft({
+      controlledTermSet: { constraints: [{ ...doid, exclusions: [melanoma.sourceId] }], actions: [] },
+      exclude: { terms: [{ ...branch(), sourceId: melanoma.sourceId }], references: [], intersections: [] },
+    });
+    for (const read of bothRoundTrips(draft)) {
+      expect(read.exclude.terms).toMatchObject([
+        { sourceType: 'ontology-branch', branchRootId: ROOT },
+        { sourceType: 'ontology-term', sourceId: melanoma.sourceId },
+      ]);
+    }
+  });
+
+  it('lifts only ontology exclusions in a mixed picker batch, leaving other rows untouched', () => {
+    const unused = { ...doid, ontologyId: 'OTHER', ontologyName: 'Other' };
+    const set = { sourceType: 'value-set' as const, sourceId: ROOT, exclusions: [ROOT] };
+    const rows = [branch(), unused, { ...doid, exclusions: [melanoma.sourceId] }, set, melanoma];
+    const draft = composedDraft({ controlledTermSet: { constraints: rows, actions: [] } });
+    const lifted = liftOntologyExclusions(draft);
+    expect(lifted.controlledTermSet.constraints).toEqual([rows[0], unused, doid, set, melanoma]);
+    expect(lifted.exclude.terms).toMatchObject([{ sourceType: 'ontology-term', sourceId: melanoma.sourceId }]);
+    expect(liftOntologyExclusions(lifted)).toBe(lifted);
+    // Standalone constraints support branches, ontologies and classes. A picker value set cannot be serialized.
+    expect(writtenValues(draft).map((entry) => entry['type'])).toEqual(['branch', 'ontology', 'ontology', 'class']);
+    for (const read of bothRoundTrips(draft)) {
+      expect(read.exclude.terms).toMatchObject([{ sourceType: 'ontology-term', sourceId: melanoma.sourceId }]);
+    }
+  });
 });
 
 describe('single-rule edits and boundary values', () => {
@@ -1083,6 +1168,18 @@ describe('single-rule edits and boundary values', () => {
     expect(writtenConstraints({ ...draft, granularity: 'second', timezoneEnabled: null })['timezoneEnabled']).toBe(
       false,
     );
+  });
+
+  it('writes a draft without optional metadata when the host clears the status and last annotation', () => {
+    const draft = { ...newValueConstraintDraft('boolean'), name: 'Consent', status: null };
+    const json = valueConstraintToJson(draft);
+    expect(json['bibo:status']).toBe('bibo:draft');
+    expect(json).not.toHaveProperty('_annotations');
+    for (const read of bothRoundTrips(draft)) {
+      expect(read).toMatchObject({ status: 'bibo:draft', annotations: [], prefixes: {} });
+      expect(read.controlledTermSet.constraints).toEqual([]);
+      expect(read.exclude).toEqual({ terms: [], references: [], intersections: [] });
+    }
   });
 });
 

@@ -37,6 +37,7 @@ import {
 } from 'cedar-model-typescript-library';
 import en from '../../../assets/i18n/en.json';
 import type { CevcdArtifactVerdict, CevcdJsonObject } from '../../cevcd-public-api';
+import { constraintIdentity } from '../../search/constraint-presentation';
 import type { ClassConstraint, ControlledTermConfig, ControlledTermSet } from '../../search/constraint-set';
 
 export type ValueConstraintFamilyId = ValueConstraintFamily;
@@ -553,11 +554,17 @@ export function compositionError(draft: ValueConstraintDraft): string | null {
  * top-level `exclude` list as a class. A standalone value constraint states exclusions there alone.
  */
 export function liftOntologyExclusions(draft: ValueConstraintDraft): ValueConstraintDraft {
+  if (!draft.controlledTermSet.constraints.some((row) => row.sourceType === 'ontology' && row.exclusions?.length))
+    return draft;
+  // The server checks membership in the named source and release. The same term IRI
+  // in another source is a different exclusion, even when the acronyms match.
+  const keyOf = (row: ControlledTermConfig) => JSON.stringify([constraintIdentity(row), row.iri]);
+  const known = new Set(draft.exclude.terms.map(keyOf));
   const lifted: ClassConstraint[] = [];
   const constraints = draft.controlledTermSet.constraints.map((config) => {
     if (config.sourceType !== 'ontology' || !config.exclusions?.length) return config;
     for (const iri of config.exclusions) {
-      lifted.push({
+      const term: ClassConstraint = {
         sourceType: 'ontology-term',
         sourceId: iri,
         sourceName: iri,
@@ -565,23 +572,25 @@ export function liftOntologyExclusions(draft: ValueConstraintDraft): ValueConstr
         ontologyId: config.ontologyId,
         source: config.ontologyId,
         ...(config.sourceSystem ? { sourceSystem: config.sourceSystem } : {}),
+        ...(config.iri ? { iri: config.iri } : {}),
+        ...(config.version ? { version: { ...config.version } } : {}),
         termType: 'OntologyClass',
-      });
+      };
+      const key = keyOf(term);
+      if (known.has(key)) continue;
+      known.add(key);
+      lifted.push(term);
     }
     const rest = { ...config };
     delete rest.exclusions;
     return rest;
   });
-  if (lifted.length === 0) return draft;
-  const known = new Set(
-    draft.exclude.terms.flatMap((term) => (term.sourceType === 'ontology-term' ? [term.sourceId] : [])),
-  );
   return {
     ...draft,
     controlledTermSet: { ...draft.controlledTermSet, constraints },
     exclude: {
       ...draft.exclude,
-      terms: [...draft.exclude.terms, ...lifted.filter((term) => !known.has(term.sourceId))],
+      terms: [...draft.exclude.terms, ...lifted],
     },
   };
 }
