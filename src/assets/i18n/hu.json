@@ -63,7 +63,7 @@
     "findConstraints": "Fogalmak, ágak vagy ontológiák keresése",
     "placeholderDefaultTerm": "Alapértelmezett fogalom keresése",
     "placeholderTerms": "Fogalom keresése",
-    "placeholderConstraints": "Fogalmak, ágak vagy ontológiák keresése",
+    "placeholderConstraints": "Keresés",
     "close": "Bezárás választás nélkül"
   },
   "selection": {

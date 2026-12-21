@@ -63,7 +63,7 @@
     "findConstraints": "Find terms, branches, or ontologies",
     "placeholderDefaultTerm": "Search for a default term",
     "placeholderTerms": "Search for terms",
-    "placeholderConstraints": "Search for terms, branches, or ontologies",
+    "placeholderConstraints": "Search",
     "close": "Close without choosing"
   },
   "selection": {

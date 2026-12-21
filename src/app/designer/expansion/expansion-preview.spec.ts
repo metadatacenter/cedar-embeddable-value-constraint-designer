@@ -31,6 +31,77 @@ const ready = (expand: Expander, overrides: Partial<Extract<PreviewSource, { key
 describe('ExpansionPreviewState', () => {
   afterEach(() => vi.useRealTimers());
 
+  it('does not page without a result or beyond the last row and clamps a short previous page', async () => {
+    const expand = vi.fn<Expander>(async (q) => page(q, 12));
+    const state = new ExpansionPreviewState(signal(ready(expand)));
+    expect(state.hasPrevious()).toBe(false);
+    expect(state.hasNext()).toBe(false);
+    state.previous();
+    state.next();
+    expect(expand).not.toHaveBeenCalled();
+    await state.load(7);
+    expect(state.hasPrevious()).toBe(true);
+    expect(state.hasNext()).toBe(false);
+    state.next();
+    expect(expand).toHaveBeenCalledTimes(1);
+    state.previous();
+    expect(expand.mock.calls[1]?.[0].offset).toBe(0);
+  });
+
+  it('restarts the typing delay and cancels it on apply, refresh or reset', async () => {
+    vi.useFakeTimers();
+    const expand = vi.fn<Expander>(async (q) => page(q, 1));
+    const state = new ExpansionPreviewState(signal(ready(expand, { includeInactive: true })));
+    state.setFilter('a');
+    await vi.advanceTimersByTimeAsync(200);
+    state.setFilter('  ab ');
+    await vi.advanceTimersByTimeAsync(150);
+    expect(expand).not.toHaveBeenCalled();
+    state.applyFilter();
+    expect(vi.getTimerCount()).toBe(0);
+    expect(state.appliedFilter()).toBe('ab');
+    state.applyFilter();
+    expect(expand).toHaveBeenCalledTimes(1);
+    await vi.advanceTimersByTimeAsync(0);
+    state.applyFilter();
+    expect(expand).toHaveBeenCalledTimes(1);
+    state.setFilter(' cd ');
+    state.refresh();
+    expect(state.appliedFilter()).toBe('cd');
+    expect(vi.getTimerCount()).toBe(0);
+    state.setActiveOnly(true);
+    state.setFilter('ef');
+    state.reset();
+    await vi.advanceTimersByTimeAsync(400);
+    expect(expand).toHaveBeenCalledTimes(3);
+    expect(state.appliedFilter()).toBe('');
+    expect(state.activeOnly()).toBe(false);
+    expect(state.phase()).toBe('idle');
+  });
+
+  it('clears the old page on failure and clears that failure on retry or reset', async () => {
+    const expand = vi.fn<Expander>(async (q) => page(q, 1));
+    const source = signal<PreviewSource | null>(null);
+    const state = new ExpansionPreviewState(source);
+    expect(state.ready()).toBeNull();
+    await state.load(0);
+    source.set(ready(expand));
+    expect(state.stale()).toBe(false);
+    await state.load(0);
+    expand.mockRejectedValueOnce(new ExpansionFailure(403, 'Denied'));
+    await state.load(0);
+    expect(state.page()).toBeNull();
+    expect(state.failure()?.httpStatus).toBe(403);
+    state.applyFilter();
+    expect(state.phase()).toBe('loading');
+    expect(state.failure()).toBeNull();
+    await vi.waitFor(() => expect(state.phase()).toBe('done'));
+    expand.mockRejectedValueOnce(new Error());
+    await state.load(0);
+    state.reset();
+    expect(state.failure()).toBeNull();
+  });
+
   it('loads the first page on activation, pages forward and back, and does not reload the same rules', async () => {
     const expand = vi.fn<Expander>(async (q) => page(q, 120));
     const source = signal<PreviewSource | null>(ready(expand));
@@ -174,6 +245,7 @@ describe('ExpansionPreviewState', () => {
     const expand = vi.fn<Expander>(async (q) => page(q, 1));
     const source = signal<PreviewSource | null>({ blockedKey: 'valueConstraint.preview.invalidRules' });
     const state = new ExpansionPreviewState(source);
+    expect(state.ready()).toBeNull();
     state.activate();
     expect(expand).not.toHaveBeenCalled();
     source.set(ready(expand));
@@ -220,6 +292,86 @@ describe('superseded callbacks', () => {
     return { promise, resolve, reject };
   }
 
+  it('keeps the new export cancellable if an earlier download finishes after reset', async () => {
+    const first = deferred();
+    const second = deferred();
+    const expand = vi.fn<Expander>().mockReturnValueOnce(first.promise).mockReturnValueOnce(second.promise);
+    const state = new ExpansionPreviewState(signal(ready(expand)));
+    state.saver = vi.fn();
+    const old = state.download('csv');
+    state.reset();
+    const current = state.download('json');
+    first.reject(new Error('late failure'));
+    await old;
+    expect(state.exportPhase()).toBe('exporting');
+    state.reset();
+    expect(expand.mock.calls[1]?.[1]?.aborted).toBe(true);
+    second.reject(new Error('cancelled'));
+    await current;
+    expect(state.exportPhase()).toBe('idle');
+  });
+
+  it('keeps a late failure from replacing the new page or marking it stale', async () => {
+    const pending = deferred();
+    const expand = vi.fn<Expander>(async (q) => page(q, 1));
+    const source = signal<PreviewSource | null>(ready(expand));
+    const state = new ExpansionPreviewState(source);
+    await state.load(0);
+    expand.mockReturnValueOnce(pending.promise);
+    const old = state.load(0);
+    source.set(ready(expand, { key: 'updated' }));
+    expect(state.stale()).toBe(false);
+    const latest = state.load(0);
+    await latest;
+    pending.reject(new ExpansionFailure(409, 'Old'));
+    await old;
+    expect(state.loadedKey()).toBe('updated');
+    expect(state.stale()).toBe(false);
+    expect(state.phase()).toBe('done');
+    expect(state.failure()).toBeNull();
+    source.set(null);
+    expect(state.stale()).toBe(false);
+  });
+
+  it('clears the previous download on another download, a reload and a reset', async () => {
+    const expand = vi.fn<Expander>(async (q) => {
+      if (q.offset !== 0) throw new Error('Read past the last row');
+      return page(q, 1);
+    });
+    const state = new ExpansionPreviewState(signal(ready(expand)));
+    state.saver = vi.fn();
+    await state.download('csv');
+    expect(state.exportResult()?.total).toBe(1);
+    const retry = state.download('json');
+    expect(state.exportResult()).toBeNull();
+    await retry;
+    expect(expand.mock.calls[0]?.[1]?.aborted).toBe(false);
+    await state.load(0);
+    expect(state.exportResult()).toBeNull();
+    expect(state.exportPhase()).toBe('idle');
+    await state.download('csv');
+    state.reset();
+    expect(state.exportResult()).toBeNull();
+  });
+
+  it('clears a previous comparison on failure and its error on retry or reset', async () => {
+    const state = new VersionDiffState();
+    const target = { id: 'v2', against: 'v1', diff: vi.fn(async () => ({ afterTotal: 1 })) };
+    await state.compare(target);
+    expect(state.result()?.afterTotal).toBe(1);
+    target.diff.mockRejectedValueOnce(new Error('offline'));
+    await state.compare(target);
+    expect(state.result()).toBeNull();
+    expect(state.failure()).not.toBeNull();
+    const retry = state.compare(target);
+    expect(state.failure()).toBeNull();
+    await retry;
+    target.diff.mockRejectedValueOnce(new Error('offline'));
+    await state.compare(target);
+    state.reset();
+    expect(state.failure()).toBeNull();
+  });
+
   it.each(['success', 'failure'])('discards a late comparison %s after the language changes', async (outcome) => {
     const state = new VersionDiffState();
     const pending = deferred();
@@ -253,7 +405,10 @@ describe('superseded callbacks', () => {
   });
 
   it('reports an export failure, permits a retry and saves only the successful file', async () => {
-    const expand = vi.fn<Expander>(async (q) => page(q, 1)).mockRejectedValueOnce(new Error('offline'));
+    const expand = vi
+      .fn<Expander>()
+      .mockRejectedValueOnce(new Error('offline'))
+      .mockImplementationOnce(async (q) => page(q, 1));
     const state = new ExpansionPreviewState(signal(ready(expand)));
     const save = vi.fn();
     state.saver = save;
@@ -294,7 +449,7 @@ describe('superseded callbacks', () => {
 
   it('cancels an export on reset and never offers the old file, even if the host ignores cancellation', async () => {
     const pending = deferred();
-    const expand = vi.fn<Expander>(() => pending.promise);
+    const expand = vi.fn<Expander>().mockReturnValueOnce(pending.promise);
     const state = new ExpansionPreviewState(signal(ready(expand)));
     const save = vi.fn();
     state.saver = save;

@@ -65,6 +65,13 @@ describe('expansion rules', () => {
     expect(expansionRules({})).toBeNull();
   });
 
+  it('preserves an empty selection and omits absent or null exclusions', () => {
+    for (const rules of [{ values: [] }, { values: [], exclude: null }]) {
+      expect(expansionRules({ _valueConstraints: rules })).toStrictEqual({ values: [] });
+    }
+    expect(expansionRequestBody(query())).not.toHaveProperty('filter');
+  });
+
   it('builds the request body from the query, leaving out a blank filter and an absent language', () => {
     expect(expansionRequestBody(query({ filter: '  mel ', offset: 50, activeOnly: true, lang: 'hu' }))).toEqual({
       valueConstraints: { values: [CLASS] },
@@ -86,6 +93,11 @@ describe('expansion rules', () => {
 describe('the stateless expander', () => {
   afterEach(() => vi.unstubAllGlobals());
 
+  it.each(['Bad Gateway', 'null', '{"message":42}'])('preserves the HTTP refusal for %s', async (body) => {
+    vi.stubGlobal('fetch', async () => new Response(body, { status: 502 }));
+    await expect(statelessExpander('/')(query())).rejects.toEqual(new ExpansionFailure(502, null));
+  });
+
   it('posts the draft rules to value-constraints/expand beneath the terminology base', async () => {
     const answer = {
       status: 'complete',
@@ -104,6 +116,7 @@ describe('the stateless expander', () => {
     const [url, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit];
     expect(url).toBe('https://terminology.example.org/value-constraints/expand');
     expect(init.method).toBe('POST');
+    expect(new Headers(init.headers).get('Accept')).toBe('application/json');
     expect(new Headers(init.headers).get('Content-Type')).toBe('application/json');
     expect(JSON.parse(init.body as string)).toEqual({
       valueConstraints: { values: [CLASS] },
@@ -135,6 +148,68 @@ describe('the stateless expander', () => {
 });
 
 describe('reading answers', () => {
+  it('keeps server counts for a truncated comparison and derives missing counts from valid changes', () => {
+    const term = { iri: 'urn:old', code: 'A', system: 'urn:system', version: '1', inactive: true, display: 'Old' };
+    const label = { iri: term.iri, code: term.code, system: term.system, beforeDisplay: 'Old', afterDisplay: 'New' };
+    const changes = {
+      removed: [term],
+      newlyObsolete: [term],
+      labelsChanged: [label],
+      pathsChanged: ['name'],
+      metadataChanged: [{ name: 'A' }],
+    };
+    expect(readDiff({})).toMatchObject({
+      metadataChanged: [],
+      metadataChangedCount: 0,
+      truncated: false,
+      totalCapped: false,
+      labelsChanged: [],
+      labelsChangedCount: 0,
+    });
+    expect(readDiff(changes)).toMatchObject({
+      ...changes,
+      status: 'complete',
+      removedCount: 1,
+      newlyObsoleteCount: 1,
+      labelsChangedCount: 1,
+      pathsChangedCount: 1,
+      metadataChangedCount: 1,
+    });
+    const totals = {
+      beforeTotal: 100,
+      afterTotal: 110,
+      sharedCount: 90,
+      totalCapped: true,
+      truncated: true,
+      removedCount: 10,
+      newlyObsoleteCount: 5,
+      labelsChangedCount: 7,
+      pathsChangedCount: 4,
+      metadataChangedCount: 2,
+    };
+    expect(readDiff({ ...changes, ...totals })).toMatchObject({ ...changes, ...totals });
+    expect(readDiff({ status: 'unavailable' })).toMatchObject({
+      status: 'unavailable',
+      labelsChanged: [],
+      removed: [],
+      newlyObsolete: [],
+    });
+  });
+
+  it('keeps zero counts and falls back to the valid rows for invalid counts', () => {
+    const members = [member(1, { code: '', display: '' })];
+    expect(readExpansion({ members, total: 0, limit: 0 })).toMatchObject({
+      total: 0,
+      limit: 0,
+      members: [{ code: null, display: null }],
+    });
+    for (const count of [-1, '5', Infinity, NaN]) {
+      expect(readExpansion({ members, total: count, limit: count })).toMatchObject({ total: 1, limit: 1 });
+    }
+    expect(readExpansion({ total: 2.9 }).total).toBe(2);
+    expect(readExpansion({ total: null, members }).total).toBe(1);
+  });
+
   it('reads a partial expansion defensively and refuses one that is not an object', () => {
     expect(readExpansion({ members: [{ iri: 'http://x.org/1', inactive: true }, { code: 'no iri' }, 7] })).toEqual({
       status: 'complete',
@@ -188,6 +263,43 @@ describe('reading answers', () => {
 });
 
 describe('downloads', () => {
+  it('stops at an empty page even if the server still advertises more rows', async () => {
+    const expand = vi
+      .fn<Expander>()
+      .mockResolvedValueOnce({ total: 4, members: [member(1)] })
+      .mockResolvedValueOnce({ total: 4, members: [] })
+      .mockRejectedValue(new Error('Repeated empty page'));
+    const result = await collectExport(expand, query());
+    expect(result).toMatchObject({ total: 4, truncated: true, members: [member(1)] });
+    expect(expand).toHaveBeenCalledTimes(2);
+  });
+
+  it('limits an oversized response and makes no request for a zero-row export', async () => {
+    const expand = vi.fn<Expander>().mockResolvedValueOnce({ total: 3, members: [member(1), member(2), member(3)] });
+    expect(await collectExport(expand, query(), 0)).toMatchObject({ total: 0, totalCapped: false, members: [] });
+    expect(expand).not.toHaveBeenCalled();
+    expect(await collectExport(expand, query(), 2)).toMatchObject({
+      total: 3,
+      truncated: true,
+      members: [member(1), member(2)],
+    });
+    expect(expand).toHaveBeenCalledTimes(1);
+  });
+
+  it('takes only the remaining rows from an oversized second page', async () => {
+    const expand = vi
+      .fn<Expander>()
+      .mockResolvedValueOnce({ total: 3, members: [member(1)] })
+      .mockResolvedValueOnce({ total: 3, members: [member(2), member(3)] });
+    const result = await collectExport(expand, query(), 2);
+    expect(result.members).toEqual([member(1), member(2)]);
+    expect(result.truncated).toBe(true);
+  });
+
+  it('leaves an absent field empty and keeps a literal false', () => {
+    expect([csvField(null), csvField(undefined), csvField(false)]).toEqual(['', '', 'false']);
+  });
+
   it('escapes CSV fields as RFC 4180 requires and ends each row with CRLF', () => {
     expect(csvField('plain')).toBe('plain');
     expect(csvField('a,b')).toBe('"a,b"');
@@ -229,19 +341,25 @@ describe('downloads', () => {
       diagnostics: ['note'],
     });
     expect(text).toContain('\n  "status"');
+    expect(text.endsWith('\n')).toBe(true);
   });
 
   /** An expander over `total` terms that serves the pages asked for. */
   const pages = (total: number, totalCapped = false) =>
-    vi.fn<Expander>(async (q) => ({
-      status: 'complete',
-      total,
-      totalCapped,
-      offset: q.offset,
-      limit: q.limit,
-      members: Array.from({ length: Math.max(0, Math.min(q.limit, total - q.offset)) }, (_, i) => member(q.offset + i)),
-      diagnostics: [],
-    }));
+    vi.fn<Expander>(async (q) => {
+      if (q.offset >= total) throw new Error('Read past the last row');
+      return {
+        status: 'complete',
+        total,
+        totalCapped,
+        offset: q.offset,
+        limit: q.limit,
+        members: Array.from({ length: Math.max(0, Math.min(q.limit, total - q.offset)) }, (_, i) =>
+          member(q.offset + i),
+        ),
+        diagnostics: [],
+      };
+    });
 
   it('collects every row in pages of 200 when the matching terms fit the download', async () => {
     const expand = pages(450);
@@ -285,6 +403,8 @@ describe('downloads', () => {
 
   it('names a file after the value constraint, safely', () => {
     expect(fileStem('Human diseases (DOID)')).toBe('Human-diseases-DOID');
+    expect(fileStem('---ICD_10.R1---')).toBe('ICD_10.R1');
+    expect(fileStem(' --- ')).toBe('value-constraint');
     expect(fileStem('   ')).toBe('value-constraint');
   });
 });

@@ -99,3 +99,50 @@ for (const { width, hostFonts } of cases) {
     await expect(host.locator('.ced-field-error:visible')).toHaveCount(0);
   });
 }
+
+for (const hostFonts of [false, true]) {
+  for (const [language, label] of [
+    ['en', 'Find terms, branches, or ontologies'],
+    ['hu', 'Fogalmak, ágak vagy ontológiák keresése'],
+  ] as const) {
+    const variant = hostFonts ? 'host fonts' : 'embedded fonts';
+    test(`Standalone search hint fits at 375px with ${variant} (${language})`, async ({ page }, testInfo) => {
+      if (hostFonts) await useHostFontsBuild(page, { hostFaces: true });
+      await page.setViewportSize({ width: 375, height: 900 });
+      await page.goto('/');
+      await page.evaluate(async (locale) => {
+        const tag = 'cedar-embeddable-value-constraint-designer';
+        await customElements.whenDefined(tag);
+        const designer = document.createElement(tag) as HTMLElement & { newArtifact(family: string): void };
+        document.body.replaceChildren(designer);
+        designer.setAttribute('language', locale);
+        designer.newArtifact('iri');
+      }, language);
+      const search = page.getByRole('searchbox', { name: label, exact: true });
+      await expect(search).toBeVisible();
+      await expect(search).toHaveAttribute('placeholder', /\S/);
+      const widths = await search.evaluate(async (input: HTMLInputElement) => {
+        await document.fonts.ready;
+        // Input scrollWidth does not reliably include placeholder text in WebKit.
+        const style = getComputedStyle(input);
+        const hint = getComputedStyle(input, '::placeholder');
+        const span = document.createElement('span');
+        span.style.cssText = 'position: absolute; visibility: hidden; white-space: pre';
+        span.style.font = hint.font || style.font;
+        span.style.letterSpacing = hint.letterSpacing;
+        span.textContent = input.placeholder;
+        input.after(span);
+        const text = span.getBoundingClientRect().width;
+        span.remove();
+        const available = input.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
+        return { text, available };
+      });
+      await testInfo.attach('Search hint', {
+        body: await page.screenshot({ fullPage: true }),
+        contentType: 'image/png',
+      });
+      expect(widths.text).toBeGreaterThan(0);
+      expect(widths.text).toBeLessThanOrEqual(widths.available);
+    });
+  }
+}
