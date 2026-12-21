@@ -853,11 +853,7 @@ function parseValueConstraintModel(source: object | string): ValueConstraint {
   return JsonValueConstraintReader.getStrict().readFromObject(source as JsonNode).valueConstraint;
 }
 
-export function readValueConstraint(source: object | string): ValueConstraintDraft {
-  const vc = parseValueConstraintModel(source);
-  const rules = vc.rules;
-  const dt = rules.datatype;
-  const family = dt.family;
+function annotationsOf(vc: ValueConstraint): ValueConstraintAnnotation[] {
   const annotations: ValueConstraintAnnotation[] = [];
   if (vc.annotations) {
     for (const name of vc.annotations.getAnnotationNames()) {
@@ -869,6 +865,15 @@ export function readValueConstraint(source: object | string): ValueConstraintDra
       }
     }
   }
+  return annotations;
+}
+
+export function readValueConstraint(source: object | string): ValueConstraintDraft {
+  const vc = parseValueConstraintModel(source);
+  const rules = vc.rules;
+  const dt = rules.datatype;
+  const family = dt.family;
+  const annotations = annotationsOf(vc);
   const statusVal = vc.bibo_status.getJsonValue();
   const status = statusVal === 'bibo:published' ? 'bibo:published' : statusVal === 'bibo:draft' ? 'bibo:draft' : null;
   const datatype = dt.getValue();
@@ -1052,6 +1057,20 @@ export function validateValueConstraintArtifact(artifact: CevcdJsonObject): Cevc
       };
     }
     ValueConstraintRules.assertValid(vc.rules);
+    const annotations = annotationsOf(vc);
+    const findings: CevcdArtifactVerdict['findings'] = annotationProblems(annotations).map((problem) => {
+      const row = annotations[problem.index]!;
+      const name = row.name.replace(/~/g, '~0').replace(/\//g, '~1');
+      const suffix = problem.control === 'name' ? '' : row.kind === 'iri' ? '/@id' : '/@value';
+      const code = problem.key.slice('annotations.'.length) as keyof typeof en.annotations;
+      return {
+        code,
+        category: code === 'valueIri' ? 'constraint' : 'completeness',
+        path: `/_annotations/${name}${suffix}`,
+        message: en.annotations[code],
+      };
+    });
+    if (findings.length) return { findings, structurallyValid: true, canSave: false, valid: false, isValid: false };
     return {
       findings: [],
       structurallyValid: true,

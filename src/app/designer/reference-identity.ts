@@ -83,6 +83,9 @@ export function readReferenceOutcome(
             : 'unavailable',
         failureOf,
       )
+      // Reading a property on a host response or rejection can itself throw.
+      // Always settle the shared request so the pending map releases it.
+      .catch((): ReferenceOutcome => 'unavailable')
       .then((outcome) => {
         pending.delete(key);
         settled.set(key, outcome);

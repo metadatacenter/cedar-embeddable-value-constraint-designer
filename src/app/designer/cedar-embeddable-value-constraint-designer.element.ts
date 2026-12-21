@@ -250,12 +250,8 @@ export class CedarEmbeddableValueConstraintDesignerElementComponent {
   readonly loadValueConstraint = signal<ReferenceLoader | null>(null);
   /** The host's means of opening a referenced value constraint, when it offers one. */
   readonly openValueConstraint = signal<NonNullable<CevcdConfig['openValueConstraint']> | null>(null);
-  /**
-   * What the current loader said of each referenced revision the draft does not describe itself, by
-   * the revision's exact identifier and version. Emptied when the host replaces or withdraws the
-   * loader, since another loader's answer says nothing of what this one may read.
-   */
-  private readonly referenceIdentities = signal<ReadonlyMap<string, ReferenceOutcome>>(new Map());
+  /** Notify views when the loader cache changes without keeping a second history of its answers. */
+  private readonly identityRevision = signal(0);
   /** The revisions this designer is waiting on, so that it waits on each once. */
   private readonly identityRequests = new Set<string>();
   /** Advances when the loader changes or the designer goes, so an answer for the old one is ignored. */
@@ -565,7 +561,6 @@ export class CedarEmbeddableValueConstraintDesignerElementComponent {
     if (load !== untracked(this.loadValueConstraint)) {
       this.identityRun++;
       this.identityRequests.clear();
-      this.referenceIdentities.set(new Map());
       this.loadValueConstraint.set(load);
     }
     const open = value?.openValueConstraint;
@@ -807,31 +802,24 @@ export class CedarEmbeddableValueConstraintDesignerElementComponent {
     untracked(() => {
       if (!load) return;
       const references = this.allReferences(draft).filter(needsIdentity);
-      const known = new Map<string, ReferenceOutcome>();
-      for (const reference of references) {
-        const key = referenceCacheKey(reference);
-        if (this.referenceIdentities().has(key)) continue;
-        const cached = cachedReferenceOutcome(load, reference);
-        if (cached !== undefined) known.set(key, cached);
-      }
-      if (known.size) this.referenceIdentities.update((current) => new Map([...current, ...known]));
       const run = this.identityRun;
       for (const reference of references) {
         const key = referenceCacheKey(reference);
-        if (this.referenceIdentities().has(key) || this.identityRequests.has(key)) continue;
+        if (this.identityRequests.has(key) || cachedReferenceOutcome(load, reference) !== undefined) continue;
         this.identityRequests.add(key);
-        void readReferenceOutcome(load, reference).then((outcome) => {
+        void readReferenceOutcome(load, reference).then(() => {
           // The loader this answer came from has been replaced, or the designer is gone.
           if (run !== this.identityRun) return;
           this.identityRequests.delete(key);
-          this.referenceIdentities.update((current) => new Map(current).set(key, outcome));
+          this.identityRevision.update((revision) => revision + 1);
         });
       }
     });
   }
 
   private referenceIdentity(reference: IdentifiedReference): ReferenceOutcome | undefined {
-    return this.referenceIdentities().get(referenceCacheKey(reference));
+    this.identityRevision();
+    return cachedReferenceOutcome(this.loadValueConstraint(), reference);
   }
 
   /** The name a reference shows: its own, the host's, or a label stating why it cannot be read. */

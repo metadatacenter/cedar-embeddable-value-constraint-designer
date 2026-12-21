@@ -15,6 +15,7 @@ interface Designer extends HTMLElement {
   readOnly: boolean;
   newArtifact(family?: string): void;
   loadArtifact(source: object | string): void;
+  validateArtifact(artifact: object): { canSave: boolean; findings: { path: string; message: string }[] };
   revealValidationFinding(location: string): boolean;
   validationFindings: { location: string; message: string; severity: 'error' | 'warning' }[];
   readonly currentArtifact: Record<string, unknown> | null;
@@ -248,6 +249,30 @@ for (const width of [375, 320]) {
     expect(value.y).toBeGreaterThan(property.y + property.height - 1);
   });
 }
+
+test('an imported blank annotation can be located and repaired from the host verdict', async ({ page }) => {
+  const host = await openDesigner(page);
+  await host.getByLabel('Name', { exact: true }).fill('Code');
+  const finding = await host.evaluate((node) => {
+    const el = node as Designer;
+    const artifact = { ...el.currentArtifact, _annotations: { 'https://example.org/a~b': { '@value': '' } } };
+    const verdict = el.validateArtifact(artifact);
+    el.loadArtifact(artifact);
+    if (verdict.canSave || el.canSave || !verdict.findings[0]) throw new Error('Expected an incomplete annotation');
+    return verdict.findings[0];
+  });
+  expect(await host.evaluate((node, path) => (node as Designer).revealValidationFinding(path), finding.path)).toBe(
+    true,
+  );
+  const value = host.getByLabel('Annotation value', { exact: true });
+  await expect(value).toBeFocused();
+  await expect(value).toHaveAccessibleDescription(finding.message);
+  await value.fill('Checked');
+  expect(await state(host)).toMatchObject({
+    canSave: true,
+    artifact: { _annotations: { 'https://example.org/a~b': { '@value': 'Checked' } } },
+  });
+});
 
 test('an annotation row keeps its one line on a desktop host', async ({ page }) => {
   const host = await openDesigner(page, 'boolean');

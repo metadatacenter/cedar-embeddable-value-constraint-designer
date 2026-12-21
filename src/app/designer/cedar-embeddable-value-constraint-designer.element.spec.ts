@@ -10,7 +10,7 @@ import {
   valueConstraintToYaml,
 } from './model/value-constraint-draft';
 import type { CevcdConfig, CevcdJsonObject } from '../cevcd-public-api';
-import { clearReferenceIdentities } from './reference-identity';
+import { cachedReferenceOutcome, clearReferenceIdentities } from './reference-identity';
 import type { BranchConstraint, ClassConstraint } from '../search/constraint-set';
 
 describe('CedarEmbeddableValueConstraintDesignerElementComponent', () => {
@@ -851,6 +851,36 @@ describe('CedarEmbeddableValueConstraintDesignerElementComponent', () => {
         expect(text(root(other).querySelector('.vc-reference-name'))).toBe('Count (2018392v1)');
       });
       expect(loads).toEqual([`${TUMOURS}@1.0.0`]);
+    });
+
+    it('keeps a late result for a revisited draft without putting it on the current reference', async () => {
+      const fixture = createComponent();
+      const ref = { id: TUMOURS, version: '1.0.0' };
+      const next = { id: BENIGN, version: '2.0.0' };
+      const first = { ...ref, name: 'First', description: 'Only on first' };
+      let finish!: (summary: typeof first) => void;
+      const pending = new Promise<typeof first>((resolve) => {
+        finish = resolve;
+      });
+      const loader = vi.fn(async (id: string) => (id === ref.id ? pending : { ...next, name: 'Second' }));
+      fixture.componentInstance.config = { loadValueConstraint: loader };
+      savedDraft(fixture, { references: [ref] });
+      await vi.waitFor(() => expect(loader).toHaveBeenCalledTimes(1));
+      savedDraft(fixture, { references: [next] });
+      await vi.waitFor(() => {
+        fixture.detectChanges();
+        expect(texts(fixture, '.vc-reference-name')).toEqual(['Second']);
+      });
+      finish(first);
+      // Angular stability does not wait for the host loader's promise chain.
+      await vi.waitFor(() => expect(cachedReferenceOutcome(loader, ref)).toMatchObject({ name: 'First' }));
+      fixture.detectChanges();
+      expect(texts(fixture, '.vc-reference-name')).toEqual(['Second']);
+      expect(texts(fixture, '.vc-reference-description')).toEqual([]);
+      savedDraft(fixture, { references: [ref] });
+      expect(texts(fixture, '.vc-reference-name')).toEqual(['First']);
+      expect(texts(fixture, '.vc-reference-description')).toEqual(['Only on first']);
+      expect(loader).toHaveBeenCalledTimes(2);
     });
 
     it('forgets labels when a host replaces or removes its loader, including a late reply', async () => {

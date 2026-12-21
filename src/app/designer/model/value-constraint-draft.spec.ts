@@ -750,6 +750,69 @@ describe('seeded draft histories', () => {
 });
 
 describe('draft validation at the host boundary', () => {
+  it('reports incomplete literal annotations at the same controls as the imported draft', () => {
+    const name = 'https://example.org/a~b';
+    const doc = valueConstraintToJson(composedDraft({ annotations: [{ name, kind: 'literal', value: 'Note' }] }));
+    for (const value of ['', '  ', '\u001c']) {
+      const incomplete = { ...doc, _annotations: { [name]: { '@value': value } } };
+      const read = readValueConstraint(incomplete);
+      expect(annotationProblems(read.annotations)).toMatchObject([{ key: 'annotations.valueRequired' }]);
+      const verdict = validateValueConstraintArtifact(incomplete);
+      expect(verdict).toMatchObject({
+        structurallyValid: true,
+        valid: false,
+        isValid: false,
+        canSave: false,
+        findings: [
+          {
+            code: 'valueRequired',
+            category: 'completeness',
+            path: '/_annotations/https:~1~1example.org~1a~0b/@value',
+            message: expect.stringMatching(/\S/),
+          },
+        ],
+      });
+      expect(locateFinding(verdict.findings[0]!.path, read)).toEqual({
+        setting: 'annotation-0-value',
+        tab: 'annotations',
+      });
+    }
+    expect(validateValueConstraintArtifact(doc).canSave).toBe(true);
+  });
+
+  it('distinguishes missing annotation names from IRIs that need authoring repairs', () => {
+    const doc = {
+      ...valueConstraintToJson(composedDraft({})),
+      _annotations: { '': { '@value': 'Note' }, link: { '@id': 'https:missing-host' } },
+    };
+    const read = readValueConstraint(doc);
+    const verdict = validateValueConstraintArtifact(doc);
+    expect(verdict).toMatchObject({
+      structurallyValid: true,
+      canSave: false,
+      valid: false,
+      isValid: false,
+      findings: [
+        {
+          code: 'nameRequired',
+          category: 'completeness',
+          path: '/_annotations/',
+          message: expect.stringMatching(/\S/),
+        },
+        {
+          code: 'valueIri',
+          category: 'constraint',
+          path: '/_annotations/link/@id',
+          message: expect.stringMatching(/\S/),
+        },
+      ],
+    });
+    expect(verdict.findings.map(({ path }) => locateFinding(path, read)?.setting)).toEqual([
+      'annotation-0-name',
+      'annotation-1-value',
+    ]);
+  });
+
   it('distinguishes a saveable artifact, an incomplete name and structurally invalid rules', () => {
     const doc = valueConstraintToJson(composedDraft({}));
     const rejected = { canSave: false, valid: false, isValid: false };

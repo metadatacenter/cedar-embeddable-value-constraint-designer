@@ -183,6 +183,37 @@ describe('reference identity', () => {
       expect(calls).toHaveLength(1);
     });
 
+    it('settles unreadable host responses so concurrent and later readers get the fallback', async () => {
+      for (const answer of [
+        async () => ({
+          ...summary('Hidden'),
+          get id(): string {
+            throw new Error('Unreadable id');
+          },
+        }),
+        async () => ({
+          ...summary('Hidden'),
+          get name(): string {
+            throw new Error('Unreadable name');
+          },
+        }),
+        async () =>
+          Promise.reject({
+            get status(): number {
+              throw new Error('Unreadable status');
+            },
+          }),
+      ]) {
+        const { loader, calls } = answeringLoader(answer);
+        const pending = readReferenceOutcome(loader, alpha);
+        expect(readReferenceOutcome(loader, alpha)).toBe(pending);
+        await expect(pending).resolves.toBe('unavailable');
+        expect(cachedReferenceOutcome(loader, alpha)).toBe('unavailable');
+        await expect(readReferenceOutcome(loader, alpha)).resolves.toBe('unavailable');
+        expect(calls).toHaveLength(1);
+      }
+    });
+
     it('reads a loader that throws as a failure rather than throwing at the reader', async () => {
       const throwing: ReferenceLoader = () => {
         throw Object.assign(new Error('Forbidden'), { status: 403 });
