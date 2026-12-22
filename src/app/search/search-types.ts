@@ -74,6 +74,8 @@ export interface SourceBlock {
   readonly authority?: string;
   readonly authorityLabel?: string;
   readonly pinnable: boolean;
+  readonly mode?: 'unversioned';
+  readonly warning?: string;
   readonly version?: VersionInfo;
   /** How many versions the store holds, so a row knows whether stepping back is possible. */
   readonly versionCount?: number;

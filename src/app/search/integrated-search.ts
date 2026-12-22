@@ -222,7 +222,10 @@ function hitOf(item: Wire, set: ControlledTermSet): ClassHit | null {
   const definition = item['definition'];
   return {
     type: 'class',
-    sourceSystem: constraintFor(acronym, set)?.sourceSystem || DEFAULT_SOURCE_SYSTEM,
+    sourceSystem:
+      item['sourceSystem'] === 'bioportal-current' && item['mode'] === 'unversioned'
+        ? 'bioportal-current'
+        : constraintFor(acronym, set)?.sourceSystem || DEFAULT_SOURCE_SYSTEM,
     sourceAcronym: acronym,
     termIri: iri,
     termType: item['type'] === 'Value' ? 'value' : 'class',

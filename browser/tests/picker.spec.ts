@@ -2634,3 +2634,38 @@ test('expanded constraints request the pin and show only its direct parents', as
   await (await response).finished();
   await expect(picker.locator('.constraint-details').last()).not.toContainText('A definition');
 });
+
+for (const [acronym, note] of [
+  ['GAZ', 'Geographic containment is excluded'],
+  ['HHEARVS', 'Coverage is partial'],
+] as const) {
+  test('unversioned choices disclose coverage and omit release controls for ' + acronym, async ({ page }) => {
+    const sourceSystem = 'bioportal-current';
+    await stubSearch(page, () => ({
+      query: 'example',
+      sources: [{ sourceSystem, sourceAcronym: acronym, served: 'local', pinnable: false, mode: 'unversioned' }],
+      results: {
+        class: results([{ ...classHit(acronym, 'Example'), sourceSystem }]),
+        branch: results([]),
+        ontology: results([]),
+        valueSet: results([]),
+      },
+    }));
+    await stubHierarchy(page, () => null);
+    const treeRequest = page.waitForRequest((req) => new URL(req.url()).pathname.endsWith('/search/hierarchy'));
+    await openPicker(page);
+    await search(page, 'example');
+    const picker = page.locator('cedar-embeddable-term-picker');
+    await picker.locator('.rowhead').first().click();
+    await expect(picker.locator('.child .version').first()).toHaveText('Unversioned');
+    await expect(picker.locator('button.of')).toHaveCount(0);
+    await picker.locator('.child').first().click();
+    const chosen = picker.locator('.chosen');
+    const params = new URL((await treeRequest).url()).searchParams;
+    expect(params.get('source_system')).toBe(sourceSystem);
+    expect(params.has('version_id')).toBe(false);
+    await expect(chosen).toContainText(note);
+    await expect(chosen).toContainText('Available terms may change after publication.');
+    await expect(chosen).not.toContainText('latest');
+  });
+}

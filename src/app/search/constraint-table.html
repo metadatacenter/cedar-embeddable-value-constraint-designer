@@ -52,8 +52,10 @@
         <td>
           <div class="source-release">
             {{ constraintAcronym(c) }}<small>
-              · {{ sourceSystemLabel(c.sourceSystem) }} · @if (c.version?.id) { {{ c.version.declaredVersion ||
-              c.version.effectiveDate || localizer.t('common.pinned') }} } @else {
+              · {{ sourceSystemLabel(c.sourceSystem) }} · @if (isUnversioned(c.sourceSystem)) {
+              <strong>{{ localizer.t('common.unversioned') }}</strong>
+              } @else if (c.version?.id) { {{ c.version.declaredVersion || c.version.effectiveDate ||
+              localizer.t('common.pinned') }} } @else {
               <em>{{ localizer.t('common.latest') }}</em> } @if (versions()[i]?.id; as hash) { ·
               <code class="hash" [title]="hash">{{ shortHash(hash) }}</code> } @if (exclusionsOf(c).length; as
               excludedCount) { · {{ localizer.plural('table.excludedCount', excludedCount) }} }
@@ -81,7 +83,12 @@
       >
         <td [attr.colspan]="readOnly() ? 2 : 3">
           <div class="details-content">
-            @if (expanded) { @if (storedDetails(); as stored) {
+            @if (expanded && isUnversioned(c.sourceSystem)) {
+            <p>
+              {{ localizer.t('common.currentTerms') }} {{ constraintAcronym(c) === 'GAZ' ?
+              localizer.t('common.gazCoverage') : localizer.t('common.hhearCoverage') }}
+            </p>
+            } @if (expanded) { @if (storedDetails(); as stored) {
             <dl class="stored-details">
               @for (detail of stored[i]; track $index) {
               <dt>{{ detail.label }}</dt>
@@ -110,7 +117,9 @@
               <dd>{{ sourceSystemLabel(c.sourceSystem) }}</dd>
               <dt>{{ localizer.t('history.release') }}</dt>
               <dd>
-                @if (c.version?.id) { {{ c.version?.declaredVersion || release?.declaredVersion ||
+                @if (isUnversioned(c.sourceSystem)) {
+                <strong>{{ localizer.t('common.unversioned') }}</strong>
+                } @else if (c.version?.id) { {{ c.version?.declaredVersion || release?.declaredVersion ||
                 localizer.t('table.notRecorded') }} } @else {
                 <em>{{ localizer.t('common.latest') }}</em>
                 @if (versions()[i]?.declaredVersion || release?.declaredVersion; as label) { · {{ label }} } }

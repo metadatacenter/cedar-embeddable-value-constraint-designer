@@ -1373,7 +1373,9 @@ export class CedarEmbeddableValueConstraintDesignerElementComponent {
     add('history.source', source.acronym ? `${source.acronym} · ${source.system}` : source.system);
     if (source.ontologyName) add('table.ontology', source.ontologyName);
     if (source.sourceIri) add('detail.ontologyIri', source.sourceIri, 'literal');
-    if (source.release) {
+    if (term.sourceSystem === 'bioportal-current') {
+      add('history.release', t('common.unversioned'));
+    } else if (source.release) {
       add('history.release', source.release.declaredVersion ?? t('common.pinned'));
       if (source.release.effectiveDate) add('history.effectiveDate', source.release.effectiveDate);
       add('history.contentHash', source.release.id, 'literal');

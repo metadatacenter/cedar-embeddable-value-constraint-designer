@@ -19,7 +19,7 @@ import {
 } from './response-validation';
 import type { ControlledTermSet } from './constraint-set';
 import { serverBase } from './server-base';
-import { DEFAULT_SOURCE_SYSTEM } from './source-key';
+import { DEFAULT_SOURCE_SYSTEM, SourceRef } from './source-key';
 import { INTEGRATED_SEARCH_PATH, integratedSearchRequest, integratedSearchResponse } from './integrated-search';
 
 /**
@@ -286,14 +286,17 @@ export class TerminologyClient {
    * the collection, or a class of an ontology, is a term the release holds too.
    */
   async hierarchy(
-    sourceAcronym: string,
+    source: string | SourceRef,
     termIri: string,
     versionId?: string,
     signal?: AbortSignal,
     offset?: number,
     type?: 'valueSet',
   ): Promise<HierarchyOutcome> {
+    const { sourceAcronym, sourceSystem } =
+      typeof source === 'string' ? { sourceAcronym: source, sourceSystem: undefined } : source;
     const query = new URLSearchParams({ source_acronym: sourceAcronym, term_iri: termIri });
+    if (sourceSystem) query.set('source_system', sourceSystem);
     if (versionId) {
       query.set('version_id', versionId);
     }

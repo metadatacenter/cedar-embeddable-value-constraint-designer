@@ -57,9 +57,11 @@ import { toControlledTermConfig, valueSetName } from './search/picked-constraint
 import { plainCopy } from './search/plain-copy';
 import { serverBase } from './search/server-base';
 import {
+  DEFAULT_SOURCE_SYSTEM,
   SourceRef,
   providerLabel,
   sourceSystemLabel,
+  isUnversioned,
   sameSystem,
   selectorOf,
   sourceKey,
@@ -337,6 +339,7 @@ export class CedarEmbeddableTermPicker {
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
   private readonly injector = inject(Injector);
   protected readonly sourceSystemLabel = sourceSystemLabel;
+  protected readonly isUnversioned = isUnversioned;
   protected readonly localizer = inject(Localizer);
 
   /**
@@ -1788,6 +1791,7 @@ export class CedarEmbeddableTermPicker {
    * was found in.
    */
   private hierarchyVersion(acronym: string): string | undefined {
+    if (isUnversioned(this.hierarchySystem(acronym))) return undefined;
     const several = this.severalReleases().get(acronym);
     if (several) {
       const marked = this.marked();
@@ -1807,6 +1811,7 @@ export class CedarEmbeddableTermPicker {
    * on screen is at first, so a term picked from that tree stays in it.
    */
   private releaseOf(hit: Hit): string | undefined {
+    if (isUnversioned(hit.sourceSystem)) return undefined;
     const several = this.severalReleases().get(hit.sourceAcronym);
     if (several === undefined) return this.hierarchyVersion(hit.sourceAcronym);
     const marked = this.marked();
@@ -3262,7 +3267,14 @@ export class CedarEmbeddableTermPicker {
     const signal = this.readSignal(hit.sourceAcronym, version);
     let outcome: HierarchyOutcome;
     try {
-      outcome = await this.client.hierarchy(hit.sourceAcronym, hit.termBaseIri, version, signal, undefined, 'valueSet');
+      outcome = await this.client.hierarchy(
+        this.treeSource(hit.sourceAcronym, hit.sourceSystem),
+        hit.termBaseIri,
+        version,
+        signal,
+        undefined,
+        'valueSet',
+      );
     } catch (error) {
       // As for a tree, a read that failed says nothing about the release, and the bar says so.
       outcome = { kind: 'failed', reason: messageOf(error, String(error)) };
@@ -3310,12 +3322,12 @@ export class CedarEmbeddableTermPicker {
 
   private async fetchHierarchy(hit: ClassHit | BranchHit, key: string, release: string | undefined): Promise<void> {
     const iri = this.termIriOf(hit);
-    const nodeKey = this.nodeKey(hit.sourceAcronym, iri, release);
+    const nodeKey = this.nodeKey(hit.sourceAcronym, iri, release, hit.sourceSystem);
     const operation = this.state.begin(`hierarchy:${key}`, () => this.treeQuestion(hit.sourceAcronym));
     const signal = this.readSignal(hit.sourceAcronym, release);
     let outcome: HierarchyOutcome;
     try {
-      outcome = await this.client.hierarchy(hit.sourceAcronym, iri, release, signal);
+      outcome = await this.client.hierarchy(this.treeSource(hit.sourceAcronym, hit.sourceSystem), iri, release, signal);
     } catch (error) {
       // A hierarchy is context, not the answer, so a failure leaves the panel without it rather
       // than replacing the results. What it must not do is claim the store holds nothing: nothing
@@ -3417,8 +3429,27 @@ export class CedarEmbeddableTermPicker {
    * children differ between two of them, and a node opened before a step would otherwise be
    * redrawn from what the other release holds.
    */
-  private nodeKey(acronym: string, iri: string, release = this.hierarchyVersion(acronym)): string {
-    return `${acronym}\u0000${iri}\u0000${release ?? ''}`;
+  private nodeKey(
+    acronym: string,
+    iri: string,
+    release = this.hierarchyVersion(acronym),
+    system = this.hierarchySystem(acronym),
+  ): string {
+    const key = `${acronym}\u0000${iri}\u0000${isUnversioned(system) ? '' : (release ?? '')}`;
+    const provider = systemOf(system);
+    return provider === DEFAULT_SOURCE_SYSTEM ? key : `${key}\u0000${provider}`;
+  }
+
+  private treeSource(sourceAcronym: string, system = this.hierarchySystem(sourceAcronym)): SourceRef | string {
+    const sourceSystem = systemOf(system);
+    return sourceSystem === DEFAULT_SOURCE_SYSTEM ? sourceAcronym : { sourceSystem, sourceAcronym };
+  }
+
+  /** A node opened or paged from the tree inherits the source of the marked result. */
+  private hierarchySystem(acronym: string): string | undefined {
+    const hit = this.marked();
+    if (hit?.sourceAcronym === acronym) return hit.sourceSystem;
+    return this.effectiveSources().find((source) => source.sourceAcronym === acronym)?.sourceSystem;
   }
 
   /**
@@ -3495,7 +3526,13 @@ export class CedarEmbeddableTermPicker {
     const attempt = new AbortController();
     this.nodeInFlight.set(key, attempt);
     try {
-      const outcome = await this.client.hierarchy(acronym, iri, this.hierarchyVersion(acronym), attempt.signal, offset);
+      const outcome = await this.client.hierarchy(
+        this.treeSource(acronym),
+        iri,
+        this.hierarchyVersion(acronym),
+        attempt.signal,
+        offset,
+      );
       if (!operation.current() || attempt.signal.aborted) return;
       if (outcome.kind !== 'found') {
         operation.fail();
@@ -3566,7 +3603,7 @@ export class CedarEmbeddableTermPicker {
     const release = this.hierarchyVersion(acronym);
     const signal = this.readSignal(acronym, release);
     try {
-      const outcome = await this.client.hierarchy(acronym, iri, release, signal);
+      const outcome = await this.client.hierarchy(this.treeSource(acronym), iri, release, signal);
       if (!operation.current() || signal.aborted) {
         closeIfUnread();
         return;
@@ -3658,7 +3695,7 @@ export class CedarEmbeddableTermPicker {
       return held.rows;
     }
     const rows = hierarchyRows(tree, hit.sourceAcronym, nodes, open, (iri) =>
-      this.nodeKey(hit.sourceAcronym, iri, release),
+      this.nodeKey(hit.sourceAcronym, iri, release, hit.sourceSystem),
     );
     this.drawnTrees.set(tree, { acronym: hit.sourceAcronym, release, nodes, open, rows });
     return rows;
@@ -3824,6 +3861,7 @@ export class CedarEmbeddableTermPicker {
    * release whether it is applied from the table or chosen directly.
    */
   private pinOf(hit: Hit): VersionInfo | undefined {
+    if (isUnversioned(hit.sourceSystem)) return undefined;
     if (hit.type === 'property') {
       const read = this.propertyReleases().get(sourceKey(hit));
       return labelled(

@@ -153,6 +153,7 @@
   }
   .constraint-toggle {
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
     gap: var(--cedar-space-1);
     width: 100%;
@@ -172,7 +173,7 @@
     }
   }
   .constraint-label {
-    min-width: 0;
+    min-width: min(4em, 100%);
     overflow-wrap: anywhere;
   }
   .constraint-row-actions {

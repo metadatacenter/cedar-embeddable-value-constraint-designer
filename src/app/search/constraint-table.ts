@@ -1,6 +1,6 @@
 import { ConstraintMetadata } from './constraint-metadata';
 import type { VersionInfo } from './search-types';
-import { sourceSystemLabel } from './source-key';
+import { sourceSystemLabel, isUnversioned } from './source-key';
 import { Icon } from '../icon';
 import { TranslatePipe } from '@ngx-translate/core';
 import {
@@ -108,6 +108,7 @@ export class ConstraintTableComponent {
   readonly includeInactiveChanged = output<boolean>();
   protected readonly exclusionErrorKey = signal<ReadonlyMap<number, string>>(new Map());
   protected readonly sourceSystemLabel = sourceSystemLabel;
+  protected readonly isUnversioned = isUnversioned;
   protected readonly constraintKind = constraintKind;
   protected readonly constraintLabel = constraintLabel;
   protected readonly constraintUri = constraintUri;

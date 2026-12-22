@@ -434,3 +434,26 @@ describe('reading the integrated search answer', () => {
     expect(integratedSearchResponse({ totalCount: 0, collection: [] }, 'q', field, 20, 0)?.query).toBe('q');
   });
 });
+
+it('preserves a positive current-only response to a legacy field query', () => {
+  const answer = integratedSearchResponse(
+    {
+      totalCount: 1,
+      collection: [
+        {
+          '@id': 'https://example.org/place',
+          prefLabel: 'Place',
+          source: 'GAZ',
+          sourceSystem: 'bioportal-current',
+          mode: 'unversioned',
+        },
+      ],
+    },
+    'place',
+    { constraints: [{ sourceType: 'ontology', ontologyId: 'GAZ' }], actions: [] },
+    20,
+    0,
+  );
+  expect(answer?.results.class?.collection[0]?.sourceSystem).toBe('bioportal-current');
+  expect(answer?.sources[0]?.pinnable).toBe(false);
+});

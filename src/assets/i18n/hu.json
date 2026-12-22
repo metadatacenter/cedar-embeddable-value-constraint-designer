@@ -1,5 +1,9 @@
 {
   "common": {
+    "unversioned": "Verzió nélküli",
+    "currentTerms": "A választható kifejezések közzététel után változhatnak.",
+    "gazCoverage": "Az ágak csak az alosztályokat követik, a földrajzi elhelyezkedést nem.",
+    "hhearCoverage": "A lefedettség részleges. Egyes intézmények és szülőkapcsolatok hiányoznak.",
     "latest": "legújabb",
     "select": "Kiválasztás",
     "reading": "beolvasás…",

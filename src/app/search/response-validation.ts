@@ -119,6 +119,14 @@ export function validSearchResponse(value: unknown): value is SearchResponse {
       !object(source) ||
       !text(source['sourceAcronym']) ||
       !text(source['sourceSystem']) ||
+      (source['mode'] === 'unversioned' && source['sourceSystem'] !== 'bioportal-current') ||
+      (source['sourceSystem'] === 'bioportal-current' &&
+        source['served'] === 'local' &&
+        (source['mode'] !== 'unversioned' ||
+          source['pinnable'] !== false ||
+          source['version'] !== undefined ||
+          source['versions'] !== undefined ||
+          !['GAZ', 'HHEARVS'].includes(source['sourceAcronym']))) ||
       // A name is shown beside the acronym and matched against the query as text.
       !absentOr(source['sourceName'], 'string') ||
       !links(source['links']) ||

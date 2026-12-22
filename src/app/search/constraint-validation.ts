@@ -115,7 +115,8 @@ export function validateConstraints(
       !['OntologyClass', 'Value'].includes(c['termType'] as string)
     )
       add('identifier');
-    if (c['version'] !== undefined && !validVersion(c['version'])) add('version');
+    if (c['version'] !== undefined && (!validVersion(c['version']) || c['sourceSystem'] === 'bioportal-current'))
+      add('version');
     if (c['sourceType'] === 'ontology-branch' && c['searchDepth'] !== undefined && !position(c['searchDepth']))
       add('depth');
     if (c['sourceType'] === 'ontology-branch' && c['operator'] !== undefined && !isBranchOperator(c['operator']))
