@@ -2,6 +2,14 @@
 
 ## [Unreleased]
 
+## [1.0.1] - 2026-12-21
+
+Aligns with `cedar-model-typescript-library@1.0.40`.
+
+- Mark current-only sources as unversioned in the term picker and constraint designer and explain coverage limits. Hide release selection for these sources.
+- Show excluded terms, preserve source and release details and improve keyboard focus and narrow-screen layouts.
+- Improve handling of host references, draft state, response validation and expansion exports.
+
 ## [1.0.0] - 2026-12-20
 
 Aligns with `cedar-model-typescript-library@1.0.39`.
