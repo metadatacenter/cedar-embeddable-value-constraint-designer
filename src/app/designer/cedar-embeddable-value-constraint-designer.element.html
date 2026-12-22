@@ -878,6 +878,10 @@
       </div>
       @if (diffTarget(); as target) {
       <cevcd-version-diff [state]="versionDiff" [target]="target" />
+      } } @case ('categories') { @if (categorySource(); as source) {
+      <div class="vc-settings-box">
+        <cevcd-category-panel [source]="source" [artifactId]="draft().id" />
+      </div>
       } } }
     </div>
   </section>

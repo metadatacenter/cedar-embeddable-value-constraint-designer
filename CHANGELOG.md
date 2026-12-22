@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Show and change a value constraint's categories on a Categories tab when the host supplies `categorySource`.
+
 ## [1.0.1] - 2026-12-21
 
 Aligns with `cedar-model-typescript-library@1.0.40`.

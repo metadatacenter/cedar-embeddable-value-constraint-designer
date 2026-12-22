@@ -403,6 +403,7 @@
       "annotations": "Annotations",
       "metadata": "Metadata",
       "version": "Version",
+      "categories": "Categories",
       "containsErrors": "Contains errors"
     },
     "booleanNote": "This value constraint permits Boolean (true or false) values. A default value can be configured at the field level.",
@@ -611,5 +612,18 @@
         "labelsChanged": "Labels changed ({{count}})"
       }
     }
+  },
+  "categories": {
+    "none": "No categories",
+    "add": "Add a category",
+    "search": "Search categories",
+    "noneUsable": "You do not have access to add any category.",
+    "remove": "Remove category {{name}}",
+    "added": "Category “{{name}}” added.",
+    "removed": "Category “{{name}}” removed.",
+    "noMatches": "No matches found.",
+    "unsaved": "Save before adding categories.",
+    "loading": "Loading categories…",
+    "retry": "Retry"
   }
 }

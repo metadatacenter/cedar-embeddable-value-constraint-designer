@@ -1,0 +1,107 @@
+@use '@org.metadatacenter/cedar-design-tokens/authoring';
+@use '@org.metadatacenter/cedar-design-tokens/patterns';
+@use '@org.metadatacenter/cedar-design-tokens/spacing';
+:host {
+  display: block;
+}
+.said {
+  @include patterns.visually-hidden;
+}
+[role='alert'] {
+  margin: var(--cedar-space-1) 0 0;
+  @include patterns.field-error;
+  --cedar-icon-color: var(--cedar-control-error, var(--cedar-status-error-text));
+  color: var(--cedar-control-error, var(--cedar-status-error-text));
+}
+
+ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+// A row is as tall as its button, so one without a button keeps the same step down the list.
+li {
+  display: flex;
+  align-items: center;
+  gap: var(--cedar-space-2);
+  min-height: spacing.$icon-button-small;
+}
+li span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+li .remove {
+  @include patterns.icon-button(small);
+  --cedar-icon-color: var(--cedar-text-muted);
+  border: 0;
+  border-radius: var(--cedar-radius);
+  background: none;
+  cursor: pointer;
+}
+li .remove:hover:not(:disabled) {
+  background: var(--cedar-surface-subtle);
+}
+.note {
+  margin: 0;
+  color: var(--cedar-text-muted);
+}
+.note + .note {
+  margin-top: var(--cedar-space-1);
+}
+.search {
+  position: relative;
+  margin-top: var(--cedar-space-2);
+  width: 20rem;
+  max-width: 100%;
+}
+label {
+  display: block;
+  margin-bottom: var(--cedar-space-1);
+  @include authoring.label-text;
+}
+input {
+  width: 100%;
+  @include authoring.compact-control;
+}
+.no-matches:empty {
+  display: none;
+}
+.options {
+  position: absolute;
+  z-index: var(--cedar-layer-menu);
+  top: 100%;
+  left: 0;
+  width: 100%;
+  box-sizing: border-box;
+  padding: var(--cedar-space-1) 0;
+  background: var(--cedar-surface-raised);
+  border: 1px solid var(--cedar-border-rule);
+  border-radius: var(--cedar-radius);
+  box-shadow: var(--cedar-shadow-overlay);
+}
+.options button {
+  display: block;
+  font: inherit;
+  cursor: pointer;
+  width: 100%;
+  padding: var(--cedar-space-1) var(--cedar-space-2);
+  border: 0;
+  border-radius: 0;
+  background: none;
+  color: var(--cedar-text-primary);
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+.options button.highlighted {
+  background: var(--cedar-surface-selected);
+}
+.retry {
+  margin-top: var(--cedar-space-1);
+  padding: var(--cedar-space-1) var(--cedar-space-3);
+  border: 1px solid var(--cedar-border-rule);
+  border-radius: var(--cedar-radius);
+  background: var(--cedar-surface-raised);
+  color: var(--cedar-text-primary);
+  font: inherit;
+  cursor: pointer;
+}
