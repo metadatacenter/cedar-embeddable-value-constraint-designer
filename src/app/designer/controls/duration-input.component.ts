@@ -125,25 +125,30 @@ export class DurationInputComponent implements OnChanges {
   unrepresentable = false;
   private lastKey = '';
 
-  private key(value: string | null): string {
-    return JSON.stringify([value, this.rules?.coarsestGranularity, this.rules?.finestGranularity]);
+  private key(value: string | null, draft: string | undefined): string {
+    return JSON.stringify([value, draft ?? null, this.rules?.coarsestGranularity, this.rules?.finestGranularity]);
   }
 
   ngOnChanges(): void {
-    if (!this.draft && this.key(this.value) === this.lastKey) return;
-    this.lastKey = this.key(this.value);
+    const nextKey = this.key(this.value, this.draft);
+    if (nextKey === this.lastKey) return;
+    this.lastKey = nextKey;
     this.units = DurationPolicy.allowedComponentUnits(this.rules);
     this.negative = !!this.value?.startsWith('-');
     this.parts = {};
     this.unrepresentable = false;
     if (this.draft) {
-      const { parts, negative } = JSON.parse(this.draft) as {
-        parts: Partial<Record<DurationComponentUnit, string>>;
-        negative: boolean;
-      };
-      this.parts = parts;
-      this.negative = negative;
-      return;
+      try {
+        const { parts, negative } = JSON.parse(this.draft) as {
+          parts: Partial<Record<DurationComponentUnit, string>>;
+          negative: boolean;
+        };
+        this.parts = parts ?? {};
+        this.negative = Boolean(negative);
+        return;
+      } catch {
+        // Ignore a malformed draft string and fall back to the model value.
+      }
     }
     if (!this.value) return;
     const decomposed = DurationPolicy.toComponents(this.value, this.rules);
@@ -191,7 +196,7 @@ export class DurationInputComponent implements OnChanges {
       ...(minutes !== undefined ? { minutes } : {}),
       ...(seconds !== undefined ? { seconds } : {}),
     });
-    this.lastKey = this.key(literal);
+    this.lastKey = this.key(literal, undefined);
     this.changed.emit(literal);
   }
 }

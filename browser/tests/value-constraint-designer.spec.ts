@@ -326,6 +326,280 @@ test('composes a reference, an intersection group and exclusions, and shows them
   await expect(host.locator('cetp-term-picker')).toHaveCount(0);
 });
 
+const MELANOMA_IRI = 'http://purl.obolibrary.org/obo/DOID_1909';
+const DOID_IRI = 'http://purl.obolibrary.org/obo/doid.owl';
+const HASH_A = 'a'.repeat(64);
+const HASH_B = 'b'.repeat(64);
+
+/** Three exclusions of one label: a pin with every fact, a pin at another system, and the latest release. */
+const SAME_LABEL_EXCLUSIONS_YAML = [
+  'type: value-constraint',
+  'id: "https://repo.metadatacenter.org/value-constraints/66666666-6666-4666-8666-666666666666"',
+  'name: "Cancers"',
+  'status: draft',
+  'version: 0.0.1',
+  'modelVersion: 1.7.0',
+  'datatype: iri',
+  'values:',
+  '  - type: branch',
+  '    sourceSystem: "bioportal"',
+  '    sourceAcronym: "DOID"',
+  '    sourceName: "DOID"',
+  '    termBaseIri: "http://purl.obolibrary.org/obo/DOID_162"',
+  '    termBaseLabel: "cancer"',
+  '    termMaxDepth: 0',
+  'exclude:',
+  '  - type: class',
+  '    sourceSystem: "bioportal"',
+  '    sourceAcronym: "DOID"',
+  `    sourceIri: "${DOID_IRI}"`,
+  '    version:',
+  `      id: "${HASH_A}"`,
+  '      effectiveDate: "2026-06-01"',
+  '      declaredVersion: "2026-05-30"',
+  `    termIri: "${MELANOMA_IRI}"`,
+  '    termType: class',
+  '    termLabel: "melanoma"',
+  '  - type: class',
+  '    sourceSystem: "agroportal"',
+  '    sourceAcronym: "DOID"',
+  '    version:',
+  `      id: "${HASH_B}"`,
+  `    termIri: "${MELANOMA_IRI}"`,
+  '    termType: class',
+  '    termLabel: "melanoma"',
+  '  - type: class',
+  '    sourceSystem: "bioportal"',
+  '    sourceAcronym: "DOID"',
+  `    termIri: "${MELANOMA_IRI}"`,
+  '    termType: class',
+  '    termLabel: "melanoma"',
+  '',
+].join('\n');
+
+test('lists excluded terms as collapsed constraint rows that expand to every stored fact, and removes each by its own name', async ({
+  page,
+}) => {
+  await stubSearch(page, () => ({ sources: [], results: {} }));
+  await stubHierarchy(page, () => null);
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await page.goto('/');
+  await page.evaluate(async (yaml) => {
+    const tag = 'cedar-embeddable-value-constraint-designer';
+    await customElements.whenDefined(tag);
+    const el = document.createElement(tag) as HTMLElement & { config: object; loadArtifact: (source: string) => void };
+    el.config = { terminologyBaseUrl: '/' };
+    document.body.replaceChildren(el);
+    el.loadArtifact(yaml);
+  }, SAME_LABEL_EXCLUSIONS_YAML);
+  const host = page.locator('cedar-embeddable-value-constraint-designer');
+  const exclude = host.locator('details.vc-exclude');
+  await expect(exclude).toHaveAttribute('open', '');
+  // The excluded terms take one constraint table, under the Exclude heading alone.
+  const table = exclude.locator('cetp-constraint-table');
+  await expect(table).toHaveCount(1);
+  await expect(table.locator('thead th')).toHaveText(['Constraint', 'Source and release', 'Remove']);
+  await expect(table.locator('h2')).toHaveCount(0);
+  await expect(table.locator('input, select')).toHaveCount(0);
+  const rows = table.locator('tbody tr:not(.constraint-details)');
+  const facts = table.locator('tbody tr.constraint-details');
+  await expect(rows).toHaveCount(3);
+  await expect(rows.locator('.constraint-label')).toHaveText(['melanoma', 'melanoma', 'melanoma']);
+  await expect(rows.locator('.constraint-kind')).toHaveText(['term', 'term', 'term']);
+
+  // Every row starts collapsed, stating its source and release on one line with the hash abbreviated.
+  const toggles = rows.locator('.constraint-toggle');
+  await expect(toggles).toHaveCount(3);
+  for (const toggle of await toggles.all()) await expect(toggle).toHaveAttribute('aria-expanded', 'false');
+  await expect(facts.locator('dl')).toHaveCount(0);
+  for (const fact of await facts.all()) await expect(fact).toBeHidden();
+  await expect(rows.locator('.source-release')).toHaveText([
+    `DOID · BioPortal · 2026-05-30 · ${HASH_A.slice(0, 12)}`,
+    `DOID · agroportal · pinned · ${HASH_B.slice(0, 12)}`,
+    'DOID · BioPortal · latest',
+  ]);
+  await expect(rows.locator('code.hash')).toHaveCount(2);
+  await expect(rows.nth(0).locator('code.hash')).toHaveAttribute('title', HASH_A);
+  await expect(rows.nth(1).locator('code.hash')).toHaveAttribute('title', HASH_B);
+  await expect(rows.nth(2).locator('.source-release em')).toHaveText('latest');
+
+  // A collapsed row is as dense as a row of the Constraints table above it, in the same type.
+  const reference = host.locator('cetp-term-picker cetp-constraint-table tbody tr:not(.constraint-details)').first();
+  const density = (row: typeof reference) =>
+    row.evaluate((node) => ({
+      height: Math.round(node.getBoundingClientRect().height),
+      fontSize: getComputedStyle(node.querySelector('.constraint-label')!).fontSize,
+      kindStyle: getComputedStyle(node.querySelector('.constraint-kind')!).fontStyle,
+      columns: Array.from(node.querySelectorAll('td'), (cell) => cell.getBoundingClientRect().left),
+      icons: Array.from(node.querySelectorAll('svg'), (icon) => getComputedStyle(icon).color),
+    }));
+  await page.evaluate(() => document.fonts.ready);
+  const referenceDensity = await density(reference);
+  expect(referenceDensity.kindStyle).toBe('italic');
+  for (const row of await rows.all()) expect(await density(row)).toEqual(referenceDensity);
+
+  // Expanding states what the term stores, and asks the terminology server for nothing.
+  const requests: string[] = [];
+  page.on('request', (request) => requests.push(request.url()));
+  for (const toggle of await toggles.all()) {
+    await toggle.click();
+    await expect(toggle).toHaveAttribute('aria-expanded', 'true');
+  }
+
+  const pinned = {
+    labels: ['IRI', 'Source', 'Ontology IRI', 'Release', 'Effective date', 'Content hash'],
+    values: [MELANOMA_IRI, 'DOID · BioPortal', DOID_IRI, '2026-05-30', '2026-06-01', HASH_A],
+    name: `Remove melanoma, IRI: ${MELANOMA_IRI}, Source: DOID · BioPortal, Ontology IRI: ${DOID_IRI}, Release: 2026-05-30, Effective date: 2026-06-01, Content hash: ${HASH_A}`,
+  };
+  const elsewhere = {
+    labels: ['IRI', 'Source', 'Release', 'Content hash'],
+    values: [MELANOMA_IRI, 'DOID · agroportal', 'pinned', HASH_B],
+    name: `Remove melanoma, IRI: ${MELANOMA_IRI}, Source: DOID · agroportal, Release: pinned, Content hash: ${HASH_B}`,
+  };
+  const latest = {
+    labels: ['IRI', 'Source', 'Release'],
+    values: [MELANOMA_IRI, 'DOID · BioPortal', 'latest'],
+    name: `Remove melanoma, IRI: ${MELANOMA_IRI}, Source: DOID · BioPortal, Release: latest`,
+  };
+  const expectRow = async (index: number, row: typeof pinned, scope = facts) => {
+    await expect(scope.nth(index)).toBeVisible();
+    await expect(scope.nth(index).locator('dt')).toHaveText(row.labels);
+    await expect(scope.nth(index).locator('dd')).toHaveText(row.values);
+  };
+  await expectRow(0, pinned);
+  await expectRow(1, elsewhere);
+  await expectRow(2, latest);
+  expect(requests).toEqual([]);
+  for (const row of [pinned, elsewhere, latest]) {
+    await expect(exclude.getByRole('button', { name: row.name, exact: true })).toHaveCount(1);
+  }
+
+  // Escape collapses a row and returns focus to its disclosure, which opens it again.
+  await toggles.nth(1).focus();
+  await page.keyboard.press('Escape');
+  await expect(toggles.nth(1)).toHaveAttribute('aria-expanded', 'false');
+  await expect(toggles.nth(1)).toBeFocused();
+  await expect(facts.nth(1)).toBeHidden();
+  await expect(exclude).toHaveAttribute('open', '');
+  await page.keyboard.press('Enter');
+  await expectRow(1, elsewhere);
+
+  // Every fact wraps inside its row, with nothing clipped or cut short, at phone and desktop widths.
+  for (const width of [320, 375, 1280]) {
+    await page.setViewportSize({ width, height: 900 });
+    // A label can fit inside its cell yet wrap a letter at a time beside a non-shrinking badge.
+    for (const row of [reference, rows.first()]) {
+      const labelWidth = await row
+        .locator('.constraint-label')
+        .evaluate((el) => el.getBoundingClientRect().width / parseFloat(getComputedStyle(el).fontSize));
+      expect(labelWidth).toBeGreaterThan(3);
+    }
+    const layout = await table.evaluate((element) =>
+      Array.from(element.querySelectorAll('tbody tr:not(.constraint-details)'), (line) => {
+        const row = line.nextElementSibling!;
+        const top = line.getBoundingClientRect();
+        const box = row.getBoundingClientRect();
+        const button = line.querySelector('.constraint-row-actions button')!.getBoundingClientRect();
+        const cells = [
+          ...Array.from(row.querySelectorAll('dt, dd')),
+          ...Array.from(line.querySelectorAll('.constraint-label, .source-release')),
+        ];
+        const hash = cells.find((cell) => /^[ab]{64}$/.test(cell.textContent?.trim() ?? ''));
+        let hashLines = 0;
+        if (hash) {
+          const range = document.createRange();
+          range.selectNodeContents(hash);
+          hashLines = new Set(Array.from(range.getClientRects(), (rect) => Math.round(rect.top))).size;
+        }
+        return {
+          left: Math.min(top.left, box.left),
+          right: Math.max(top.right, box.right),
+          buttonInside: button.left >= top.left - 0.5 && button.right <= top.right + 0.5 && button.width > 0,
+          clipped: cells
+            .filter((cell) => {
+              const style = getComputedStyle(cell);
+              return (
+                cell.scrollWidth > cell.clientWidth + 1 ||
+                style.textOverflow === 'ellipsis' ||
+                style.whiteSpace === 'nowrap'
+              );
+            })
+            .map((cell) => cell.textContent?.trim()),
+          ellipsis: ((line.textContent ?? '') + (row.textContent ?? '')).includes('…'),
+          hashLines,
+        };
+      }),
+    );
+    expect(layout).toHaveLength(3);
+    for (const [index, row] of layout.entries()) {
+      const context = `row ${index + 1} at ${width}px`;
+      expect(row.left, context).toBeGreaterThanOrEqual(0);
+      expect(row.right, context).toBeLessThanOrEqual(width);
+      expect(row.buttonInside, context).toBe(true);
+      expect(row.clipped, context).toEqual([]);
+      expect(row.ellipsis, context).toBe(false);
+    }
+    // A 64-character release identifier is shown whole, so a phone width wraps it.
+    if (width === 320) expect(layout[0]!.hashLines).toBeGreaterThan(1);
+  }
+  await page.setViewportSize({ width: 1280, height: 900 });
+
+  // Removing one exclusion leaves the others, which share its label, untouched and still expanded.
+  await exclude.getByRole('button', { name: elsewhere.name, exact: true }).click();
+  await expect(rows).toHaveCount(2);
+  await expectRow(0, pinned);
+  await expectRow(1, latest);
+  await expect(exclude.getByRole('button', { name: elsewhere.name, exact: true })).toHaveCount(0);
+  // Focus moves to the Remove control that took the removed row's place.
+  await expect(exclude.getByRole('button', { name: latest.name, exact: true })).toBeFocused();
+  const saved = await host.evaluate(
+    (node) => (node as HTMLElement & { currentArtifact: Record<string, unknown> }).currentArtifact,
+  );
+  const stored = JSON.stringify((saved['_valueConstraints'] as { exclude: unknown[] }).exclude);
+  expect((saved['_valueConstraints'] as { exclude: unknown[] }).exclude).toHaveLength(2);
+  expect(stored).toContain(HASH_A);
+  expect(stored).not.toContain(HASH_B);
+  expect(stored).not.toContain('agroportal');
+
+  // Read-only, the same rows start collapsed with no Remove column, and expand to the same facts.
+  await host.evaluate((node) => ((node as HTMLElement & { readOnly: boolean }).readOnly = true));
+  const readOnlyTable = host.locator('.vc-exclude-readonly cetp-constraint-table');
+  await expect(readOnlyTable).toHaveCount(1);
+  await expect(readOnlyTable.locator('thead th')).toHaveText(['Constraint', 'Source and release']);
+  const readOnlyToggles = readOnlyTable.locator('.constraint-toggle');
+  await expect(readOnlyToggles).toHaveCount(2);
+  await expect(readOnlyTable.locator('dl')).toHaveCount(0);
+  // The disclosure of each row is the one control a read-only exclusion offers.
+  await expect(host.locator('.vc-exclude-readonly').getByRole('button')).toHaveCount(2);
+  for (const toggle of await readOnlyToggles.all()) {
+    await expect(toggle).toHaveAttribute('aria-expanded', 'false');
+    await toggle.click();
+  }
+  const published = readOnlyTable.locator('tbody tr.constraint-details');
+  await expect(published).toHaveCount(2);
+  await expectRow(0, pinned, published);
+  await expectRow(1, latest, published);
+  await expect(published.locator('em')).toHaveText(['latest']);
+  for (const width of [320, 1280]) {
+    await page.setViewportSize({ width, height: 900 });
+    const overflow = await published.evaluateAll(
+      (items, w) =>
+        items.some(
+          (item) =>
+            item.getBoundingClientRect().right > w ||
+            Array.from(item.querySelectorAll('dt, dd')).some((cell) => cell.scrollWidth > cell.clientWidth + 1),
+        ),
+      width,
+    );
+    expect(overflow, `published exclusions at ${width}px`).toBe(false);
+  }
+
+  // The labels follow the active language.
+  await host.evaluate((node) => node.setAttribute('language', 'hu'));
+  await expect(published.nth(1).locator('dt')).toHaveText(['IRI-azonosító', 'Forrás', 'Kiadás']);
+  await expect(published.nth(1).locator('dd')).toHaveText([MELANOMA_IRI, 'DOID · BioPortal', 'legújabb']);
+});
+
 const MELANOMA_YAML = [
   'type: value-constraint',
   'id: "https://repo.metadatacenter.org/value-constraints/55555555-5555-4555-8555-555555555555"',
@@ -375,6 +649,58 @@ function expansionPage(body: ExpandBody, total: number, totalCapped = false): ob
     diagnostics: [],
   };
 }
+
+test('keeps the complete term IRI readable when the designer is embedded in a narrow host', async ({ page }) => {
+  await stubSearch(page, () => ({ sources: [], results: {} }));
+  const iri = 'http://purl.bioontology.org/ontology/ISSVA/ISSVA_004';
+  await page.route('**/value-constraints/expand', async (route) => {
+    const response = expansionPage(route.request().postDataJSON() as ExpandBody, 1);
+    await route.fulfill({
+      json: {
+        ...response,
+        members: [{ iri, display: 'Anomaly of communication', sourceAcronym: 'ISSVA', code: 'ISSVA_004' }],
+      },
+    });
+  });
+  await page.goto('/');
+  await page.evaluate(async (yaml) => {
+    const tag = 'cedar-embeddable-value-constraint-designer';
+    await customElements.whenDefined(tag);
+    const el = document.createElement(tag) as HTMLElement & { config: object; loadArtifact: (source: string) => void };
+    el.config = { terminologyBaseUrl: '/' };
+    document.body.replaceChildren(el);
+    el.loadArtifact(yaml);
+  }, MELANOMA_YAML);
+  const host = page.locator('cedar-embeddable-value-constraint-designer');
+  await host.getByRole('tab', { name: 'Preview', exact: true }).click();
+  const cell = host.locator('.vc-term-table tbody td.vc-term-iri');
+  await expect(cell).toHaveText(iri);
+  // The page may be wide while its embedded designer is narrow. A table can fit the page
+  // and still leave only a character per line in its final column.
+  for (const width of [343, 288, 468, 1056]) {
+    await host.evaluate((node, w) => (node.style.width = w + 'px'), width);
+    const layout = await cell.evaluate((node) => {
+      const text = document.createRange();
+      text.selectNodeContents(node);
+      const table = node.closest('table')!;
+      return {
+        lines: new Set(Array.from(text.getClientRects(), (rect) => rect.top)).size,
+        tableWidth: table.getBoundingClientRect().width,
+        brokenHeading: Array.from(table.querySelectorAll('th')).some((heading) => {
+          const range = document.createRange();
+          range.selectNodeContents(heading);
+          return range.getClientRects().length > heading.innerText.split(/\s+/).length;
+        }),
+        overflow: Array.from(table.querySelectorAll('th,td')).some((c) => c.scrollWidth > c.clientWidth + 1),
+      };
+    });
+    expect(layout.tableWidth).toBeLessThanOrEqual(width);
+    expect(layout.brokenHeading).toBe(false);
+    expect(layout.overflow).toBe(false);
+    expect(layout.lines).toBeGreaterThan(0);
+    expect(layout.lines, '52-character IRI at host width ' + width).toBeLessThanOrEqual(width < 500 ? 8 : 3);
+  }
+});
 
 test('previews the terms a draft admits: filters, pages, states the safety limit and downloads them', async ({
   page,

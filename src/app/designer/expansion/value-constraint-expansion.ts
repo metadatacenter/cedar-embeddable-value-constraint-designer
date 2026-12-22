@@ -90,7 +90,14 @@ export function statelessExpander(base: string): Expander {
       if (signal?.aborted) throw error;
       throw new ExpansionFailure(null, null);
     }
-    const body: unknown = await response.json().catch(() => null);
+    let body: unknown;
+    try {
+      body = await response.json();
+    } catch (error) {
+      if (signal?.aborted) throw error;
+      if (deadline.aborted) throw new ExpansionFailure(null, null);
+      body = null;
+    }
     if (!response.ok) {
       const message = isObject(body) && typeof body['message'] === 'string' ? body['message'] : null;
       throw new ExpansionFailure(response.status, message);
@@ -259,12 +266,15 @@ export function fileStem(name: string): string {
 /** Offers text to the browser as a file to save. */
 export function saveFile(name: string, text: string, type: string): void {
   const url = URL.createObjectURL(new Blob([text], { type }));
-  const link = document.createElement('a');
-  link.href = url;
-  link.download = name;
-  link.click();
-  // A link clicked synchronously has started its download; revoking later keeps Safari's copy.
-  setTimeout(() => URL.revokeObjectURL(url), 0);
+  try {
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = name;
+    link.click();
+  } finally {
+    // Delay revocation for Safari, and release the blob even if the host refuses the click.
+    setTimeout(() => URL.revokeObjectURL(url), 0);
+  }
 }
 
 function isObject(value: unknown): value is Record<string, unknown> {

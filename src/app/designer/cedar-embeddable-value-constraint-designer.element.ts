@@ -44,14 +44,23 @@ import { CedarEmbeddableTermPicker } from '../cedar-embeddable-term-picker';
 import { FontRegistrar } from '../font-registrar/font-registrar';
 import { countKey, languageOf, Localizer, provideLocalization } from '../i18n/localization';
 import { Icon } from '../icon';
-import { constraintKind, constraintLabel } from '../search/constraint-presentation';
+import {
+  constraintAcronym,
+  constraintKind,
+  constraintLabel,
+  constraintUri,
+  servedAcronym,
+} from '../search/constraint-presentation';
 import type { ControlledTermConfig, ControlledTermSet } from '../search/constraint-set';
+import { ConstraintTableComponent, type ConstraintRowDetail } from '../search/constraint-table';
+import { sourceSystemLabel } from '../search/source-key';
 import { validateConstraints } from '../search/constraint-validation';
 import { plainCopy } from '../search/plain-copy';
-import type { SearchKind } from '../search/search-types';
+import type { SearchKind, VersionInfo } from '../search/search-types';
 import { serverBase } from '../search/server-base';
 import { DurationInputComponent, durationUnits } from './controls/duration-input.component';
 import { TemporalRulesComponent } from './controls/temporal-rules.component';
+import { WholeNumberInputDirective } from './controls/whole-number-input.directive';
 import { WrappingNameDirective } from './controls/wrapping-name.directive';
 import { ExpansionPreviewState, type PreviewSource } from './expansion/expansion-preview';
 import { ExpansionPreviewComponent } from './expansion/expansion-preview.component';
@@ -61,6 +70,8 @@ import { VersionDiffComponent } from './expansion/version-diff.component';
 import {
   annotationProblems,
   buildValueConstraint,
+  codedRulesArtifact,
+  compositionError,
   defaultGranularityForTemporal,
   draftComposes,
   draftExcludes,
@@ -87,20 +98,16 @@ import {
   ValueConstraintFamilyId,
   type ValueConstraintReferenceDraft,
   valueConstraintToJson,
-  valueConstraintToYaml,
 } from './model/value-constraint-draft';
 import { publicationStatusLabel } from './publication-status';
 import {
-  cachedReferenceFailure,
-  cachedReferenceIdentity,
-  failureOf,
+  cachedReferenceOutcome,
   type IdentifiedReference,
-  identityFromSummary,
   needsIdentity,
-  type ReferenceFailure,
-  type ReferenceIdentity,
-  rememberReferenceFailure,
-  rememberReferenceIdentity,
+  readReferenceOutcome,
+  referenceCacheKey,
+  type ReferenceLoader,
+  type ReferenceOutcome,
 } from './reference-identity';
 
 type VcTab = 'rules' | 'preview' | 'annotations' | 'metadata' | 'version';
@@ -121,6 +128,7 @@ const SETTING_LABELS: Readonly<Record<string, string>> = {
   annotations: 'valueConstraint.tabs.annotations',
   controlledTerms: 'valueConstraint.families.iri',
   composition: 'valueConstraint.tabs.rules',
+  exclude: 'valueConstraint.composition.exclude.heading',
   minLength: 'fieldSettings.text.minLength',
   maxLength: 'fieldSettings.text.maxLength',
   regex: 'fieldSettings.text.regex',
@@ -180,6 +188,100 @@ interface ReferenceCandidate {
 
 type ReferenceSearchState = 'idle' | 'searching' | 'failed' | 'done';
 
+/**
+ * The source and release an excluded term states, read from the term alone.
+ *
+ * The server checks an exclusion against the named source and release, so two exclusions can share
+ * a label and differ only there. Nothing is looked up, and a part the term does not state is null.
+ */
+export interface ExcludedTermSource {
+  /** The term's IRI, where it differs from the label shown for the term. */
+  readonly termIri: string | null;
+  readonly acronym: string | null;
+  /** The source system as the constraint table writes it. An unnamed system is BioPortal. */
+  readonly system: string;
+  readonly ontologyName: string | null;
+  /** The source's own IRI, where the term states one. */
+  readonly sourceIri: string | null;
+  /** The pinned release, or null for the latest release the terminology server serves. */
+  readonly release: {
+    readonly id: string;
+    readonly declaredVersion: string | null;
+    readonly effectiveDate: string | null;
+  } | null;
+}
+
+const trimmed = (value: unknown): string => (typeof value === 'string' ? value.trim() : '');
+
+export function excludedTermSource(term: ControlledTermConfig): ExcludedTermSource {
+  const label = constraintLabel(term);
+  const stated = trimmed(constraintAcronym(term));
+  const acronym = servedAcronym(stated);
+  // A legacy class may store its source as a display string, such as "Human Disease Ontology (DOID)".
+  const named = trimmed(term.ontologyName);
+  const legacyName = stated && stated !== acronym && !stated.includes('/') ? stated : '';
+  const ontologyName = named && named !== acronym ? named : legacyName;
+  // An ontology names no term, and its identifier is its acronym or address.
+  const termIri = term.sourceType === 'ontology' ? '' : trimmed(constraintUri(term));
+  const version = term.version;
+  const pinned = version && typeof version.id === 'string' && version.id.trim() !== '' ? version : null;
+  return {
+    termIri: termIri && termIri !== label ? termIri : null,
+    acronym: acronym || null,
+    system: sourceSystemLabel(trimmed(term.sourceSystem) || null),
+    ontologyName: ontologyName && ontologyName !== label ? ontologyName : null,
+    sourceIri: trimmed(term.iri) || null,
+    release: pinned
+      ? {
+          id: pinned.id,
+          declaredVersion: trimmed(pinned.declaredVersion) || null,
+          effectiveDate: trimmed(pinned.effectiveDate) || null,
+        }
+      : null,
+  };
+}
+
+/** One labelled fact an excluded term's expanded row states. */
+export type ExcludedTermDetail = ConstraintRowDetail;
+
+/** An excluded term's row: its labelled source and release, and the name its Remove control reads. */
+export interface ExcludedTermView {
+  readonly details: readonly ExcludedTermDetail[];
+  readonly removeLabel: string;
+}
+
+/**
+ * Excluded terms as the constraint table takes them. Each list holds one entry per term, in the
+ * order of the terms.
+ */
+export interface ExcludedTermTable {
+  readonly set: ControlledTermSet;
+  /** Each term's pinned release, whose identifier the collapsed row abbreviates. */
+  readonly versions: readonly (VersionInfo | undefined)[];
+  /** The facts each expanded row states. */
+  readonly details: readonly (readonly ExcludedTermDetail[])[];
+  readonly removeLabels: readonly string[];
+}
+
+/**
+ * A stretch of an excluded intersection group's operands, in the group's order: consecutive terms,
+ * which share one constraint table, or one referenced value constraint.
+ */
+export type ExcludedOperandRun =
+  | { readonly kind: 'terms'; readonly table: ExcludedTermTable }
+  | { readonly kind: 'reference'; readonly reference: ValueConstraintReferenceDraft };
+
+/** Stable identity token per host callback, so replacing a config callback invalidates preview state. */
+const callbackIds = new WeakMap<(...args: never[]) => unknown, number>();
+let nextCallbackId = 1;
+function callbackIdentity(fn: (...args: never[]) => unknown): number {
+  let id = callbackIds.get(fn);
+  if (id === undefined) {
+    id = nextCallbackId++;
+    callbackIds.set(fn, id);
+  }
+  return id;
+}
 @Component({
   selector: 'cevcd-designer',
   standalone: true,
@@ -189,8 +291,10 @@ type ReferenceSearchState = 'idle' | 'searching' | 'failed' | 'done';
     FontRegistrar,
     Icon,
     CedarEmbeddableTermPicker,
+    ConstraintTableComponent,
     DurationInputComponent,
     TemporalRulesComponent,
+    WholeNumberInputDirective,
     WrappingNameDirective,
     TranslatePipe,
     NgTemplateOutlet,
@@ -234,10 +338,6 @@ export class CedarEmbeddableValueConstraintDesignerElementComponent {
    * a set the model can write, and given back to the picker so the edit survives a change of tab.
    */
   readonly invalidTermSet = signal<ControlledTermSet | null>(null);
-  readonly exchangeFormat = signal<'json' | 'yaml'>('json');
-  readonly importText = signal('');
-  readonly importError = signal<string | null>(null);
-  readonly copyNotice = signal<string | null>(null);
 
   /** The tabs the draft's type offers. Only a controlled-term value constraint has a Preview tab. */
   readonly tabs = computed<readonly VcTab[]>(() => this.tabsFor(this.draft()));
@@ -250,12 +350,12 @@ export class CedarEmbeddableValueConstraintDesignerElementComponent {
   /** The host's search over published value constraints, when it offers one. */
   readonly searchValueConstraints = signal<CevcdConfig['searchValueConstraints'] | null>(null);
   /** The host's reading of a referenced revision's name, description and status, when it offers one. */
-  readonly loadValueConstraint = signal<NonNullable<CevcdConfig['loadValueConstraint']> | null>(null);
+  readonly loadValueConstraint = signal<ReferenceLoader | null>(null);
   /** The host's means of opening a referenced value constraint, when it offers one. */
   readonly openValueConstraint = signal<NonNullable<CevcdConfig['openValueConstraint']> | null>(null);
-  /** What the host said of each referenced revision the draft does not describe itself, by reference key. */
-  private readonly referenceIdentities = signal<ReadonlyMap<string, ReferenceIdentity | ReferenceFailure>>(new Map());
-  /** The revisions being read, so that each is asked for once. */
+  /** Notify views when the loader cache changes without keeping a second history of its answers. */
+  private readonly identityRevision = signal(0);
+  /** The revisions this designer is waiting on, so that it waits on each once. */
   private readonly identityRequests = new Set<string>();
   /** Advances when the loader changes or the designer goes, so an answer for the old one is ignored. */
   private identityRun = 0;
@@ -283,9 +383,17 @@ export class CedarEmbeddableValueConstraintDesignerElementComponent {
   readonly referenceKey = referenceKey;
   readonly composes = computed(() => draftComposes(this.draft()));
   readonly excludes = computed(() => draftExcludes(this.draft()));
+  /** The directly excluded terms as the constraint table shows them, in the order of `exclude.terms`. */
+  readonly excludedTermsTable = computed(() => this.excludedTermTable(this.draft().exclude.terms));
+  /** Each excluded intersection group's operands as runs, in the group's order. */
+  readonly excludedGroupRuns = computed(() =>
+    this.draft().exclude.intersections.map((group) => this.excludedOperandRuns(group)),
+  );
 
   /** The control that asked to switch the value constraint type, which focus returns to. */
   private switchInvoker: HTMLElement | null = null;
+  /** The control that opened the reference or term composition dialog, which focus returns to. */
+  private dialogInvoker: HTMLElement | null = null;
 
   private readonly switchDialog = viewChild<ElementRef<HTMLDialogElement>>('switchDialog');
   private readonly referenceDialog = viewChild<ElementRef<HTMLDialogElement>>('referenceDialog');
@@ -356,18 +464,8 @@ export class CedarEmbeddableValueConstraintDesignerElementComponent {
     () => Object.keys(this.durationDrafts()).length > 0 || this.invalidTermSet() !== null,
   );
 
-  readonly serializedExport = computed(() => {
-    if (this.hasPendingInput()) return '';
-    try {
-      const current = this.draft();
-      if (this.exchangeFormat() === 'yaml') {
-        return valueConstraintToYaml(current);
-      }
-      return JSON.stringify(valueConstraintToJson(current), null, 2);
-    } catch {
-      return '';
-    }
-  });
+  /** Whether the draft differs from its last loaded/created baseline or holds unparsed pending input. */
+  private readonly dirty = computed(() => draftFingerprint(this.draft()) !== this.baseline() || this.hasPendingInput());
 
   // As in CED, a pattern runs in the model's worker. Replacing the pattern or the family
   // retires the old check, so a late answer cannot change the next draft.
@@ -438,6 +536,13 @@ export class CedarEmbeddableValueConstraintDesignerElementComponent {
       );
     }
 
+    if (iri) {
+      const compErr = compositionError(current);
+      if (compErr) {
+        add('composition', 'rules', 'invalidComposition', this.localizer.t(compErr), 'model', true);
+      }
+    }
+
     for (const problem of annotationProblems(current.annotations)) {
       add(
         `annotation-${problem.index}-${problem.control}`,
@@ -470,10 +575,14 @@ export class CedarEmbeddableValueConstraintDesignerElementComponent {
       );
     }
 
-    // The model makes the final decision. Translate any remaining failure at its control.
-    if (issues.every((issue) => issue.setting === 'name')) {
+    // The model makes the final decision on rules even when an unrelated annotation is incomplete.
+    if (issues.every((issue) => issue.tab !== 'rules' || issue.setting === 'name')) {
       try {
-        buildValueConstraint(nameBlank ? { ...current, name: 'Placeholder' } : current);
+        buildValueConstraint({
+          ...current,
+          name: nameBlank ? 'Placeholder' : current.name,
+          annotations: [],
+        });
       } catch (error: unknown) {
         if (error instanceof Error && error.message.startsWith('valueConstraint.composition.')) {
           add('composition', 'rules', 'invalidComposition', this.localizer.t(error.message), 'model', true);
@@ -564,7 +673,6 @@ export class CedarEmbeddableValueConstraintDesignerElementComponent {
     if (load !== untracked(this.loadValueConstraint)) {
       this.identityRun++;
       this.identityRequests.clear();
-      this.referenceIdentities.set(new Map());
       this.loadValueConstraint.set(load);
     }
     const open = value?.openValueConstraint;
@@ -575,36 +683,80 @@ export class CedarEmbeddableValueConstraintDesignerElementComponent {
    * Lists the terms a draft admits: the host's expansion when it offers one, else the terminology
    * server's stateless expansion of the draft's coded rules, else nothing.
    */
-  private readonly expander = computed<Expander | null>(() => {
+  private readonly expander = computed<{
+    readonly key: string;
+    readonly host: boolean;
+    readonly expand: Expander;
+  } | null>(() => {
     const host = this.expandValueConstraint();
-    if (host) return (query) => host(query);
+    if (host) return { key: `host:${callbackIdentity(host)}`, host: true, expand: (query) => host(query) };
     const base = serverBase(this.terminologyBaseUrl());
-    return typeof base === 'string' ? statelessExpander(base) : null;
+    return typeof base === 'string' ? { key: `base:${base}`, host: false, expand: statelessExpander(base) } : null;
   });
+
+  /** Only the coded-rule slice of an IRI draft, so unrelated metadata edits skip re-serialization. */
+  private readonly codedSlice = computed(
+    () => {
+      const current = this.draft();
+      if (current.family !== 'iri') return null;
+      return {
+        id: current.id,
+        controlledTermSet: current.controlledTermSet,
+        references: current.references,
+        intersections: current.intersections,
+        exclude: current.exclude,
+        valueOrder: current.valueOrder,
+      };
+    },
+    {
+      equal: (a, b) =>
+        a === b ||
+        (a !== null &&
+          b !== null &&
+          a.id === b.id &&
+          a.controlledTermSet === b.controlledTermSet &&
+          a.references === b.references &&
+          a.intersections === b.intersections &&
+          a.exclude === b.exclude &&
+          a.valueOrder === b.valueOrder),
+    },
+  );
+
+  /** Expansion rules derived from the coded slice alone, unaffected by invalid annotations or title edits. */
+  private readonly codedExpansionRules = computed<{ readonly rules: CevcdJsonObject; readonly json: string } | null>(
+    () => {
+      const slice = this.codedSlice();
+      if (!slice || this.invalidTermSet() !== null) return null;
+      const rulesDraft: ValueConstraintDraft = { ...newValueConstraintDraft('iri'), ...slice };
+      if (!draftHasValues(rulesDraft)) return null;
+      try {
+        const rules = expansionRules(codedRulesArtifact(rulesDraft));
+        return rules ? { rules, json: JSON.stringify(rules) } : null;
+      } catch {
+        return null;
+      }
+    },
+  );
 
   /** What the Preview tab expands, or why it cannot. Null for a value constraint that is not controlled-term. */
   readonly previewSource = computed<PreviewSource | null>(() => {
+    const slice = this.codedSlice();
+    if (!slice) return null;
+    const expander = this.expander();
+    if (!expander) return { blockedKey: 'valueConstraint.preview.notConfigured' };
+    const coded = this.codedExpansionRules();
+    if (!coded) return { blockedKey: 'valueConstraint.preview.invalidRules' };
     const current = this.draft();
-    if (current.family !== 'iri') return null;
-    const expand = this.expander();
-    if (!expand) return { blockedKey: 'valueConstraint.preview.notConfigured' };
-    if (this.invalidTermSet() !== null || !draftHasValues(current)) {
-      return { blockedKey: 'valueConstraint.preview.invalidRules' };
-    }
-    let rules: CevcdJsonObject | null;
-    try {
-      // The name plays no part in what the rules admit, and an unnamed draft can still be previewed.
-      rules = expansionRules(valueConstraintToJson(current.name.trim() ? current : { ...current, name: '-' }));
-    } catch {
-      rules = null;
-    }
-    if (!rules) return { blockedKey: 'valueConstraint.preview.invalidRules' };
     const lang = this.localizer.language();
+    const unsavedChanges = this.dirty();
+    const key = expander.host
+      ? JSON.stringify([coded.json, lang, expander.key, current.id, current.version, unsavedChanges])
+      : JSON.stringify([coded.json, lang, expander.key]);
     return {
-      key: `${JSON.stringify(rules)}\n${lang}`,
-      query: { valueConstraints: rules, id: current.id, version: current.version, unsavedChanges: this.isDirty, lang },
-      includeInactive: current.controlledTermSet.includeInactive === true,
-      expand,
+      key,
+      query: { valueConstraints: coded.rules, id: current.id, version: current.version, unsavedChanges, lang },
+      includeInactive: slice.controlledTermSet.includeInactive === true,
+      expand: expander.expand,
       fileStem: fileStem(current.name),
     };
   });
@@ -625,7 +777,7 @@ export class CedarEmbeddableValueConstraintDesignerElementComponent {
       id: current.id,
       against: current.previousVersion,
       lang,
-      diff: (id, againstId, language) => diff(id, againstId, language),
+      diff,
     };
   });
 
@@ -682,7 +834,6 @@ export class CedarEmbeddableValueConstraintDesignerElementComponent {
     this.nameTouched.set(true);
     this.controlledTermsTouched.set(true);
     this.pendingFamilySwitch.set(null);
-    this.importError.set(null);
     this.closeCompositionDialogs();
     this.excludeExpanded.set(draftExcludes(parsed));
     this.activeTab.set(keepTab);
@@ -700,7 +851,6 @@ export class CedarEmbeddableValueConstraintDesignerElementComponent {
     this.nameTouched.set(false);
     this.controlledTermsTouched.set(false);
     this.pendingFamilySwitch.set(null);
-    this.importError.set(null);
     this.closeCompositionDialogs();
     this.excludeExpanded.set(false);
     this.activeTab.set('rules');
@@ -717,7 +867,7 @@ export class CedarEmbeddableValueConstraintDesignerElementComponent {
   }
 
   get isDirty(): boolean {
-    return draftFingerprint(this.draft()) !== this.baseline() || this.hasPendingInput();
+    return this.dirty();
   }
 
   get canSave(): boolean {
@@ -756,18 +906,28 @@ export class CedarEmbeddableValueConstraintDesignerElementComponent {
     const destroyRef = inject(DestroyRef);
     destroyRef.onDestroy(() => this.regex.dispose());
     destroyRef.onDestroy(() => this.preview.dispose());
+    destroyRef.onDestroy(() => this.versionDiff.reset());
     destroyRef.onDestroy(() => this.identityRun++);
     const injector = inject(EnvironmentInjector);
+    let lastEmittedArtifact: string | null = null;
 
     for (const callback of [
-      () => this.dirtyChange.emit(this.isDirty),
+      () => this.dirtyChange.emit(this.dirty()),
       () => this.validationChange.emit(JsonSourcePolicy.clone(this.internalValidation())),
       () => {
-        if (!this.internalValidation().valid) return;
+        if (!this.internalValidation().valid) {
+          lastEmittedArtifact = null;
+          return;
+        }
         try {
-          this.artifactChange.emit(valueConstraintToJson(this.draft()));
+          const json = valueConstraintToJson(this.draft());
+          const serialized = JSON.stringify(json);
+          if (serialized === lastEmittedArtifact) return;
+          lastEmittedArtifact = serialized;
+          this.artifactChange.emit(json);
         } catch {
           // Validation already tracks invalid rule combinations.
+          lastEmittedArtifact = null;
         }
       },
       () => this.readReferenceIdentities(this.draft(), this.loadValueConstraint()),
@@ -798,54 +958,32 @@ export class CedarEmbeddableValueConstraintDesignerElementComponent {
     ];
   }
 
-  /** Asks the host for the identity of each referenced revision the draft does not describe. */
-  private readReferenceIdentities(
-    draft: ValueConstraintDraft,
-    load: NonNullable<CevcdConfig['loadValueConstraint']> | null,
-  ): void {
+  /**
+   * Asks the host for the identity of each referenced revision the draft does not describe. With no
+   * loader there is no host to ask, and nothing another loader said is shown in its place.
+   */
+  private readReferenceIdentities(draft: ValueConstraintDraft, load: ReferenceLoader | null): void {
     untracked(() => {
-      const known = new Map<string, ReferenceIdentity | ReferenceFailure>();
-      for (const reference of this.allReferences(draft).filter(needsIdentity)) {
-        const cached = cachedReferenceIdentity(reference) ?? cachedReferenceFailure(load, reference);
-        if (cached) known.set(referenceKey(reference), cached);
-      }
-      if (known.size) this.referenceIdentities.update((current) => new Map([...current, ...known]));
       if (!load) return;
+      const references = this.allReferences(draft).filter(needsIdentity);
       const run = this.identityRun;
-      for (const reference of this.allReferences(draft).filter(needsIdentity)) {
-        const key = referenceKey(reference);
-        if (this.referenceIdentities().has(key) || this.identityRequests.has(key)) continue;
+      for (const reference of references) {
+        const key = referenceCacheKey(reference);
+        if (this.identityRequests.has(key) || cachedReferenceOutcome(load, reference) !== undefined) continue;
         this.identityRequests.add(key);
-        const settle = (outcome: ReferenceIdentity | ReferenceFailure) => {
+        void readReferenceOutcome(load, reference).then(() => {
+          // The loader this answer came from has been replaced, or the designer is gone.
           if (run !== this.identityRun) return;
           this.identityRequests.delete(key);
-          this.referenceIdentities.update((current) => new Map(current).set(key, outcome));
-        };
-        Promise.resolve()
-          .then(() => load(reference.id, reference.version))
-          .then(
-            (answer) => {
-              const identity = identityFromSummary(answer);
-              if (!identity) {
-                rememberReferenceFailure(load, reference, 'unavailable');
-                settle('unavailable');
-                return;
-              }
-              rememberReferenceIdentity(reference, identity);
-              settle(identity);
-            },
-            (error: unknown) => {
-              const failure = failureOf(error);
-              rememberReferenceFailure(load, reference, failure);
-              settle(failure);
-            },
-          );
+          this.identityRevision.update((revision) => revision + 1);
+        });
       }
     });
   }
 
-  private referenceIdentity(reference: IdentifiedReference): ReferenceIdentity | ReferenceFailure | undefined {
-    return this.referenceIdentities().get(referenceKey(reference));
+  private referenceIdentity(reference: IdentifiedReference): ReferenceOutcome | undefined {
+    this.identityRevision();
+    return cachedReferenceOutcome(this.loadValueConstraint(), reference);
   }
 
   /** The name a reference shows: its own, the host's, or a label stating why it cannot be read. */
@@ -957,6 +1095,7 @@ export class CedarEmbeddableValueConstraintDesignerElementComponent {
     if (!this.locked()) {
       if (target.setting === 'name') this.nameTouched.set(true);
       if (target.setting === 'controlledTerms') this.controlledTermsTouched.set(true);
+      if (target.setting === 'exclude') this.excludeExpanded.set(true);
     }
     // The header stays in view above every tab, so its controls are reached without leaving one.
     if (!HEADER_SETTINGS.has(target.setting) && this.tabs().includes(target.tab)) this.activeTab.set(target.tab);
@@ -984,6 +1123,8 @@ export class CedarEmbeddableValueConstraintDesignerElementComponent {
         return root.querySelector<HTMLElement>(
           '.vc-intersection-card:has(.ced-field-error) button, .vc-composition-actions button',
         );
+      case 'exclude':
+        return root.querySelector<HTMLElement>('.vc-exclude .vc-composition-actions button, .vc-exclude > summary');
       case 'controlledTerms': {
         const picker = root.querySelector('cetp-term-picker')?.shadowRoot;
         const invalid = this.invalidTermSet();
@@ -1095,9 +1236,7 @@ export class CedarEmbeddableValueConstraintDesignerElementComponent {
     this.restoreSwitchFocus();
   }
 
-  private restoreSwitchFocus(): void {
-    const invoker = this.switchInvoker;
-    this.switchInvoker = null;
+  private restoreFocus(invoker: HTMLElement | null): void {
     if (!invoker) return;
     afterNextRender(
       () => {
@@ -1105,6 +1244,18 @@ export class CedarEmbeddableValueConstraintDesignerElementComponent {
       },
       { injector: this.injector },
     );
+  }
+
+  private restoreSwitchFocus(): void {
+    const invoker = this.switchInvoker;
+    this.switchInvoker = null;
+    this.restoreFocus(invoker);
+  }
+
+  private restoreDialogFocus(): void {
+    const invoker = this.dialogInvoker;
+    this.dialogInvoker = null;
+    this.restoreFocus(invoker);
   }
 
   private focusedElement(): HTMLElement | null {
@@ -1170,12 +1321,11 @@ export class CedarEmbeddableValueConstraintDesignerElementComponent {
     else this.patchDraft({ exclude: { ...this.draft().exclude, intersections: groups } });
   }
 
-  addIntersectionGroup(): void {
+  addIntersectionGroup(invoker?: HTMLElement | null): void {
     if (this.locked()) return;
-    const groups = [...this.draft().intersections, { of: [] }];
-    this.patchIntersections('include', groups);
-    this.newGroup = groups.length - 1;
-    this.openTermDialog({ scope: 'include', group: groups.length - 1 });
+    const nextIndex = this.draft().intersections.length;
+    this.newGroup = nextIndex;
+    this.openTermDialog({ scope: 'include', group: nextIndex }, invoker);
   }
 
   removeIntersectionGroup(scope: CompositionScope, index: number): void {
@@ -1208,6 +1358,65 @@ export class CedarEmbeddableValueConstraintDesignerElementComponent {
     }
   }
 
+  /**
+   * The labelled source and release of one excluded term, in the active language. The Remove control
+   * reads the same facts, so each of two exclusions sharing a label names its own.
+   */
+  private excludedTermView(term: ControlledTermConfig): ExcludedTermView {
+    const t = (key: string) => this.localizer.t(key);
+    const source = excludedTermSource(term);
+    const details: ExcludedTermDetail[] = [];
+    const add = (key: string, value: string, kind: ExcludedTermDetail['kind'] = 'text') =>
+      details.push({ label: t(key), value, kind });
+    if (source.termIri) add('valueConstraint.terms.iri', source.termIri, 'literal');
+    // Acronym, then system, as the constraint table writes a source.
+    add('history.source', source.acronym ? `${source.acronym} · ${source.system}` : source.system);
+    if (source.ontologyName) add('table.ontology', source.ontologyName);
+    if (source.sourceIri) add('detail.ontologyIri', source.sourceIri, 'literal');
+    if (term.sourceSystem === 'bioportal-current') {
+      add('history.release', t('common.unversioned'));
+    } else if (source.release) {
+      add('history.release', source.release.declaredVersion ?? t('common.pinned'));
+      if (source.release.effectiveDate) add('history.effectiveDate', source.release.effectiveDate);
+      add('history.contentHash', source.release.id, 'literal');
+    } else {
+      add('history.release', t('common.latest'), 'latest');
+    }
+    const name = [constraintLabel(term), ...details.map((detail) => `${detail.label}: ${detail.value}`)].join(', ');
+    return { details, removeLabel: this.localizer.t('valueConstraint.composition.removeItem', { name }) };
+  }
+
+  /** The terms, their pinned releases, stored facts and Remove names, as one constraint table takes them. */
+  private excludedTermTable(terms: readonly ControlledTermConfig[]): ExcludedTermTable {
+    const views = terms.map((term) => this.excludedTermView(term));
+    return {
+      set: { constraints: [...terms], actions: [] },
+      versions: terms.map((term) => term.version),
+      details: views.map((view) => view.details),
+      removeLabels: views.map((view) => view.removeLabel),
+    };
+  }
+
+  /** Splits a group's operands into runs, so consecutive terms share a table and the order stays the group's. */
+  private excludedOperandRuns(group: IntersectionGroupDraft): ExcludedOperandRun[] {
+    const runs: ExcludedOperandRun[] = [];
+    let terms: ControlledTermConfig[] = [];
+    const closeTerms = () => {
+      if (terms.length) runs.push({ kind: 'terms', table: this.excludedTermTable(terms) });
+      terms = [];
+    };
+    for (const operand of group.of) {
+      if (operand.kind === 'term') {
+        terms.push(operand.term);
+      } else {
+        closeTerms();
+        runs.push({ kind: 'reference', reference: operand.reference });
+      }
+    }
+    closeTerms();
+    return runs;
+  }
+
   removeExcludedTerm(index: number): void {
     if (this.locked()) return;
     const exclude = this.draft().exclude;
@@ -1218,8 +1427,9 @@ export class CedarEmbeddableValueConstraintDesignerElementComponent {
     this.excludeExpanded.set((event.target as HTMLDetailsElement).open);
   }
 
-  openReferenceDialog(target: CompositionTarget): void {
+  openReferenceDialog(target: CompositionTarget, invoker?: HTMLElement | null): void {
     if (this.locked()) return;
+    this.dialogInvoker = invoker ?? this.focusedElement();
     this.referenceQuery.set('');
     this.referenceResults.set([]);
     this.referenceSearchState.set('idle');
@@ -1232,16 +1442,18 @@ export class CedarEmbeddableValueConstraintDesignerElementComponent {
   closeReferenceDialog(): void {
     this.referenceSearchRun++;
     this.referenceTarget.set(null);
+    this.restoreDialogFocus();
   }
 
   /** Why a search result cannot be referenced from the open dialog's target, or null when it can. */
   private unavailableReason(summary: CevcdValueConstraintSummary): UnavailableReason | null {
     const target = this.referenceTarget();
     const selfId = this.draft().id;
-    if (selfId !== null && summary.id === selfId) return 'selfReference';
+    const trimmed = { id: summary.id.trim(), version: summary.version.trim() };
+    if (selfId !== null && trimmed.id === selfId) return 'selfReference';
     if (summary.status !== 'bibo:published') return 'notPublished';
     if (summary.datatype !== 'iri') return 'notCoded';
-    if (target && this.referencesAt(target).some((entry) => referenceKey(entry) === referenceKey(summary))) {
+    if (target && this.referencesAt(target).some((entry) => referenceKey(entry) === referenceKey(trimmed))) {
       return 'duplicate';
     }
     return null;
@@ -1274,8 +1486,8 @@ export class CedarEmbeddableValueConstraintDesignerElementComponent {
     if (candidate.unavailable !== null) return;
     const { id, version, name, description, status } = candidate.summary;
     this.addReference({
-      id,
-      version,
+      id: id.trim(),
+      version: version.trim(),
       ...(name?.trim() ? { name: name.trim() } : {}),
       ...(description?.trim() ? { description: description.trim() } : {}),
       ...(status ? { status } : {}),
@@ -1290,9 +1502,14 @@ export class CedarEmbeddableValueConstraintDesignerElementComponent {
   addReference(reference: ValueConstraintReferenceDraft): boolean {
     const target = this.referenceTarget();
     if (this.locked() || target === null) return false;
+    const normalized: ValueConstraintReferenceDraft = {
+      ...reference,
+      id: reference.id.trim(),
+      version: reference.version.trim(),
+    };
     const error =
-      referenceError(reference, this.draft().id) ??
-      (this.referencesAt(target).some((entry) => referenceKey(entry) === referenceKey(reference))
+      referenceError(normalized, this.draft().id) ??
+      (this.referencesAt(target).some((entry) => referenceKey(entry) === referenceKey(normalized))
         ? 'valueConstraint.composition.errors.duplicate'
         : null);
     if (error) {
@@ -1304,13 +1521,13 @@ export class CedarEmbeddableValueConstraintDesignerElementComponent {
       this.patchIntersections(
         target.scope,
         this.intersectionsOf(target.scope).map((group, i) =>
-          i === target.group ? { of: [...group.of, { kind: 'reference', reference }] } : group,
+          i === target.group ? { of: [...group.of, { kind: 'reference', reference: normalized }] } : group,
         ),
       );
     } else if (target.scope === 'include') {
-      this.patchDraft({ references: [...current.references, reference] });
+      this.patchDraft({ references: [...current.references, normalized] });
     } else {
-      this.patchDraft({ exclude: { ...current.exclude, references: [...current.exclude.references, reference] } });
+      this.patchDraft({ exclude: { ...current.exclude, references: [...current.exclude.references, normalized] } });
     }
     this.controlledTermsTouched.set(true);
     if (target.group === this.newGroup) this.newGroup = null;
@@ -1318,8 +1535,9 @@ export class CedarEmbeddableValueConstraintDesignerElementComponent {
     return true;
   }
 
-  openTermDialog(target: CompositionTarget): void {
+  openTermDialog(target: CompositionTarget, invoker?: HTMLElement | null): void {
     if (this.locked()) return;
+    this.dialogInvoker = invoker ?? this.focusedElement();
     const terms: ControlledTermConfig[] =
       target.group !== null
         ? (this.intersectionsOf(target.scope)[target.group]?.of ?? []).flatMap((operand) =>
@@ -1332,14 +1550,11 @@ export class CedarEmbeddableValueConstraintDesignerElementComponent {
     this.termTarget.set(target);
   }
 
-  /** Closes the term dialog. A group just added that still has no operands leaves with it. */
+  /** Closes the term dialog without creating an empty intersection group. */
   closeTermDialog(): void {
-    const added = this.newGroup;
     this.newGroup = null;
     this.termTarget.set(null);
-    if (added !== null && this.draft().intersections[added]?.of.length === 0) {
-      this.removeIntersectionGroup('include', added);
-    }
+    this.restoreDialogFocus();
   }
 
   /** Replaces the terms the term dialog's target holds with the ones the author chose. */
@@ -1353,19 +1568,27 @@ export class CedarEmbeddableValueConstraintDesignerElementComponent {
       return rest;
     });
     if (target.group !== null) {
-      this.patchIntersections(
-        target.scope,
-        this.intersectionsOf(target.scope).map((group, i) =>
-          i === target.group
-            ? {
-                of: [
-                  ...terms.map((term) => ({ kind: 'term' as const, term })),
-                  ...group.of.filter((operand) => operand.kind === 'reference'),
-                ],
-              }
-            : group,
-        ),
-      );
+      const existing = this.intersectionsOf(target.scope);
+      if (target.group === this.newGroup && target.group >= existing.length) {
+        this.patchIntersections(target.scope, [
+          ...existing,
+          { of: terms.map((term) => ({ kind: 'term' as const, term })) },
+        ]);
+      } else {
+        this.patchIntersections(
+          target.scope,
+          existing.map((group, i) =>
+            i === target.group
+              ? {
+                  of: [
+                    ...terms.map((term) => ({ kind: 'term' as const, term })),
+                    ...group.of.filter((operand) => operand.kind === 'reference'),
+                  ],
+                }
+              : group,
+          ),
+        );
+      }
     } else if (target.scope === 'exclude') {
       this.patchDraft({ exclude: { ...this.draft().exclude, terms } });
     } else {
@@ -1374,16 +1597,23 @@ export class CedarEmbeddableValueConstraintDesignerElementComponent {
     this.controlledTermsTouched.set(true);
     this.newGroup = null;
     this.termTarget.set(null);
+    this.restoreDialogFocus();
   }
 
   private closeCompositionDialogs(): void {
     this.newGroup = null;
+    this.dialogInvoker = null;
     this.referenceSearchRun++;
     this.referenceTarget.set(null);
     this.termTarget.set(null);
   }
 
-  onNumberInput(field: 'minLength' | 'maxLength' | 'decimalPlaces', raw: string): void {
+  onNumberInput(field: 'minLength' | 'maxLength' | 'decimalPlaces', source: HTMLInputElement | string): void {
+    if (typeof source !== 'string' && source.validity?.badInput) {
+      this.patchDraft({ [field]: Number.NaN });
+      return;
+    }
+    const raw = typeof source === 'string' ? source : source.value;
     const trimmed = raw.trim();
     if (trimmed === '') {
       this.patchDraft({ [field]: null });
@@ -1441,6 +1671,7 @@ export class CedarEmbeddableValueConstraintDesignerElementComponent {
 
   setDurationDraft(bound: 'minValue' | 'maxValue', draft: string | null): void {
     if (this.locked()) return;
+    if (draft !== null) this.hostFindings.set([]);
     this.durationDrafts.update((current) => {
       const next = { ...current };
       if (draft === null) delete next[bound];
@@ -1479,63 +1710,5 @@ export class CedarEmbeddableValueConstraintDesignerElementComponent {
       },
       { injector: this.injector },
     );
-  }
-
-  async copyExport(): Promise<void> {
-    const text = this.serializedExport();
-    if (!text || typeof navigator === 'undefined' || !navigator.clipboard) return;
-    try {
-      await navigator.clipboard.writeText(text);
-      this.copyNotice.set(this.localizer.t('valueConstraint.exchange.copied'));
-      setTimeout(() => this.copyNotice.set(null), 2000);
-    } catch {
-      this.copyNotice.set(null);
-    }
-  }
-
-  downloadExport(): void {
-    const text = this.serializedExport();
-    if (!text) return;
-    const ext = this.exchangeFormat() === 'yaml' ? 'yaml' : 'json';
-    const mime = ext === 'yaml' ? 'application/yaml' : 'application/json';
-    const safeName = (this.draft().name.trim() || 'value-constraint').replace(/[^a-zA-Z0-9._-]+/g, '-');
-    const blob = new Blob([text], { type: mime });
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement('a');
-    link.href = url;
-    link.download = `${safeName}.${ext}`;
-    link.click();
-    URL.revokeObjectURL(url);
-  }
-
-  applyImport(): void {
-    if (this.locked()) return;
-    const raw = this.importText().trim();
-    if (!raw) return;
-    try {
-      const parsed = readValueConstraint(raw);
-      // Preserve current resource identity & lifecycle when importing rules into an existing draft.
-      const current = this.draft();
-      this.draft.set({
-        ...parsed,
-        id: current.id,
-        version: current.version,
-        status: current.status,
-        previousVersion: current.previousVersion,
-        createdOn: current.createdOn,
-        createdBy: current.createdBy,
-        lastUpdatedOn: current.lastUpdatedOn,
-        modifiedBy: current.modifiedBy,
-      });
-      this.durationDrafts.set({});
-      this.invalidTermSet.set(null);
-      this.importError.set(null);
-      this.importText.set('');
-      this.closeCompositionDialogs();
-      this.excludeExpanded.set(draftExcludes(parsed));
-      this.activeTab.set('rules');
-    } catch (error: unknown) {
-      this.importError.set(error instanceof Error ? error.message : String(error));
-    }
   }
 }

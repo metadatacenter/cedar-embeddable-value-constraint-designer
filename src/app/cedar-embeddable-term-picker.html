@@ -6,8 +6,9 @@
   <select [value]="scopeIndex()" (change)="scopeIndex.set(numberOf($event))">
     @for (source of safeSources(); track $index) {
     <option [value]="$index">
-      {{ sourceSystemLabel(source.sourceSystem) }} · {{ source.sourceAcronym }} · {{ source.version === 'latest' ?
-      ('common.latest' | translate) : source.version?.id || ('common.latest' | translate) }}
+      {{ sourceSystemLabel(source.sourceSystem) }} · {{ source.sourceAcronym }} · {{ isUnversioned(source.sourceSystem)
+      ? ('common.unversioned' | translate) : source.version === 'latest' ? ('common.latest' | translate) :
+      source.version?.id || ('common.latest' | translate) }}
     </option>
     }
   </select>
@@ -41,7 +42,11 @@
 }
 <cetp-font-registrar />
 
-<ng-template #stepper let-acronym>
+<ng-template #stepper let-acronym let-system="system">
+  @if (isUnversioned(system)) {
+  <span class="version" [title]="'common.currentTerms' | translate">{{ 'common.unversioned' | translate }}</span>
+  <span class="of"></span>
+  } @else {
   <!--
     The version the row is reading, and the way to every other. There are no step arrows: a glyph
     that moves an ontology one release without saying which release it reached asked an author to
@@ -75,7 +80,7 @@
   </button>
   } @else {
   <span class="of"></span>
-  }
+  } }
 </ng-template>
 
 <ng-template #detail let-hit>
@@ -88,7 +93,9 @@
     <dl class="detail">
       @if (hit.type === 'ontology' || hit.type === 'valueSet') {
       <dt>{{ (hit.type === 'ontology' ? 'detail.ontologyIri' : 'detail.valueSetIri') | translate }}</dt>
-      <dd class="iri" [title]="termIriOf(hit)">{{ hit.type === 'ontology' ? sourceIriOf(hit) : termIriOf(hit) }}</dd>
+      <dd class="iri" [title]="hit.type === 'ontology' ? sourceIriOf(hit) : termIriOf(hit)">
+        {{ hit.type === 'ontology' ? sourceIriOf(hit) : termIriOf(hit) }}
+      </dd>
       } @if (hit.type === 'class' || hit.type === 'branch') {
       <!--
           Unlabelled on screen, unlike the sections around it: a tree of terms under the row it
@@ -354,7 +361,9 @@
           @if (branch) {
           <span class="meta inline" [title]="row.descendantsText">{{ row.descendantsText }}</span>
           }
-          <ng-container *ngTemplateOutlet="stepper; context: { $implicit: row.hit.sourceAcronym }" />
+          <ng-container
+            *ngTemplateOutlet="stepper; context: { $implicit: row.hit.sourceAcronym, system: row.hit.sourceSystem }"
+          />
         </div>
         @if (historyFor() === row.hit.sourceAcronym) {
         <ng-container *ngTemplateOutlet="history; context: { $implicit: row.hit }" />
@@ -435,9 +444,17 @@
       <p class="about" [title]="sourceLine(chosen.source)">
         <span class="who">{{ sourceLine(chosen.source) }}</span>
       </p>
+      @if (isUnversioned(chosen.source.sourceSystem)) {
+      <p role="status">
+        {{ 'common.currentTerms' | translate }} {{ (chosen.source.sourceAcronym === 'GAZ' ? 'common.gazCoverage' :
+        'common.hhearCoverage') | translate }}
+      </p>
+      }
       <p class="selection-release">
         @if (authorityOf(chosen.source); as from) { <span class="release-part meta inline dim from">{{ from }}</span> }
-        @if (chosen.pinned) { @if (chosen.version) {
+        @if (isUnversioned(chosen.source.sourceSystem)) {
+        <strong>{{ 'common.unversioned' | translate }}</strong>
+        } @else if (chosen.pinned) { @if (chosen.version) {
         <span class="release-part meta inline">{{ chosen.version }}</span> } @if (chosen.effectiveDate &&
         chosen.effectiveDate !== chosen.version) {
         <span class="release-part meta inline">{{ chosen.effectiveDate }}</span> } @if (!chosen.version &&
@@ -517,7 +534,8 @@
       <span class="chip within" [title]="constraintUri(constraint)"
         ><span class="kind">{{ constraintKind(constraint) | translate }}</span> {{ constraintLabel(constraint) }}
         <span class="source"
-          >· {{ constraintAcronym(constraint) }}@if (constraint.version; as version) { · {{ version.declaredVersion ??
+          >· {{ constraintAcronym(constraint) }}@if (isUnversioned(constraint.sourceSystem)) { · {{ 'common.unversioned'
+          | translate }} } @else if (constraint.version; as version) { · {{ version.declaredVersion ??
           shortHash(version.id) }} }</span
         ></span
       >
@@ -527,7 +545,10 @@
     <div class="narrowing">
       <span class="meta inline">{{ 'narrowing.searchingOnly' | translate }}</span>
       @for (source of effectiveSources(); track $index) {
-      <span class="chip">{{ source.sourceAcronym }}</span>
+      <span class="chip"
+        >{{ source.sourceAcronym }}@if (isUnversioned(source.sourceSystem)) { · {{ 'common.unversioned' | translate }}
+        }</span
+      >
       }
     </div>
     } @else {
@@ -846,7 +867,7 @@
     <p class="empty">{{ 'results.noBranches' | translate }}</p>
     } } } @case ('ontology') { @if (ontologyRows().length) {
     <ul class="hits" [style.--_cetp-grid-rows]="gridRowsOf(ontologies())">
-      @for (row of ontologyRows(); track row.sourceKey) {
+      @for (row of ontologyRows(); track row.sourceKey + '\u0000' + $index) {
       <li
         class="hit"
         [style.--_cetp-grid-rows]="
@@ -886,7 +907,9 @@
             }
           </button>
           <span class="meta inline">{{ row.countText }}</span>
-          <ng-container *ngTemplateOutlet="stepper; context: { $implicit: row.hit.sourceAcronym }" />
+          <ng-container
+            *ngTemplateOutlet="stepper; context: { $implicit: row.hit.sourceAcronym, system: row.hit.sourceSystem }"
+          />
         </div>
         @if (historyFor() === row.hit.sourceAcronym) {
         <ng-container *ngTemplateOutlet="history; context: { $implicit: row.hit }" />
@@ -917,7 +940,7 @@
       @if (expanded() === group.label) {
       <div class="children properties">
         <ul class="hits">
-          @for (hit of group.hits; track keyOf(hit)) { @let hitKey = keyOf(hit);
+          @for (hit of group.hits; track keyOf(hit) + '\u0000' + $index) { @let hitKey = keyOf(hit);
           <li class="hit">
             <!-- eslint-disable-next-line @angular-eslint/template/click-events-have-key-events, @angular-eslint/template/interactive-supports-focus -- the row's name is its keyboard route, and a click on the row does what a click on the name does -->
             <div
@@ -1016,7 +1039,9 @@
             }
           </button>
           <span class="meta inline">{{ row.valuesText }}</span>
-          <ng-container *ngTemplateOutlet="stepper; context: { $implicit: row.hit.sourceAcronym }" />
+          <ng-container
+            *ngTemplateOutlet="stepper; context: { $implicit: row.hit.sourceAcronym, system: row.hit.sourceSystem }"
+          />
         </div>
         @if (historyFor() === row.hit.sourceAcronym) {
         <ng-container *ngTemplateOutlet="history; context: { $implicit: row.hit }" />

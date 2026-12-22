@@ -1,9 +1,10 @@
 <section
   class="constraint-set"
   [class.constraint-set--readonly]="readOnly()"
-  [attr.aria-label]="'table.label' | translate"
+  [class.constraint-set--embedded]="embedded()"
+  [attr.aria-label]="embedded() ? null : ('table.label' | translate)"
 >
-  @if (!readOnly()) {
+  @if (!readOnly() && !embedded()) {
   <h2>{{ 'table.heading' | translate }}</h2>
   } @let obsolete = obsoleteConstraints(); @if (obsolete.length && inactivePolicy()) {
   <div class="obsolete-warning" role="status">
@@ -27,8 +28,8 @@
       </tr>
     </thead>
     <tbody>
-      @for (c of set().constraints; track rowKey(c); let i = $index) { @let key = rowKey(c); @let expanded =
-      expandedRows().has(key);
+      @for (entry of keyedRows(); track entry.key; let i = $index) { @let c = entry.row; @let key = entry.key; @let
+      expanded = expandedRows().has(key);
       <tr>
         <td>
           <button
@@ -37,7 +38,7 @@
             class="constraint-toggle"
             (keydown.escape)="collapse($event, key, toggle)"
             [attr.aria-expanded]="expanded"
-            [attr.aria-controls]="'constraint-details-' + key"
+            [attr.aria-controls]="'constraint-details-' + tableId + '-' + key"
             (click)="toggleDetails(key)"
           >
             <cetp-icon name="chevron-down" size="small" aria-hidden="true" />
@@ -51,8 +52,10 @@
         <td>
           <div class="source-release">
             {{ constraintAcronym(c) }}<small>
-              · {{ sourceSystemLabel(c.sourceSystem) }} · @if (c.version?.id) { {{ c.version.declaredVersion ||
-              c.version.effectiveDate || localizer.t('common.pinned') }} } @else {
+              · {{ sourceSystemLabel(c.sourceSystem) }} · @if (isUnversioned(c.sourceSystem)) {
+              <strong>{{ localizer.t('common.unversioned') }}</strong>
+              } @else if (c.version?.id) { {{ c.version.declaredVersion || c.version.effectiveDate ||
+              localizer.t('common.pinned') }} } @else {
               <em>{{ localizer.t('common.latest') }}</em> } @if (versions()[i]?.id; as hash) { ·
               <code class="hash" [title]="hash">{{ shortHash(hash) }}</code> } @if (exclusionsOf(c).length; as
               excludedCount) { · {{ localizer.plural('table.excludedCount', excludedCount) }} }
@@ -64,7 +67,7 @@
           <button
             type="button"
             (click)="removeConstraint(i)"
-            [attr.aria-label]="localizer.t('table.removeConstraint', { number: i + 1 })"
+            [attr.aria-label]="removeLabels()[i] ?? localizer.t('table.removeConstraint', { number: i + 1 })"
             [title]="localizer.t('table.removeConstraintTitle')"
           >
             <cetp-icon name="delete" />
@@ -76,18 +79,34 @@
         (keydown.escape)="collapse($event, key, toggle)"
         class="constraint-details"
         [hidden]="!expanded"
-        [id]="'constraint-details-' + key"
+        [id]="'constraint-details-' + tableId + '-' + key"
       >
         <td [attr.colspan]="readOnly() ? 2 : 3">
           <div class="details-content">
-            @if (expanded) {
+            @if (expanded && isUnversioned(c.sourceSystem)) {
+            <p>
+              {{ localizer.t('common.currentTerms') }} {{ constraintAcronym(c) === 'GAZ' ?
+              localizer.t('common.gazCoverage') : localizer.t('common.hhearCoverage') }}
+            </p>
+            } @if (expanded) { @if (storedDetails(); as stored) {
+            <dl class="stored-details">
+              @for (detail of stored[i]; track $index) {
+              <dt>{{ detail.label }}</dt>
+              <dd [class.stored-literal]="detail.kind === 'literal'">
+                @if (detail.kind === 'latest') {
+                <em>{{ detail.value }}</em>
+                } @else { {{ detail.value }} }
+              </dd>
+              }
+            </dl>
+            } @else {
             <dl
               [cetpMetadata]="c.sourceType === 'ontology-term' || c.sourceType === 'ontology-branch' ? constraintUri(c) : ''"
               [acronym]="constraintAcronym(c)"
               [system]="c.sourceSystem"
               [releaseId]="c.version?.id || versions()[i]?.id"
               [endpoint]="endpoint()"
-              (resolved)="noteResolved($event)"
+              (resolved)="noteResolved(c, i, $event)"
               #metadata="cetpMetadata"
             >
               @let resolved = metadata.result(); @let release = resolved?.version;
@@ -98,7 +117,9 @@
               <dd>{{ sourceSystemLabel(c.sourceSystem) }}</dd>
               <dt>{{ localizer.t('history.release') }}</dt>
               <dd>
-                @if (c.version?.id) { {{ c.version?.declaredVersion || release?.declaredVersion ||
+                @if (isUnversioned(c.sourceSystem)) {
+                <strong>{{ localizer.t('common.unversioned') }}</strong>
+                } @else if (c.version?.id) { {{ c.version?.declaredVersion || release?.declaredVersion ||
                 localizer.t('table.notRecorded') }} } @else {
                 <em>{{ localizer.t('common.latest') }}</em>
                 @if (versions()[i]?.declaredVersion || release?.declaredVersion; as label) { · {{ label }} } }
@@ -174,7 +195,7 @@
               <dd class="exclusions-editor">
                 @let exclusions = exclusionsOf(c); @if (exclusions.length) {
                 <ul class="exclusion-list">
-                  @for (iri of exclusions; track iri) {
+                  @for (iri of exclusions; track iri + '\u0000' + $index) {
                   <li class="exclusion-chip">
                     <code class="exclusion-iri" [title]="iri">{{ iri }}</code>
                     @if (!readOnly()) {
@@ -215,7 +236,7 @@
               </dd>
               }
             </dl>
-            }
+            } }
           </div>
         </td>
       </tr>

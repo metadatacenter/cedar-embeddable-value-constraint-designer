@@ -15,6 +15,7 @@ import {
 } from '@angular/core';
 import { PROPERTY_CHILD_PAGE, TerminologyClient } from './terminology-client';
 import { PropertyHit, PropertyHierarchy, PropertySummary, VersionInfo } from './search-types';
+import { focusLost } from './focus-lost';
 
 @Component({
   imports: [Icon, TranslatePipe],
@@ -46,7 +47,7 @@ import { PropertyHit, PropertyHierarchy, PropertySummary, VersionInfo } from './
             [attr.aria-label]="'property.releases' | translate"
             (keydown.escape)="closeReleases($event)"
           >
-            @for (version of versions(); track version.id) {
+            @for (version of versions(); track $index + ':' + (version.id ?? '')) {
               <button
                 type="button"
                 class="release"
@@ -77,7 +78,7 @@ import { PropertyHit, PropertyHierarchy, PropertySummary, VersionInfo } from './
         @let parents = tree.selected.property.parents.length;
         <div class="hierarchy-choice">
           <ol class="tree" [attr.aria-label]="'property.hierarchy' | translate">
-            @for (iri of tree.selected.property.parents; track iri; let i = $index) {
+            @for (iri of tree.selected.property.parents; track $index + ':' + iri; let i = $index) {
               <li
                 class="node"
                 [style.--_cetp-tree-depth]="0"
@@ -112,7 +113,7 @@ import { PropertyHit, PropertyHierarchy, PropertySummary, VersionInfo } from './
                 tree.selected.property.label
               }}</span>
             </li>
-            @for (child of tree.children; track child.iri; let i = $index) {
+            @for (child of tree.children; track $index + ':' + child.iri; let i = $index) {
               <li
                 class="node"
                 [style.--_cetp-tree-depth]="parents ? 2 : 1"
@@ -225,6 +226,7 @@ export class PropertyDetailComponent {
    * since, it goes to the property the detail is now about.
    */
   protected async navigate(property: Pick<PropertySummary, 'iri' | 'label' | 'kind' | 'obsolete'>): Promise<void> {
+    this.showReleases.set(false);
     const completed = await this.read({
       ...this.current(),
       termIri: property.iri,
@@ -236,7 +238,7 @@ export class PropertyDetailComponent {
     if (!completed || this.current().termIri !== property.iri) return;
     afterNextRender(
       () => {
-        if (document.activeElement !== null && document.activeElement !== document.body) return;
+        if (!focusLost(this.host.nativeElement)) return;
         this.host.nativeElement.querySelector<HTMLElement>('.node.self > .term')?.focus();
       },
       { injector: this.injector },
@@ -274,8 +276,7 @@ export class PropertyDetailComponent {
     afterNextRender(
       () => {
         const detail = this.host.nativeElement;
-        const focused = (detail.getRootNode() as Document | ShadowRoot).activeElement;
-        if (focused !== null && focused !== document.body) return;
+        if (!focusLost(detail)) return;
         const more = detail.querySelector<HTMLElement>('.more button');
         const arrived = detail.querySelectorAll<HTMLElement>('.node.self ~ .node button.term')[shown];
         (more ?? arrived)?.focus();
@@ -303,20 +304,18 @@ export class PropertyDetailComponent {
         obsolete: result.selected.property.obsolete,
       };
       this.current.set(selected);
-      this.hierarchy.update((previous) => {
-        const existing = offset ? (previous?.children ?? []) : [];
-        const seen = new Set(existing.map((child) => child.iri));
-        const added = result.children.filter((child) => {
-          if (seen.has(child.iri)) return false;
-          seen.add(child.iri);
-          return true;
-        });
-        return {
-          ...result,
-          children: [...existing, ...added],
-        };
+      const existing = offset ? (this.hierarchy()?.children ?? []) : [];
+      const seen = new Set(existing.map((child) => child.iri));
+      const added = result.children.filter((child) => {
+        if (seen.has(child.iri)) return false;
+        seen.add(child.iri);
+        return true;
       });
-      this.more.set(result.children.length >= PROPERTY_CHILD_PAGE);
+      this.hierarchy.set({
+        ...result,
+        children: [...existing, ...added],
+      });
+      this.more.set(added.length > 0 && result.children.length >= PROPERTY_CHILD_PAGE);
       this.focused.emit(selected);
       return true;
     } catch (error) {

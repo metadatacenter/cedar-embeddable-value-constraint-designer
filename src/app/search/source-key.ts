@@ -33,7 +33,13 @@ export function providerLabel(name: string): string {
   return name.trim().toLowerCase() === DEFAULT_SOURCE_SYSTEM ? 'BioPortal' : name;
 }
 
+/** The distribution key survives publication and model round trips even without a release. */
+export function isUnversioned(system?: string | null): boolean {
+  return systemOf(system) === 'bioportal-current';
+}
+
 export function sourceSystemLabel(system?: string | null): string {
+  if (isUnversioned(system)) return 'BioPortal';
   return providerLabel(system?.trim() || DEFAULT_SOURCE_SYSTEM);
 }
 

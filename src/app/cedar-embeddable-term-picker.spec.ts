@@ -1257,9 +1257,7 @@ describe('CedarEmbeddableTermPicker', () => {
     fixture.componentInstance.selected.subscribe(single);
     const picker = fixture.componentInstance as unknown as {
       choose(hit: unknown): void;
-      editConstraint(i: number): void;
       removeConstraint(i: number): void;
-      moveConstraint(i: number, offset: number): void;
       applyConstraints(): void;
       draft(): typeof seed;
     };
@@ -1272,20 +1270,7 @@ describe('CedarEmbeddableTermPicker', () => {
       termBaseLabel: 'Root',
     });
     expect(picker.draft().constraints).toHaveLength(3);
-    picker.moveConstraint(1, -1);
-    expect(picker.draft().constraints[1]).toEqual(seed.constraints[0]);
-    picker.moveConstraint(0, 1);
     expect(picker.draft().constraints[0]).toEqual(seed.constraints[0]);
-    picker.editConstraint(1);
-    picker.choose({
-      type: 'valueSet',
-      sourceAcronym: 'VS',
-      sourceSystem: 'bioportal',
-      termBaseIri: 'urn:vs',
-      termBaseLabel: 'Set',
-    });
-    expect(picker.draft().constraints[0]).toEqual(seed.constraints[0]);
-    picker.moveConstraint(2, -1);
     picker.removeConstraint(2);
     expect(picker.draft().constraints).toHaveLength(2);
     expect(picker.draft().actions).toEqual([action]);
@@ -1394,32 +1379,30 @@ describe('CedarEmbeddableTermPicker', () => {
           searchDepth: 0,
         },
       ],
-      actions: [],
+      actions: [
+        {
+          action: 'delete' as const,
+          termUri: 'urn:term',
+          sourceUri: 'urn:root',
+          source: 'NCIT',
+          type: 'OntologyClass' as const,
+        },
+        {
+          action: 'delete' as const,
+          termUri: 'urn:another',
+          sourceUri: 'urn:root',
+          source: 'NCIT',
+          type: 'OntologyClass' as const,
+        },
+      ],
     };
     fixture.componentRef.setInput('selectionMode', 'constraints');
     fixture.componentRef.setInput('constraintSet', seed);
     await fixture.whenStable();
     const picker = fixture.componentInstance as unknown as {
-      choose(hit: unknown): void;
-      actionMode: { set(value: string): void };
       removeAction(i: number): void;
       draft(): { constraints: unknown[]; actions: unknown[] };
     };
-    const term = {
-      type: 'class',
-      sourceSystem: 'bioportal',
-      sourceAcronym: 'NCIT',
-      termIri: 'urn:term',
-      termLabel: 'Term',
-    };
-    picker.actionMode.set('delete');
-    picker.choose(term);
-    picker.actionMode.set('delete');
-    picker.choose({ ...term, termIri: 'urn:another' });
-    expect(picker.draft().actions).toEqual([
-      { action: 'delete', termUri: 'urn:term', sourceUri: 'urn:root', source: 'NCIT', type: 'OntologyClass' },
-      { action: 'delete', termUri: 'urn:another', sourceUri: 'urn:root', source: 'NCIT', type: 'OntologyClass' },
-    ]);
     picker.removeAction(0);
     expect(picker.draft().actions).toEqual([
       { action: 'delete', termUri: 'urn:another', sourceUri: 'urn:root', source: 'NCIT', type: 'OntologyClass' },
@@ -1468,12 +1451,9 @@ describe('CedarEmbeddableTermPicker', () => {
     expect(picker['selectionError']()).toContain('already in the table');
     picker['choose']({ ...term, sourceAcronym: 'BERO' });
     expect(picker['draft']().constraints).toHaveLength(2);
-    picker['editing'].set(1);
-    picker['choose'](term);
-    expect(picker['draft']().constraints[1]).toMatchObject({ ontologyId: 'BERO' });
-    picker['editing'].set(0);
     picker['choose'](term);
     expect(picker['draft']().constraints).toHaveLength(2);
+    expect(picker['draft']().constraints[1]).toMatchObject({ ontologyId: 'BERO' });
     picker['pinned'].set(new Map([['NCIT', { id: 'another-release' }]]));
     // A pinned term must first be verified in that release.
     picker['hierarchies'].set(
@@ -2011,6 +1991,244 @@ describe('CedarEmbeddableTermPicker', () => {
     expect(
       (fixture.componentInstance['draft']().constraints[0] as { exclusions?: string[] }).exclusions,
     ).toBeUndefined();
+  });
+
+  it('suppresses searches, closes narrowing, and leaves Escape uncancelled in read-only mode', async () => {
+    vi.useFakeTimers();
+    try {
+      const fixture = createPicker();
+      const searchSpy = vi.spyOn(client, 'search');
+      fixture.componentRef.setInput('query', 'melanoma');
+      fixture.componentRef.setInput('readOnly', true);
+      fixture.detectChanges();
+      await vi.advanceTimersByTimeAsync(1000);
+      expect(searchSpy).not.toHaveBeenCalled();
+
+      const cancelled = vi.fn();
+      fixture.componentInstance.cancelled.subscribe(cancelled);
+      const escape = new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true });
+      fixture.nativeElement.dispatchEvent(escape);
+      expect(cancelled).not.toHaveBeenCalled();
+      expect(escape.defaultPrevented).toBe(false);
+
+      // Switching back to editable and opening narrowing, then returning to readOnly closes narrowing.
+      fixture.componentRef.setInput('readOnly', false);
+      fixture.detectChanges();
+      fixture.componentInstance['choosingNarrowing'].set(true);
+      fixture.componentRef.setInput('readOnly', true);
+      fixture.detectChanges();
+      expect(fixture.componentInstance['choosingNarrowing']()).toBe(false);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('does not restart an already in-flight candidate ranking when run finishes for the same query', async () => {
+    let finishCandidates!: (response: SearchResponse) => void;
+    let candidateCalls = 0;
+    const fixture = createPicker();
+    vi.spyOn(client, 'search').mockImplementation(async (query: SearchQuery) => {
+      if (query.types?.length === 1 && query.types[0] === 'ontology') {
+        candidateCalls++;
+        return new Promise<SearchResponse>((resolve) => {
+          finishCandidates = resolve;
+        });
+      }
+      return {
+        query: query.query,
+        sources: [],
+        results: { class: { totalCount: 0, countCapped: false, page: 1, pageSize: 25, collection: [] } },
+      };
+    });
+    const picker = fixture.componentInstance;
+    picker['text'].set('melanoma');
+    picker['choosingNarrowing'].set(true);
+    const loading = picker['loadCandidates']();
+    expect(candidateCalls).toBe(1);
+
+    await picker['run']('melanoma');
+    expect(candidateCalls).toBe(1);
+
+    finishCandidates({
+      query: 'melanoma',
+      sources: [],
+      results: { ontology: { totalCount: 0, countCapped: false, page: 1, pageSize: 200, collection: [] } },
+    });
+    await loading;
+  });
+
+  it('does not commit chooseNode after the source release pin changes mid-flight', async () => {
+    let finishHierarchy!: () => void;
+    const pickerFixture = createPicker();
+    const picker = pickerFixture.componentInstance;
+    pickerFixture.componentRef.setInput('selectionMode', 'constraints');
+    pickerFixture.detectChanges();
+    await picker['run']('melanoma');
+
+    const hit = {
+      type: 'class' as const,
+      sourceSystem: 'bioportal',
+      sourceAcronym: 'DOID',
+      termIri: 'urn:root',
+      termLabel: 'Root',
+      termType: 'class' as const,
+      obsolete: false,
+      hasChildren: true,
+      descendantCount: 1,
+    };
+    const row = {
+      key: 'DOID:urn:child',
+      acronym: 'DOID',
+      iri: 'urn:child',
+      label: 'Child',
+      depth: 1,
+      self: false,
+      onSpine: false,
+      hasChildren: false,
+      descendantCount: 0,
+      open: false,
+      loading: false,
+      shown: 0,
+      total: 0,
+      position: 1,
+      setSize: 1,
+    };
+    picker['pinned'].set(new Map([['DOID', { id: 'rev-1' }]]));
+    vi.spyOn(picker as unknown as { readHierarchy(h: unknown): Promise<void> }, 'readHierarchy').mockImplementation(
+      () => new Promise<void>((resolve) => (finishHierarchy = resolve)),
+    );
+
+    picker['chooseNode'](hit, row);
+    // Unpin while the pinned-release verification is in flight.
+    picker['pinned'].set(new Map());
+    finishHierarchy();
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(picker['draft']().constraints).toHaveLength(0);
+  });
+
+  it('scopes obsolete warnings by ontology, release, and endpoint and handles duplicate row references', async () => {
+    const fixture = createPicker();
+    const picker = fixture.componentInstance;
+    const sharedIri = 'http://purl.obolibrary.org/obo/DOID_1909';
+    const pinnedOld = {
+      sourceType: 'ontology-term' as const,
+      sourceId: sharedIri,
+      sourceName: 'Melanoma (old)',
+      ontologyId: 'DOID',
+      sourceSystem: 'bioportal',
+      version: { id: 'rev-1' },
+    };
+    const pinnedNew = {
+      sourceType: 'ontology-term' as const,
+      sourceId: sharedIri,
+      sourceName: 'Melanoma (new)',
+      ontologyId: 'DOID',
+      sourceSystem: 'bioportal',
+      version: { id: 'rev-2' },
+    };
+    const otherOntology = {
+      sourceType: 'ontology-term' as const,
+      sourceId: sharedIri,
+      sourceName: 'Melanoma (MONDO)',
+      ontologyId: 'MONDO',
+      sourceSystem: 'bioportal',
+    };
+    fixture.componentRef.setInput('selectionMode', 'constraints');
+    fixture.componentRef.setInput('constraintSet', {
+      constraints: [pinnedOld, pinnedNew, otherOntology],
+      actions: [],
+    });
+    client.response = {
+      query: 'melanoma',
+      sources: [
+        {
+          served: 'local',
+          pinnable: true,
+          sourceSystem: 'bioportal',
+          sourceAcronym: 'DOID',
+          version: { id: 'rev-2' },
+        },
+      ],
+      results: {
+        class: {
+          totalCount: 1,
+          countCapped: false,
+          page: 1,
+          pageSize: 25,
+          collection: [
+            {
+              type: 'class',
+              sourceSystem: 'bioportal',
+              sourceAcronym: 'DOID',
+              termIri: sharedIri,
+              termLabel: 'Melanoma',
+              termType: 'class',
+              obsolete: true,
+              hasChildren: false,
+              descendantCount: 0,
+            },
+          ],
+        },
+      },
+    };
+    await picker['run']('melanoma');
+    fixture.detectChanges();
+
+    const warning = (fixture.nativeElement.shadowRoot as ShadowRoot).querySelector('.obsolete-warning');
+    expect(warning?.textContent).toContain('Melanoma (new)');
+    expect(warning?.textContent).not.toContain('Melanoma (old)');
+    expect(warning?.textContent).not.toContain('Melanoma (MONDO)');
+
+    // Duplicate object reference [pinnedOld, pinnedOld] renders without NG0955 duplicate track errors.
+    fixture.componentRef.setInput('constraintSet', { constraints: [pinnedOld, pinnedOld], actions: [] });
+    expect(() => fixture.detectChanges()).not.toThrow();
+    const rows = (fixture.nativeElement.shadowRoot as ShadowRoot).querySelectorAll(
+      'cetp-constraint-table tbody button.constraint-toggle',
+    );
+    expect(rows).toHaveLength(2);
+  });
+
+  it('uses the ontology source IRI for the ontology detail title attribute', async () => {
+    const fixture = createPicker();
+    client.response = {
+      query: 'disease',
+      sources: [
+        {
+          served: 'local',
+          pinnable: true,
+          sourceSystem: 'bioportal',
+          sourceAcronym: 'DOID',
+          sourceName: 'Human Disease Ontology',
+          sourceIri: 'http://purl.obolibrary.org/obo/doid.owl',
+        },
+      ],
+      results: {
+        ontology: {
+          totalCount: 1,
+          countCapped: false,
+          page: 1,
+          pageSize: 25,
+          collection: [
+            {
+              type: 'ontology',
+              sourceSystem: 'bioportal',
+              sourceAcronym: 'DOID',
+              termCount: 1000,
+            },
+          ],
+        },
+      },
+    };
+    const picker = fixture.componentInstance;
+    fixture.componentRef.setInput('termTypes', ['ontology']);
+    await picker['run']('disease');
+    picker['mark'](picker['ontologies']()[0]!);
+    fixture.detectChanges();
+
+    const iriCell = (fixture.nativeElement.shadowRoot as ShadowRoot).querySelector('.selection-detail dd.iri');
+    expect(iriCell?.textContent?.trim()).toBe('http://purl.obolibrary.org/obo/doid.owl');
+    expect(iriCell?.getAttribute('title')).toBe('http://purl.obolibrary.org/obo/doid.owl');
   });
 });
 

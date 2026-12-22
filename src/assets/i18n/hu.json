@@ -1,5 +1,9 @@
 {
   "common": {
+    "unversioned": "Verzió nélküli",
+    "currentTerms": "A választható kifejezések közzététel után változhatnak.",
+    "gazCoverage": "Az ágak csak az alosztályokat követik, a földrajzi elhelyezkedést nem.",
+    "hhearCoverage": "A lefedettség részleges. Egyes intézmények és szülőkapcsolatok hiányoznak.",
     "latest": "legújabb",
     "select": "Kiválasztás",
     "reading": "beolvasás…",
@@ -63,7 +67,7 @@
     "findConstraints": "Fogalmak, ágak vagy ontológiák keresése",
     "placeholderDefaultTerm": "Alapértelmezett fogalom keresése",
     "placeholderTerms": "Fogalom keresése",
-    "placeholderConstraints": "Fogalmak, ágak vagy ontológiák keresése",
+    "placeholderConstraints": "Keresés",
     "close": "Bezárás választás nélkül"
   },
   "selection": {
@@ -194,10 +198,8 @@
       "many": "A teljes gyűjteményben való kereséshez legalább {{count}} karakter szükséges. Rövidebb kereséshez szűkítsen egy ontológiára."
     },
     "searchFailed": "A keresés sikertelen.",
-    "actionNeedsTerm": "A művelethez válasszon egy egyedi fogalmat.",
     "typeNotEnabled": "Ez a fogalomtípus nincs engedélyezve.",
     "outsideFieldVocabulary": "A mező szótárából válasszon fogalmat.",
-    "actionNeedsSource": "Ehhez a művelethez forrásazonosítóval rendelkező megkötést válasszon.",
     "alreadyInTable": "Ez a kiválasztás már szerepel a táblázatban.",
     "serverAnswered": "A terminológiai szerver {{status}} állapotkóddal válaszolt.",
     "propertySearchFailed": "A tulajdonságkeresés sikertelen.",
@@ -444,9 +446,6 @@
       "identifier": "Sémaazonosító",
       "language": "Nyelv",
       "languagePlaceholder": "pl. hu"
-    },
-    "exchange": {
-      "copied": "A vágólapra másolva."
     },
     "switchDialog": {
       "title": "Értékmegkötés típusának váltása?",

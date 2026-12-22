@@ -7,7 +7,31 @@
   display: block;
 }
 
+// The picker declares these private properties for the table it hosts. A table hosted elsewhere
+// reads the CEDAR properties its host declares, so both draw the same rows.
+:host(.constraint-table-embedded) {
+  --_cetp-color-primary: var(--cedar-color-primary);
+  --_cetp-color-text: var(--cedar-text-primary);
+  --_cetp-color-muted: var(--cedar-text-muted);
+  --_cetp-color-surface: var(--cedar-surface-subtle);
+  --_cetp-color-border: var(--cedar-border-rule);
+  --_cetp-color-warning: var(--cedar-status-warning-text);
+  --_cetp-font-size: var(--cedar-font-size);
+  --_cetp-font-size-small: var(--cedar-font-size-small);
+  width: 100%;
+  min-width: 0;
+  font-size: var(--_cetp-font-size);
+  line-height: normal;
+  color: var(--_cetp-color-text);
+}
+
+// The picker hides this text for the table it hosts. The rule here covers a table hosted elsewhere.
+.sr-only {
+  @include patterns.visually-hidden;
+}
+
 .constraint-set {
+  container: constraint-rows / inline-size;
   padding: var(--cedar-space-2) var(--cedar-space-3);
   border-bottom: 1px solid var(--_cetp-color-border);
   max-height: 38vh;
@@ -71,6 +95,12 @@
   }
 }
 
+.constraint-set--embedded {
+  padding-block: 0;
+  border-bottom: 0;
+  max-height: none;
+}
+
 .constraint-set--readonly {
   padding: 0;
   border-bottom: 0;
@@ -84,6 +114,7 @@
   table-layout: fixed;
   // Column names at the body size, muted, as in Workspace's tables.
   th {
+    box-sizing: border-box;
     @include spacing.apply(padding, compact-row);
     color: var(--_cetp-color-muted);
     font-size: var(--_cetp-font-size);
@@ -122,6 +153,7 @@
   }
   .constraint-toggle {
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
     gap: var(--cedar-space-1);
     width: 100%;
@@ -141,7 +173,7 @@
     }
   }
   .constraint-label {
-    min-width: 0;
+    min-width: min(4em, 100%);
     overflow-wrap: anywhere;
   }
   .constraint-row-actions {
@@ -179,6 +211,37 @@
   background: var(--_cetp-color-surface);
   border-radius: var(--cedar-radius);
   @include spacing.apply(padding, compact-cell);
+}
+
+// Give the label the full cell below the kind when the two together would leave room for only a letter.
+@container constraint-rows (max-width: 26em) {
+  .constraint-table:has(.constraint-toggle) {
+    th:first-child {
+      width: 43%;
+    }
+    th:nth-child(3) {
+      width: calc(#{spacing.$target-size-minimum} + var(--cedar-space-1));
+    }
+    :is(th, td) {
+      padding-inline: var(--cedar-space-1);
+    }
+    .constraint-row-actions {
+      padding-left: 0;
+    }
+    .constraint-toggle {
+      flex-wrap: wrap;
+      row-gap: 0;
+    }
+    .constraint-kind,
+    .constraint-scope {
+      flex-shrink: 1;
+      min-width: 0;
+      overflow-wrap: anywhere;
+    }
+    .constraint-label {
+      flex-basis: 100%;
+    }
+  }
 }
 
 .saved-actions {

@@ -37,7 +37,7 @@
       }
       @if (diff.truncated) {
         <p class="vc-notice vc-notice--warning">
-          {{ 'valueConstraint.diff.truncated' | translate: { shown: shownPerSection() } }}
+          {{ localizer.t('valueConstraint.diff.truncated', { shown: shownPerSection() }) }}
         </p>
       }
       @if (diff.diagnostics.length) {
@@ -61,10 +61,15 @@
           <p class="vc-muted vc-diff-none">{{ 'valueConstraint.diff.noChanges' | translate }}</p>
         } @else {
           @for (section of termSections; track section) {
-            <details class="vc-diff-section" [attr.data-section]="section" (toggle)="onToggle(section, $event)">
+            <details
+              class="vc-diff-section"
+              [attr.data-section]="section"
+              [open]="isOpen(section)"
+              (toggle)="onToggle(section, $event)"
+            >
               <summary>
                 <cetp-icon name="chevron-down" size="small" class="vc-diff-disclosure" />
-                {{ 'valueConstraint.diff.sections.' + section | translate: { count: counts.of[section] } }}
+                {{ sectionTitle(section, counts.of[section]) }}
               </summary>
               @if (isOpen(section)) {
                 @if (diff[section].length) {
@@ -107,10 +112,15 @@
               }
             </details>
           }
-          <details class="vc-diff-section" data-section="labelsChanged" (toggle)="onToggle('labelsChanged', $event)">
+          <details
+            class="vc-diff-section"
+            data-section="labelsChanged"
+            [open]="isOpen('labelsChanged')"
+            (toggle)="onToggle('labelsChanged', $event)"
+          >
             <summary>
               <cetp-icon name="chevron-down" size="small" class="vc-diff-disclosure" />
-              {{ 'valueConstraint.diff.sections.labelsChanged' | translate: { count: counts.of.labelsChanged } }}
+              {{ localizer.t('valueConstraint.diff.sections.labelsChanged', { count: counts.of.labelsChanged }) }}
             </summary>
             @if (isOpen('labelsChanged')) {
               @if (diff.labelsChanged.length) {

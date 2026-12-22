@@ -1,6 +1,6 @@
 import { ConstraintMetadata } from './constraint-metadata';
 import type { VersionInfo } from './search-types';
-import { sourceSystemLabel } from './source-key';
+import { sourceSystemLabel, isUnversioned } from './source-key';
 import { Icon } from '../icon';
 import { TranslatePipe } from '@ngx-translate/core';
 import {
@@ -12,6 +12,7 @@ import {
   computed,
   inject,
   input,
+  linkedSignal,
   output,
   signal,
 } from '@angular/core';
@@ -25,7 +26,13 @@ import {
   type ControlledTermSet,
 } from './constraint-set';
 import type { ClassHit } from './search-types';
-import { constraintKind, constraintLabel, constraintUri, constraintAcronym } from './constraint-presentation';
+import {
+  constraintKind,
+  constraintLabel,
+  constraintUri,
+  constraintAcronym,
+  scopedTermKey,
+} from './constraint-presentation';
 import { validIri } from './constraint-validation';
 
 /** What each branch operator is called where an author chooses one. */
@@ -45,6 +52,14 @@ const OPERATOR_BADGES: Readonly<Record<BranchOperator, string | null>> = {
 /** Whatever a keyboard can reach, in the order it reaches it. */
 const CONTROLS = 'button:not(:disabled), input:not(:disabled), select:not(:disabled), summary, [tabindex="0"]';
 
+/** One labelled fact an expanded row states from what its constraint stores. */
+export interface ConstraintRowDetail {
+  readonly label: string;
+  readonly value: string;
+  /** `literal` is an IRI or release identifier, `latest` the word for an unpinned release. */
+  readonly kind: 'text' | 'literal' | 'latest';
+}
+
 /** Displays a draft and emits editing intents; the picker owns application and cancellation, and their buttons. */
 @Component({
   imports: [Icon, TranslatePipe, ConstraintMetadata],
@@ -52,6 +67,7 @@ const CONTROLS = 'button:not(:disabled), input:not(:disabled), select:not(:disab
   templateUrl: './constraint-table.html',
   styleUrl: './constraint-table.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
+  host: { '[class.constraint-table-embedded]': 'embedded()' },
 })
 export class ConstraintTableComponent {
   protected readonly localizer = inject(Localizer);
@@ -72,6 +88,18 @@ export class ConstraintTableComponent {
   readonly ontologyExclusions = input(true);
   /** Whether the table offers and states the inactive-term policy, and warns about obsolete terms. */
   readonly inactivePolicy = input(true);
+  /**
+   * Whether a component other than the picker hosts the table. The host supplies the heading and the
+   * frame, and the table reads CEDAR's design properties in place of the picker's private ones.
+   */
+  readonly embedded = input(false);
+  /**
+   * The facts each expanded row states, by row. A table given them shows only those facts and
+   * requests no metadata. A table given none resolves each row's metadata from the terminology server.
+   */
+  readonly storedDetails = input<readonly (readonly ConstraintRowDetail[])[] | null>(null);
+  /** The accessible name of each row's remove control, by row, where the host states one. */
+  readonly removeLabels = input<readonly string[]>([]);
   readonly removed = output<number>();
   readonly actionRemoved = output<number>();
   readonly depthChanged = output<{ index: number; depth: number }>();
@@ -80,6 +108,7 @@ export class ConstraintTableComponent {
   readonly includeInactiveChanged = output<boolean>();
   protected readonly exclusionErrorKey = signal<ReadonlyMap<number, string>>(new Map());
   protected readonly sourceSystemLabel = sourceSystemLabel;
+  protected readonly isUnversioned = isUnversioned;
   protected readonly constraintKind = constraintKind;
   protected readonly constraintLabel = constraintLabel;
   protected readonly constraintUri = constraintUri;
@@ -103,18 +132,80 @@ export class ConstraintTableComponent {
    *
    * Tracked by position, removing a row opened the details of the one that took its place. Tracked
    * by what a row names, two rows naming one branch at two depths, or one property of two kinds,
-   * shared a key. So each row has an id of its own, held by its constraint. Editing a depth puts a
-   * new constraint in the row's place, and a constraint that takes the place of a departed row
-   * naming the same thing takes over that row's id, so the row and its state stay. A host that
-   * sets the whole set again keeps its rows the same way.
-   *
-   * The key is read from the constraint alone, because Angular keys the rows it already shows by
-   * their old positions, and a key looked up by position in the new list gave an old row the key of
-   * a new one.
+   * shared a key. So each row gets an id of its own via a pure `linkedSignal`: editing a depth puts
+   * a new constraint in the row's place, and a constraint that takes the place of a departed row
+   * naming the same thing takes over that row's id, so the row and its state stay. Duplicate object
+   * references in the same array each consume a distinct key so Angular never sees a collision.
    */
+  private readonly rowState = linkedSignal<
+    readonly ControlledTermConfig[],
+    {
+      readonly entries: readonly { readonly row: ControlledTermConfig; readonly key: number }[];
+      readonly byRef: ReadonlyMap<ControlledTermConfig, number>;
+      readonly nextId: number;
+    }
+  >({
+    source: () => this.set().constraints,
+    computation: (rows, previous) => {
+      const prevEntries = previous?.value.entries ?? [];
+      let nextId = previous?.value.nextId ?? 0;
+
+      const remainingCounts = new Map<ControlledTermConfig, number>();
+      for (const row of rows) {
+        remainingCounts.set(row, (remainingCounts.get(row) ?? 0) + 1);
+      }
+
+      const keptByRef = new Map<ControlledTermConfig, Array<{ key: number; index: number }>>();
+      const departedByName = new Map<string, Array<{ key: number; index: number }>>();
+      for (const [oldIndex, entry] of prevEntries.entries()) {
+        const stillNeeded = remainingCounts.get(entry.row) ?? 0;
+        if (stillNeeded > 0) {
+          remainingCounts.set(entry.row, stillNeeded - 1);
+          let queue = keptByRef.get(entry.row);
+          if (!queue) {
+            queue = [];
+            keptByRef.set(entry.row, queue);
+          }
+          queue.push({ key: entry.key, index: oldIndex });
+        } else {
+          const named = rowNames(entry.row);
+          let bucket = departedByName.get(named);
+          if (!bucket) {
+            bucket = [];
+            departedByName.set(named, bucket);
+          }
+          bucket.push({ key: entry.key, index: oldIndex });
+        }
+      }
+
+      const byRef = new Map<ControlledTermConfig, number>();
+      const entries = rows.map((row, index) => {
+        let key: number;
+        const kept = keptByRef.get(row);
+        if (kept && kept.length > 0) {
+          const samePos = kept.findIndex((item) => item.index === index);
+          key = (samePos >= 0 ? kept.splice(samePos, 1)[0]! : kept.shift()!).key;
+        } else {
+          const bucket = departedByName.get(rowNames(row));
+          if (bucket && bucket.length > 0) {
+            const samePos = bucket.findIndex((item) => item.index === index);
+            key = (samePos >= 0 ? bucket.splice(samePos, 1)[0]! : bucket.shift()!).key;
+          } else {
+            key = nextId++;
+          }
+        }
+        if (!byRef.has(row)) byRef.set(row, key);
+        return { row, key };
+      });
+
+      return { entries, byRef, nextId };
+    },
+  });
+
+  protected readonly keyedRows = computed(() => this.rowState().entries);
+
   protected rowKey(c: ControlledTermConfig): number {
-    this.keyedRows();
-    return this.rowIds.get(c) ?? -1;
+    return this.rowState().byRef.get(c) ?? -1;
   }
 
   // Use the same stable identity as @for, so expanding a row survives depth edits and reordering.
@@ -134,42 +225,9 @@ export class ConstraintTableComponent {
     this.expandedRows.set(next);
   }
 
-  private readonly rowIds = new WeakMap<ControlledTermConfig, number>();
-  private nextRowId = 0;
-  private shownRows: readonly ControlledTermConfig[] = [];
-
-  /** Gives each constraint of the set its row's id, before any row's key is read. */
-  private readonly keyedRows = computed(() => {
-    const rows = this.set().constraints;
-    const currentSet = new Set(rows);
-    const departedByName = new Map<string, Array<{ row: ControlledTermConfig; index: number }>>();
-    for (const [oldIndex, gone] of this.shownRows.entries()) {
-      if (currentSet.has(gone)) continue;
-      const named = rowNames(gone);
-      let bucket = departedByName.get(named);
-      if (!bucket) {
-        bucket = [];
-        departedByName.set(named, bucket);
-      }
-      bucket.push({ row: gone, index: oldIndex });
-    }
-
-    for (const [index, row] of rows.entries()) {
-      if (this.rowIds.has(row)) continue;
-      let id: number | undefined;
-      if (departedByName.size > 0) {
-        const bucket = departedByName.get(rowNames(row));
-        if (bucket && bucket.length > 0) {
-          const matchPos = bucket.findIndex((entry) => entry.index === index);
-          const continued = matchPos >= 0 ? bucket.splice(matchPos, 1)[0] : bucket.shift();
-          if (continued !== undefined) id = this.rowIds.get(continued.row);
-        }
-      }
-      this.rowIds.set(row, id ?? this.nextRowId++);
-    }
-    this.shownRows = rows;
-    return rows;
-  });
+  // Multiple tables can share a shadow root. Each aria-controls must name just one detail row.
+  private static nextTableId = 0;
+  protected readonly tableId = ConstraintTableComponent.nextTableId++;
 
   protected readonly branchOperators = BRANCH_OPERATORS;
 
@@ -204,12 +262,24 @@ export class ConstraintTableComponent {
     this.includeInactiveChanged.emit(true);
   }
 
-  /** The term IRIs an expanded row's metadata reported obsolete. */
-  private readonly resolvedObsolete = signal<ReadonlySet<string>>(new Set());
+  /** The `(source, release, termIri)` keys an expanded row's metadata reported obsolete on the current endpoint. */
+  private readonly resolvedObsolete = linkedSignal<string | null, ReadonlySet<string>>({
+    source: () => this.endpoint() ?? null,
+    computation: () => new Set(),
+  });
 
-  protected noteResolved(hit: ClassHit): void {
-    if (hit.obsolete !== true || this.resolvedObsolete().has(hit.termIri)) return;
-    this.resolvedObsolete.set(new Set(this.resolvedObsolete()).add(hit.termIri));
+  protected noteResolved(c: ControlledTermConfig, index: number, hit: ClassHit): void {
+    if (hit.obsolete !== true) return;
+    const acronym = constraintAcronym(c);
+    const pinned = c.version?.id;
+    const keys = [scopedTermKey(c.sourceSystem, acronym, pinned, hit.termIri)];
+    const observed = pinned ? undefined : this.versions()[index]?.id;
+    if (observed) keys.push(scopedTermKey(c.sourceSystem, acronym, observed, hit.termIri));
+    const current = this.resolvedObsolete();
+    if (keys.every((key) => current.has(key))) return;
+    const next = new Set(current);
+    for (const key of keys) next.add(key);
+    this.resolvedObsolete.set(next);
   }
 
   /**
@@ -221,14 +291,33 @@ export class ConstraintTableComponent {
     if (set.includeInactive === true) return [];
     const known = this.obsoleteTerms();
     const resolved = this.resolvedObsolete();
+    const versions = this.versions();
     return set.constraints
-      .filter((c) => c.sourceType === 'ontology-term' && (known.has(c.sourceId) || resolved.has(c.sourceId)))
+      .filter((c, i) => {
+        if (c.sourceType !== 'ontology-term') return false;
+        const acronym = constraintAcronym(c);
+        const pinned = c.version?.id;
+        if (pinned) {
+          const key = scopedTermKey(c.sourceSystem, acronym, pinned, c.sourceId);
+          return known.has(key) || resolved.has(key);
+        }
+        const latestKey = scopedTermKey(c.sourceSystem, acronym, undefined, c.sourceId);
+        if (known.has(latestKey) || resolved.has(latestKey)) return true;
+        const observed = versions[i]?.id;
+        if (!observed) return false;
+        const observedKey = scopedTermKey(c.sourceSystem, acronym, observed, c.sourceId);
+        return known.has(observedKey) || resolved.has(observedKey);
+      })
       .map((c) => constraintLabel(c));
   });
 
+  private readonly listFormatter = computed(
+    () => new Intl.ListFormat(this.localizer.language(), { type: 'conjunction' }),
+  );
+
   /** The warning about obsolete terms a set names, listing them as the author's language lists. */
   protected obsoleteWarning(labels: readonly string[]): string {
-    const listed = new Intl.ListFormat(this.localizer.language(), { type: 'conjunction' }).format(labels);
+    const listed = this.listFormatter().format(labels);
     return this.localizer.plural('table.obsoleteWarning', labels.length, { labels: listed });
   }
 

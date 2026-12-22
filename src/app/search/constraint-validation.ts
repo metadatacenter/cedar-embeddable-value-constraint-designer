@@ -88,6 +88,11 @@ export function validateConstraints(
         ? text(c['ontologyId'])
         : validIri(c['sourceType'] === 'ontology-branch' ? c['branchRootId'] : c['sourceId']);
     if (!identifier) add('identifier');
+    if (
+      c['sourceType'] === 'ontology-branch' &&
+      ((c['sourceId'] !== undefined && !text(c['sourceId'])) || (c['source'] !== undefined && !text(c['source'])))
+    )
+      add('identifier');
     if (c['sourceSystem'] !== undefined && !text(c['sourceSystem'])) add('identifier');
     if (c['iri'] !== undefined && !validIri(c['iri'])) add('identifier');
     if (c['sourceType'] === 'ontology' && c['uri'] !== undefined && !validIri(c['uri'])) add('identifier');
@@ -110,7 +115,8 @@ export function validateConstraints(
       !['OntologyClass', 'Value'].includes(c['termType'] as string)
     )
       add('identifier');
-    if (c['version'] !== undefined && !validVersion(c['version'])) add('version');
+    if (c['version'] !== undefined && (!validVersion(c['version']) || c['sourceSystem'] === 'bioportal-current'))
+      add('version');
     if (c['sourceType'] === 'ontology-branch' && c['searchDepth'] !== undefined && !position(c['searchDepth']))
       add('depth');
     if (c['sourceType'] === 'ontology-branch' && c['operator'] !== undefined && !isBranchOperator(c['operator']))

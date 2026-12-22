@@ -208,6 +208,8 @@ export interface CevcdConfig {
    * store. Resolves null when there is no such revision; rejects, with `status` 401 or 403 where the
    * user may not read it, when it cannot be read. Unset, a reference the author did not choose from
    * a search shows as a shared value constraint, with its identifier as a tooltip.
+   * Designers using the same callback share answers for the same identifier and version.
+   * Replace the callback when the signed-in user or their permissions change.
    */
   loadValueConstraint?: (id: string, version?: string) => Promise<CevcdValueConstraintSummary | null>;
   /** Opens a referenced value constraint, typically in a new tab. Unset, a reference offers no Open button. */

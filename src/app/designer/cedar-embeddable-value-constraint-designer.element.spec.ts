@@ -1,7 +1,10 @@
 import { TestBed } from '@angular/core/testing';
 import { RegexPolicy } from 'cedar-model-typescript-library';
 import { vi } from 'vitest';
-import { CedarEmbeddableValueConstraintDesignerElementComponent } from './cedar-embeddable-value-constraint-designer.element';
+import {
+  CedarEmbeddableValueConstraintDesignerElementComponent,
+  excludedTermSource,
+} from './cedar-embeddable-value-constraint-designer.element';
 import {
   newValueConstraintDraft,
   readValueConstraint,
@@ -9,8 +12,8 @@ import {
   valueConstraintToJson,
   valueConstraintToYaml,
 } from './model/value-constraint-draft';
-import type { CevcdJsonObject } from '../cevcd-public-api';
-import { clearReferenceIdentities } from './reference-identity';
+import type { CevcdConfig, CevcdJsonObject } from '../cevcd-public-api';
+import { cachedReferenceOutcome, clearReferenceIdentities } from './reference-identity';
 import type { BranchConstraint, ClassConstraint } from '../search/constraint-set';
 
 describe('CedarEmbeddableValueConstraintDesignerElementComponent', () => {
@@ -89,7 +92,7 @@ describe('CedarEmbeddableValueConstraintDesignerElementComponent', () => {
           ontologyId: 'DOID',
           ontologyName: 'Human Disease Ontology',
           sourceSystem: 'bioportal',
-          exclusions: ['http://purl.obolibrary.org/obo/DOID_4'],
+          exclusions: ['http://purl.obolibrary.org/obo/DOID_4', 'http://purl.obolibrary.org/obo/DOID_4'],
         },
       ],
       actions: [],
@@ -110,6 +113,9 @@ describe('CedarEmbeddableValueConstraintDesignerElementComponent', () => {
       sourceType: 'ontology-term',
       sourceId: 'http://purl.obolibrary.org/obo/DOID_4',
     });
+    comp.loadArtifact(iriJson);
+    comp.removeExcludedTerm(0);
+    expect(readValueConstraint(comp.currentArtifact!).exclude.terms).toEqual([]);
   });
 
   it('tracks branch operator and includeInactive edits as unsaved changes and keeps them through save and reload', () => {
@@ -224,8 +230,7 @@ describe('CedarEmbeddableValueConstraintDesignerElementComponent', () => {
       name: 'Imported text',
       minLength: 5,
     });
-    comp.importText.set(sourceYaml);
-    comp.applyImport();
+    comp.loadArtifact(sourceYaml);
     expect(comp.draft().name).toBe('Imported text');
     expect(comp.draft().minLength).toBe(5);
   });
@@ -809,7 +814,7 @@ describe('CedarEmbeddableValueConstraintDesignerElementComponent', () => {
       const comp = fixture.componentInstance;
       const loads: string[] = [];
       const opened: string[] = [];
-      comp.config = {
+      const config: CevcdConfig = {
         loadValueConstraint: (id, version) => {
           loads.push(`${id}@${version}`);
           return Promise.resolve({
@@ -823,6 +828,7 @@ describe('CedarEmbeddableValueConstraintDesignerElementComponent', () => {
         },
         openValueConstraint: (id) => opened.push(id),
       };
+      comp.config = config;
       savedDraft(fixture, { references: [{ id: TUMOURS, version: '1.0.0' }] });
       const part = root(fixture).querySelector('.vc-composition-part')!;
       await vi.waitFor(() => {
@@ -843,13 +849,79 @@ describe('CedarEmbeddableValueConstraintDesignerElementComponent', () => {
 
       // Another designer on the page reads the same revision from the cache.
       const other = createComponent();
-      other.componentInstance.config = comp.config;
+      other.componentInstance.config = config;
       savedDraft(other, { references: [{ id: TUMOURS, version: '1.0.0' }] });
       await vi.waitFor(() => {
         other.detectChanges();
         expect(text(root(other).querySelector('.vc-reference-name'))).toBe('Count (2018392v1)');
       });
       expect(loads).toEqual([`${TUMOURS}@1.0.0`]);
+    });
+
+    it('keeps a late result for a revisited draft without putting it on the current reference', async () => {
+      const fixture = createComponent();
+      const ref = { id: TUMOURS, version: '1.0.0' };
+      const next = { id: BENIGN, version: '2.0.0' };
+      const first = { ...ref, name: 'First', description: 'Only on first' };
+      let finish!: (summary: typeof first) => void;
+      const pending = new Promise<typeof first>((resolve) => {
+        finish = resolve;
+      });
+      const loader = vi.fn(async (id: string) => (id === ref.id ? pending : { ...next, name: 'Second' }));
+      fixture.componentInstance.config = { loadValueConstraint: loader };
+      savedDraft(fixture, { references: [ref] });
+      await vi.waitFor(() => expect(loader).toHaveBeenCalledTimes(1));
+      savedDraft(fixture, { references: [next] });
+      await vi.waitFor(() => {
+        fixture.detectChanges();
+        expect(texts(fixture, '.vc-reference-name')).toEqual(['Second']);
+      });
+      finish(first);
+      // Angular stability does not wait for the host loader's promise chain.
+      await vi.waitFor(() => expect(cachedReferenceOutcome(loader, ref)).toMatchObject({ name: 'First' }));
+      fixture.detectChanges();
+      expect(texts(fixture, '.vc-reference-name')).toEqual(['Second']);
+      expect(texts(fixture, '.vc-reference-description')).toEqual([]);
+      savedDraft(fixture, { references: [ref] });
+      expect(texts(fixture, '.vc-reference-name')).toEqual(['First']);
+      expect(texts(fixture, '.vc-reference-description')).toEqual(['Only on first']);
+      expect(loader).toHaveBeenCalledTimes(2);
+    });
+
+    it('forgets labels when a host replaces or removes its loader, including a late reply', async () => {
+      const fixture = createComponent();
+      const comp = fixture.componentInstance;
+      const ref = { id: TUMOURS, version: '1.0.0' };
+      const summary = { ...ref, name: 'Specimens', description: 'First host', status: 'bibo:published' };
+      const label = async (expected: string) =>
+        vi.waitFor(() => {
+          fixture.detectChanges();
+          expect(texts(fixture, '.vc-reference-name')).toEqual([expected]);
+        });
+      comp.config = { loadValueConstraint: async () => summary };
+      savedDraft(fixture, { references: [ref] });
+      await label('Specimens');
+      comp.config = {};
+      await label('Shared value constraint');
+      expect(texts(fixture, '.vc-reference-description')).toEqual([]);
+
+      let finish!: (value: typeof summary) => void;
+      const pending = new Promise<typeof summary>((resolve) => {
+        finish = resolve;
+      });
+      const waiting = vi.fn(() => pending);
+      comp.config = { loadValueConstraint: waiting };
+      fixture.detectChanges();
+      await vi.waitFor(() => expect(waiting).toHaveBeenCalledWith(ref.id, ref.version));
+      comp.config = {
+        loadValueConstraint: () => Promise.reject(Object.assign(new Error('Forbidden'), { status: 403 })),
+      };
+      await label('Private value constraint');
+      finish(summary);
+      await fixture.whenStable();
+      await label('Private value constraint');
+      expect(texts(fixture, '.vc-reference-description')).toEqual([]);
+      expect(comp.isDirty).toBe(false);
     });
 
     it('names a reference the host cannot read as private or shared, never by its identifier', async () => {
@@ -906,7 +978,8 @@ describe('CedarEmbeddableValueConstraintDesignerElementComponent', () => {
       comp.addManualReference();
       fixture.detectChanges();
       expect(text(details().querySelector('summary'))).toBe('Excluded terms and value constraints');
-      expect(texts(fixture, 'details.vc-exclude .vc-operand-label')).toEqual(['melanoma', 'Shared value constraint']);
+      expect(texts(fixture, 'details.vc-exclude .constraint-label')).toEqual(['melanoma']);
+      expect(texts(fixture, 'details.vc-exclude .vc-operand-label')).toEqual(['Shared value constraint']);
 
       const saved = comp.currentArtifact!;
       expect((saved['_valueConstraints'] as Record<string, unknown>)['exclude']).toHaveLength(2);
@@ -918,11 +991,466 @@ describe('CedarEmbeddableValueConstraintDesignerElementComponent', () => {
       expect(comp.excludeExpanded()).toBe(true);
       expect(details().open).toBe(true);
 
-      details().querySelector<HTMLButtonElement>('button[aria-label="Remove melanoma"]')!.click();
+      details()
+        .querySelector<HTMLButtonElement>(
+          'button[aria-label="Remove melanoma, IRI: http://purl.obolibrary.org/obo/DOID_1909, Source: DOID · BioPortal, Release: latest"]',
+        )!
+        .click();
       details().querySelector<HTMLButtonElement>('button[aria-label="Remove Shared value constraint"]')!.click();
       fixture.detectChanges();
       expect(comp.draft().exclude).toEqual({ terms: [], references: [], intersections: [] });
       expect(text(details().querySelector('summary'))).toBe('Exclude terms or value constraints…');
+    });
+
+    describe('the source and release of each excluded term', () => {
+      const HASH_A = 'a'.repeat(64);
+      const HASH_B = 'b'.repeat(64);
+      const DOID_IRI = 'http://purl.obolibrary.org/obo/doid.owl';
+      // Three exclusions of one label: a pinned release with every fact, a pin at another system, and the latest.
+      const pinned: ClassConstraint = {
+        ...melanoma,
+        ontologyName: 'Human Disease Ontology',
+        iri: DOID_IRI,
+        version: { id: HASH_A, effectiveDate: '2026-06-01', declaredVersion: '2026-05-30' },
+      };
+      const elsewhere: ClassConstraint = { ...melanoma, sourceSystem: 'agroportal', version: { id: HASH_B } };
+      const latest: ClassConstraint = { ...melanoma };
+
+      const toggles = (scope: ParentNode) => [...scope.querySelectorAll<HTMLButtonElement>('.constraint-toggle')];
+      /** Opens every collapsed row of the constraint tables under a scope. */
+      const expandAll = (fixture: Fixture, scope: string) => {
+        for (const within of root(fixture).querySelectorAll(scope)) {
+          for (const toggle of toggles(within)) {
+            if (toggle.getAttribute('aria-expanded') !== 'true') toggle.click();
+          }
+        }
+        fixture.detectChanges();
+      };
+      /** Each row of the constraint tables under an element: its collapsed line, and the facts it shows now. */
+      const tableRows = (within: ParentNode) =>
+        [...within.querySelectorAll('cetp-constraint-table tbody tr:not(.constraint-details)')].map((row) => ({
+          kind: text(row.querySelector('.constraint-kind')),
+          label: text(row.querySelector('.constraint-label')),
+          source: text(row.querySelector('.source-release'))?.replace(/\s*·\s*/g, ' · '),
+          details: [...row.nextElementSibling!.querySelectorAll('dl.stored-details dt')].map((term) => [
+            text(term),
+            text(term.nextElementSibling),
+          ]),
+        }));
+      /** The excluded terms under a scope, each expanded to the facts it stores. */
+      const rows = (fixture: Fixture, scope: string) => {
+        expandAll(fixture, scope);
+        return [...root(fixture).querySelectorAll(scope)].flatMap((within) =>
+          tableRows(within).map(({ kind, label, details }) => ({ kind, label, details })),
+        );
+      };
+      const removeNames = (fixture: Fixture) =>
+        [...root(fixture).querySelectorAll('details.vc-exclude .constraint-row-actions button')].map((button) =>
+          button.getAttribute('aria-label'),
+        );
+
+      const pinnedDetails = [
+        ['IRI', melanoma.sourceId],
+        ['Source', 'DOID · BioPortal'],
+        ['Ontology', 'Human Disease Ontology'],
+        ['Ontology IRI', DOID_IRI],
+        ['Release', '2026-05-30'],
+        ['Effective date', '2026-06-01'],
+        ['Content hash', HASH_A],
+      ];
+      const elsewhereDetails = [
+        ['IRI', melanoma.sourceId],
+        ['Source', 'DOID · agroportal'],
+        ['Release', 'pinned'],
+        ['Content hash', HASH_B],
+      ];
+      const latestDetails = [
+        ['IRI', melanoma.sourceId],
+        ['Source', 'DOID · BioPortal'],
+        ['Release', 'latest'],
+      ];
+      const pinnedName = `Remove melanoma, IRI: ${melanoma.sourceId}, Source: DOID · BioPortal, Ontology: Human Disease Ontology, Ontology IRI: ${DOID_IRI}, Release: 2026-05-30, Effective date: 2026-06-01, Content hash: ${HASH_A}`;
+      const elsewhereName = `Remove melanoma, IRI: ${melanoma.sourceId}, Source: DOID · agroportal, Release: pinned, Content hash: ${HASH_B}`;
+      const latestName = `Remove melanoma, IRI: ${melanoma.sourceId}, Source: DOID · BioPortal, Release: latest`;
+
+      /** An editable draft whose excluded terms were chosen in the dialog, as the picker gives them. */
+      const excluding = (fixture: Fixture, terms: ClassConstraint[]) => {
+        const comp = fixture.componentInstance;
+        savedDraft(fixture);
+        comp.openTermDialog({ scope: 'exclude', group: null });
+        comp.onTermDialogSelected({ constraints: terms, actions: [] });
+        fixture.detectChanges();
+      };
+
+      it('lists excluded terms as collapsed rows of the constraint table, under its own headings', () => {
+        const fixture = createComponent();
+        excluding(fixture, [pinned, elsewhere, latest]);
+        const exclude = root(fixture).querySelector('details.vc-exclude')!;
+        const tables = exclude.querySelectorAll('cetp-constraint-table');
+        expect(tables).toHaveLength(1);
+        expect([...tables[0]!.querySelectorAll('thead th')].map(text)).toEqual([
+          'Constraint',
+          'Source and release',
+          'Remove',
+        ]);
+        // The Exclude section heads the table, which adds no heading, policy or search of its own.
+        expect(tables[0]!.querySelector('h2')).toBeNull();
+        expect(tables[0]!.querySelector('.include-inactive, .obsolete-warning, input, select')).toBeNull();
+        expect(tables[0]!.querySelector('section')!.hasAttribute('aria-label')).toBe(false);
+
+        // Each row starts collapsed: kind, label, then acronym, system, release and the short hash.
+        expect(toggles(exclude).map((toggle) => toggle.getAttribute('aria-expanded'))).toEqual([
+          'false',
+          'false',
+          'false',
+        ]);
+        expect(exclude.querySelector('dl')).toBeNull();
+        expect(tableRows(exclude)).toEqual([
+          { kind: 'term', label: 'melanoma', source: 'DOID · BioPortal · 2026-05-30 · aaaaaaaaaaaa', details: [] },
+          { kind: 'term', label: 'melanoma', source: 'DOID · agroportal · pinned · bbbbbbbbbbbb', details: [] },
+          { kind: 'term', label: 'melanoma', source: 'DOID · BioPortal · latest', details: [] },
+        ]);
+        expect(text(exclude.querySelector('tbody tr:nth-child(5) .source-release em'))).toBe('latest');
+        expect(exclude.querySelector('code.hash')!.getAttribute('title')).toBe(HASH_A);
+        expect(exclude.textContent).not.toContain(HASH_A);
+        expect(exclude.querySelectorAll('.constraint-details:not([hidden])')).toHaveLength(0);
+      });
+
+      it('expands one row to the facts it stores and collapses it again, leaving the other rows closed', () => {
+        const fixture = createComponent();
+        excluding(fixture, [pinned, elsewhere, latest]);
+        const exclude = root(fixture).querySelector('details.vc-exclude')!;
+        toggles(exclude)[0]!.click();
+        fixture.detectChanges();
+        expect(toggles(exclude).map((toggle) => toggle.getAttribute('aria-expanded'))).toEqual([
+          'true',
+          'false',
+          'false',
+        ]);
+        expect(tableRows(exclude).map((row) => row.details)).toEqual([pinnedDetails, [], []]);
+        const facts = exclude.querySelector('.constraint-details:not([hidden])')!;
+        expect(toggles(exclude)[0]!.getAttribute('aria-controls')).toBe(facts.id);
+
+        toggles(exclude)[0]!.click();
+        fixture.detectChanges();
+        expect(tableRows(exclude).map((row) => row.details)).toEqual([[], [], []]);
+        expect(exclude.querySelectorAll('.constraint-details:not([hidden])')).toHaveLength(0);
+      });
+
+      it('shows every fact a term states, the full release identifier and nothing it does not state', () => {
+        const fixture = createComponent();
+        excluding(fixture, [pinned, elsewhere, latest]);
+        expect(rows(fixture, 'details.vc-exclude')).toEqual([
+          { kind: 'term', label: 'melanoma', details: pinnedDetails },
+          { kind: 'term', label: 'melanoma', details: elsewhereDetails },
+          { kind: 'term', label: 'melanoma', details: latestDetails },
+        ]);
+        const shadow = root(fixture);
+        // The latest release reads as the constraint table writes it, and no value is shortened.
+        expect(text(shadow.querySelector('details.vc-exclude tbody tr:nth-child(6) dd em'))).toBe('latest');
+        expect(shadow.querySelector('details.vc-exclude cetp-constraint-table')!.textContent).not.toContain('…');
+        expect([...shadow.querySelectorAll('dd.stored-literal')].map((node) => node.textContent?.trim())).toEqual([
+          melanoma.sourceId,
+          DOID_IRI,
+          HASH_A,
+          melanoma.sourceId,
+          HASH_B,
+          melanoma.sourceId,
+        ]);
+      });
+
+      it('names each Remove control by its source and release, and removes only that exclusion', () => {
+        const fixture = createComponent();
+        const comp = fixture.componentInstance;
+        excluding(fixture, [pinned, elsewhere, latest]);
+        expect(removeNames(fixture)).toEqual([pinnedName, elsewhereName, latestName]);
+
+        root(fixture).querySelector<HTMLButtonElement>(`button[aria-label="${elsewhereName}"]`)!.click();
+        fixture.detectChanges();
+        expect(comp.draft().exclude.terms).toEqual([pinned, latest]);
+        expect(removeNames(fixture)).toEqual([pinnedName, latestName]);
+        expect(rows(fixture, 'details.vc-exclude').map((row) => row.details)).toEqual([pinnedDetails, latestDetails]);
+
+        root(fixture).querySelector<HTMLButtonElement>(`button[aria-label="${latestName}"]`)!.click();
+        fixture.detectChanges();
+        expect(comp.draft().exclude.terms).toEqual([pinned]);
+        expect(removeNames(fixture)).toEqual([pinnedName]);
+        // The control is the constraint table's own, with its title.
+        expect(
+          root(fixture).querySelector('details.vc-exclude .constraint-row-actions button')?.getAttribute('title'),
+        ).toBe('Remove constraint');
+
+        // Removing the last term takes the table with it.
+        root(fixture).querySelector<HTMLButtonElement>(`button[aria-label="${pinnedName}"]`)!.click();
+        fixture.detectChanges();
+        expect(comp.draft().exclude.terms).toEqual([]);
+        expect(root(fixture).querySelector('details.vc-exclude cetp-constraint-table')).toBeNull();
+      });
+
+      it('keeps a row open when a row above it is removed', () => {
+        const fixture = createComponent();
+        const comp = fixture.componentInstance;
+        excluding(fixture, [pinned, elsewhere, latest]);
+        const exclude = root(fixture).querySelector('details.vc-exclude')!;
+        toggles(exclude)[2]!.click();
+        fixture.detectChanges();
+        root(fixture).querySelector<HTMLButtonElement>(`button[aria-label="${pinnedName}"]`)!.click();
+        fixture.detectChanges();
+        expect(comp.draft().exclude.terms).toEqual([elsewhere, latest]);
+        expect(tableRows(exclude).map((row) => row.details)).toEqual([[], latestDetails]);
+      });
+
+      it('states the source and release in the active language', () => {
+        const fixture = createComponent();
+        const comp = fixture.componentInstance;
+        excluding(fixture, [pinned, elsewhere, latest]);
+        comp.language = 'hu';
+        fixture.detectChanges();
+        expect(rows(fixture, 'details.vc-exclude').map((row) => row.details)).toEqual([
+          [
+            ['IRI-azonosító', melanoma.sourceId],
+            ['Forrás', 'DOID · BioPortal'],
+            ['Ontológia', 'Human Disease Ontology'],
+            ['Ontológia IRI', DOID_IRI],
+            ['Kiadás', '2026-05-30'],
+            ['Hatálybalépés dátuma', '2026-06-01'],
+            ['Tartalmi hash', HASH_A],
+          ],
+          [
+            ['IRI-azonosító', melanoma.sourceId],
+            ['Forrás', 'DOID · agroportal'],
+            ['Kiadás', 'rögzített'],
+            ['Tartalmi hash', HASH_B],
+          ],
+          [
+            ['IRI-azonosító', melanoma.sourceId],
+            ['Forrás', 'DOID · BioPortal'],
+            ['Kiadás', 'legújabb'],
+          ],
+        ]);
+        expect(removeNames(fixture)[2]).toBe(
+          `melanoma, IRI-azonosító: ${melanoma.sourceId}, Forrás: DOID · BioPortal, Kiadás: legújabb eltávolítása`,
+        );
+        comp.language = 'en';
+        fixture.detectChanges();
+        expect(removeNames(fixture)[2]).toBe(latestName);
+      });
+
+      it('shows the same facts on a published revision, where the artifact keeps no ontology name', () => {
+        for (const previewMode of [false, true]) {
+          const fixture = createComponent();
+          fixture.componentInstance.config = { previewMode };
+          savedDraft(fixture, {
+            status: 'bibo:published',
+            version: '1.0.0',
+            exclude: { terms: [pinned, elsewhere, latest], references: [], intersections: [] },
+          });
+          const readonly = root(fixture).querySelector('.vc-exclude-readonly')!;
+          // The rows start collapsed under the table's two headings, with no Remove column.
+          expect([...readonly.querySelectorAll('thead th')].map(text)).toEqual(['Constraint', 'Source and release']);
+          expect(tableRows(readonly).map(({ source, details }) => ({ source, details }))).toEqual([
+            { source: 'DOID · BioPortal · 2026-05-30 · aaaaaaaaaaaa', details: [] },
+            { source: 'DOID · agroportal · pinned · bbbbbbbbbbbb', details: [] },
+            { source: 'DOID · BioPortal · latest', details: [] },
+          ]);
+          expect(rows(fixture, '.vc-exclude-readonly')).toEqual([
+            {
+              kind: 'term',
+              label: 'melanoma',
+              details: pinnedDetails.filter(([label]) => label !== 'Ontology'),
+            },
+            { kind: 'term', label: 'melanoma', details: elsewhereDetails },
+            { kind: 'term', label: 'melanoma', details: latestDetails },
+          ]);
+          // A published revision offers the disclosure of each row and no other control.
+          expect(
+            root(fixture).querySelectorAll('.vc-composition--readonly button:not(.constraint-toggle)'),
+          ).toHaveLength(0);
+          expect(toggles(readonly)).toHaveLength(3);
+        }
+      });
+
+      it('reads the facts from the term alone, keeping a legacy source name and inventing nothing', () => {
+        // A legacy class stores its source as a display string.
+        expect(
+          excludedTermSource({
+            sourceType: 'ontology-term',
+            sourceId: melanoma.sourceId,
+            label: 'melanoma',
+            ontologyId: 'Human Disease Ontology (DOID)',
+          }),
+        ).toEqual({
+          termIri: melanoma.sourceId,
+          acronym: 'DOID',
+          system: 'BioPortal',
+          ontologyName: 'Human Disease Ontology (DOID)',
+          sourceIri: null,
+          release: null,
+        });
+        // A term lifted from an ontology's exclusions has its IRI for a label, so the IRI is not repeated.
+        const lifted: ClassConstraint = {
+          sourceType: 'ontology-term',
+          sourceId: melanoma.sourceId,
+          sourceName: melanoma.sourceId,
+          label: melanoma.sourceId,
+          ontologyId: 'DOID',
+          source: 'DOID',
+        };
+        expect(excludedTermSource(lifted)).toMatchObject({ termIri: null, acronym: 'DOID', system: 'BioPortal' });
+        // An ontology names no term, and its name is already its label.
+        expect(
+          excludedTermSource({
+            sourceType: 'ontology',
+            ontologyId: 'DOID',
+            ontologyName: 'Human Disease Ontology',
+            uri: 'https://data.bioontology.org/ontologies/DOID',
+          }),
+        ).toEqual({
+          termIri: null,
+          acronym: 'DOID',
+          system: 'BioPortal',
+          ontologyName: null,
+          sourceIri: null,
+          release: null,
+        });
+        expect(excludedTermSource(neoplasm)).toMatchObject({ termIri: neoplasm.branchRootId, acronym: 'NCIT' });
+        // A blank release identifier pins nothing, and a full one is kept exactly as stored.
+        expect(excludedTermSource({ ...melanoma, version: { id: '  ' } }).release).toBeNull();
+        expect(excludedTermSource(pinned).release).toEqual({
+          id: HASH_A,
+          declaredVersion: '2026-05-30',
+          effectiveDate: '2026-06-01',
+        });
+      });
+
+      it('leaves intersection operands and included terms as they were', () => {
+        const fixture = createComponent();
+        savedDraft(fixture, {
+          intersections: [
+            {
+              of: [
+                { kind: 'term', term: pinned },
+                { kind: 'term', term: neoplasm },
+              ],
+            },
+          ],
+          exclude: { terms: [pinned], references: [], intersections: [] },
+        });
+        const card = root(fixture).querySelector('.vc-intersection-card')!;
+        expect(card.querySelector('cetp-constraint-table')).toBeNull();
+        expect([...card.querySelectorAll('.vc-operand-label')].map(text)).toEqual(['melanoma', 'Neoplasm']);
+        expect(card.querySelector('button[aria-label="Remove melanoma"]')).not.toBeNull();
+        // The one table outside the picker holds the excluded term.
+        expect(root(fixture).querySelectorAll('cetp-constraint-table')).toHaveLength(1);
+        expect(root(fixture).querySelector('details.vc-exclude cetp-constraint-table')).not.toBeNull();
+      });
+
+      it('shows the same facts for each term of an excluded intersection, editable and read-only', () => {
+        const fixture = createComponent();
+        const comp = fixture.componentInstance;
+        savedDraft(fixture, {
+          intersections: [
+            {
+              of: [
+                { kind: 'term', term: pinned },
+                { kind: 'term', term: neoplasm },
+              ],
+            },
+          ],
+          exclude: {
+            terms: [],
+            references: [],
+            intersections: [
+              {
+                of: [
+                  { kind: 'term', term: pinned },
+                  { kind: 'term', term: elsewhere },
+                  { kind: 'reference', reference: { id: BENIGN, version: '2.0.0' } },
+                ],
+              },
+              {
+                of: [
+                  { kind: 'term', term: latest },
+                  { kind: 'reference', reference: { id: TUMOURS, version: '1.0.0' } },
+                ],
+              },
+            ],
+          },
+        });
+        const shadow = root(fixture);
+        /** Each excluded group's operands in order: the label, and the facts a term's expanded row states. */
+        const groups = (scope: string) => {
+          expandAll(fixture, scope);
+          return [...shadow.querySelectorAll(`${scope} .vc-excluded-group`)].map((group) =>
+            [...group.querySelectorAll('.vc-excluded-group-operands > .vc-operand')].flatMap((operand) =>
+              operand.querySelector('cetp-constraint-table')
+                ? tableRows(operand).map(({ label, details }) => ({ label, details }))
+                : [{ label: text(operand.querySelector('.vc-operand-label')), details: [] }],
+            ),
+          );
+        };
+        // The stored artifact keeps no ontology name. A reference states no source of its own.
+        const storedPinnedDetails = pinnedDetails.filter(([label]) => label !== 'Ontology');
+        const reference = { label: 'Shared value constraint', details: [] };
+        const first = [
+          { label: 'melanoma', details: storedPinnedDetails },
+          { label: 'melanoma', details: elsewhereDetails },
+          reference,
+        ];
+        const second = [{ label: 'melanoma', details: latestDetails }, reference];
+
+        const exclude = shadow.querySelector('details.vc-exclude')!;
+        // The consecutive terms of a group share one table, whose rows start collapsed.
+        expect(exclude.querySelectorAll('cetp-constraint-table')).toHaveLength(2);
+        expect(tableRows(exclude).map(({ source, details }) => ({ source, details }))).toEqual([
+          { source: 'DOID · BioPortal · 2026-05-30 · aaaaaaaaaaaa', details: [] },
+          { source: 'DOID · agroportal · pinned · bbbbbbbbbbbb', details: [] },
+          { source: 'DOID · BioPortal · latest', details: [] },
+        ]);
+        expect(groups('details.vc-exclude')).toEqual([first, second]);
+        const controls = toggles(shadow.querySelector('details.vc-exclude')!).map((toggle) =>
+          toggle.getAttribute('aria-controls'),
+        );
+        expect(new Set(controls).size).toBe(controls.length);
+        expect(exclude.querySelector('.vc-operand-list')!.textContent).not.toContain('…');
+        expect(text(exclude.querySelector('.vc-excluded-group:nth-child(2) dd em'))).toBe('latest');
+        // Each group keeps its one Remove control, and its terms gain none of their own.
+        const removes = () => [...shadow.querySelectorAll<HTMLButtonElement>('details.vc-exclude button.vc-icon-btn')];
+        expect(removes()).toHaveLength(2);
+        expect(removes().every((button) => button.parentElement!.classList.contains('vc-excluded-group-header'))).toBe(
+          true,
+        );
+        expect(removes().map((button) => button.getAttribute('title'))).toEqual(['Remove', 'Remove']);
+        expect(removes().map((button) => button.getAttribute('aria-label'))).toEqual([
+          'Remove intersection group 1',
+          'Remove intersection group 2',
+        ]);
+        expect(exclude.querySelectorAll('.constraint-row-actions')).toHaveLength(0);
+        // The included group still shows a kind and a label for each term, on one line.
+        const card = shadow.querySelector('.vc-intersection-card')!;
+        expect(card.querySelector('cetp-constraint-table')).toBeNull();
+        expect([...card.querySelectorAll('.vc-operand-label')].map(text)).toEqual(['melanoma', 'Neoplasm']);
+
+        comp.readOnly = true;
+        fixture.detectChanges();
+        expect(shadow.querySelectorAll('.vc-exclude-readonly .constraint-toggle[aria-expanded="true"]')).toHaveLength(
+          0,
+        );
+        expect(groups('.vc-exclude-readonly')).toEqual([first, second]);
+        expect(text(shadow.querySelector('.vc-exclude-readonly .vc-excluded-group:nth-child(2) dd em'))).toBe('latest');
+        expect(shadow.querySelectorAll('.vc-composition--readonly button:not(.constraint-toggle)')).toHaveLength(0);
+        const includedGroup = shadow.querySelector('.vc-intersection-readonly')!;
+        expect(includedGroup.querySelector('cetp-constraint-table')).toBeNull();
+        expect([...includedGroup.querySelectorAll('.vc-operand-label')].map(text)).toEqual(['melanoma', 'Neoplasm']);
+
+        // Removing the first group leaves the second with its facts.
+        comp.readOnly = false;
+        fixture.detectChanges();
+        removes()[0]!.click();
+        fixture.detectChanges();
+        expect(comp.draft().exclude.intersections).toHaveLength(1);
+        expect(groups('details.vc-exclude')).toEqual([second]);
+      });
     });
 
     it('adds an intersection group, requires two operands, and removes operands and groups', () => {
@@ -1037,7 +1565,9 @@ describe('CedarEmbeddableValueConstraintDesignerElementComponent', () => {
         // No flat terms, so no empty table claiming there are no constraints.
         expect(shadow.querySelector('cetp-term-picker')).toBeNull();
         const readonly = shadow.querySelector('.vc-composition--readonly')!;
-        expect(readonly.querySelectorAll('button, input, details')).toHaveLength(0);
+        // The excluded term's row discloses its stored facts. A published composition has no other control.
+        expect(readonly.querySelectorAll('button:not(.constraint-toggle), input, details')).toHaveLength(0);
+        expect(readonly.querySelectorAll('button.constraint-toggle')).toHaveLength(1);
         expect(shadow.querySelector('.vc-exclude')).toBeNull();
         expect(texts(fixture, '.vc-composition--readonly .vc-composition-heading')).toEqual([
           'Referenced value constraints',
@@ -1046,10 +1576,8 @@ describe('CedarEmbeddableValueConstraintDesignerElementComponent', () => {
         ]);
         expect(texts(fixture, '.vc-composition--readonly .vc-reference-meta')).toEqual(['1.0.0', '2.0.0']);
         expect(texts(fixture, '.vc-intersection-readonly .vc-operand-label')).toEqual(['melanoma', 'Neoplasm']);
-        expect(texts(fixture, '.vc-exclude-readonly .vc-operand-label')).toEqual([
-          'melanoma',
-          'Shared value constraint',
-        ]);
+        expect(texts(fixture, '.vc-exclude-readonly .constraint-label')).toEqual(['melanoma']);
+        expect(texts(fixture, '.vc-exclude-readonly .vc-operand-label')).toEqual(['Shared value constraint']);
       }
     });
 
@@ -2118,6 +2646,227 @@ describe('CedarEmbeddableValueConstraintDesignerElementComponent', () => {
         expect(text(root(fixture).querySelector('.vc-diff .vc-notice--error'))).toBe(
           'The versions could not be compared. Try again.',
         );
+      });
+
+      it('resets open diff sections on re-compare and retarget, and formats large section counts', async () => {
+        const firstDiff = vi.fn(async () =>
+          diffAnswer({
+            truncated: true,
+            addedCount: 1234,
+            removedCount: 2500,
+            newlyObsoleteCount: 1001,
+            labelsChangedCount: 1000,
+          }),
+        );
+        const secondDiff = vi.fn(async () => diffAnswer({ addedCount: 2 }));
+        const fixture = createComponent();
+        const comp = fixture.componentInstance;
+        comp.config = { diffValueConstraints: firstDiff } as never;
+        savedDraft(fixture, { previousVersion: PREVIOUS });
+        openVersion(fixture);
+
+        buttonNamed(fixture, 'Compare with previous version').click();
+        await vi.waitFor(() => expect(comp.versionDiff.phase()).toBe('done'));
+        fixture.detectChanges();
+        expect(texts(fixture, '.vc-diff-section summary')).toEqual([
+          'Added (1,234)',
+          'Removed (2,500)',
+          'Newly obsolete (1,001)',
+          'Labels changed (1,000)',
+        ]);
+
+        const added = openSection(fixture, 'added');
+        expect(added.open).toBe(true);
+
+        // Re-comparing resets openSections and collapses <details>.
+        buttonNamed(fixture, 'Compare with previous version').click();
+        await vi.waitFor(() => expect(comp.versionDiff.phase()).toBe('done'));
+        fixture.detectChanges();
+        expect(root(fixture).querySelector<HTMLDetailsElement>('details[data-section="added"]')?.open).toBe(false);
+
+        // Changing config.diffValueConstraints retargets and resets diff state.
+        openSection(fixture, 'added');
+        comp.config = { diffValueConstraints: secondDiff } as never;
+        fixture.detectChanges();
+        expect(comp.versionDiff.phase()).toBe('idle');
+      });
+    });
+
+    describe('audit regression guards', () => {
+      it('clears stale invalid duration input state when starting a new duration artifact', () => {
+        const fixture = createComponent();
+        const comp = fixture.componentInstance;
+        comp.newArtifact('duration');
+        comp.onNameChange('Window');
+        fixture.detectChanges();
+
+        const minYears = root(fixture).querySelector<HTMLInputElement>('cevcd-duration-input input[data-unit="year"]')!;
+        minYears.value = 'abc';
+        minYears.dispatchEvent(new Event('input'));
+        fixture.detectChanges();
+        expect(comp.durationDrafts().minValue).toBeDefined();
+        expect(minYears.value).toBe('abc');
+
+        comp.newArtifact('duration');
+        fixture.detectChanges();
+        expect(comp.durationDrafts().minValue).toBeUndefined();
+        expect(
+          root(fixture).querySelector<HTMLInputElement>('cevcd-duration-input input[data-unit="year"]')!.value,
+        ).toBe('');
+      });
+
+      it('rejects browser badInput on whole-number inputs without erasing user text and resets on reload', () => {
+        const fixture = createComponent();
+        const comp = fixture.componentInstance;
+        comp.newArtifact('text');
+        comp.onNameChange('Code');
+        fixture.detectChanges();
+
+        const minInput = root(fixture).querySelector<HTMLInputElement>('#vc-minLength')!;
+        const fakeInput = { value: '', validity: { badInput: true } } as unknown as HTMLInputElement;
+        comp.onNumberInput('minLength', fakeInput);
+        fixture.detectChanges();
+        expect(Number.isNaN(comp.draft().minLength)).toBe(true);
+        expect(comp.canSave).toBe(false);
+
+        comp.newArtifact('text');
+        fixture.detectChanges();
+        expect(comp.draft().minLength).toBeNull();
+        expect(minInput.value).toBe('');
+      });
+
+      it('reports rule and composition errors even when an annotation is invalid', () => {
+        const fixture = createComponent();
+        const comp = fixture.componentInstance;
+        comp.newArtifact('numeric');
+        comp.onNameChange('Score');
+        comp.onTextField('minValue', '10');
+        comp.onTextField('maxValue', '5');
+        comp.addAnnotation();
+        comp.updateAnnotation(0, { name: '', kind: 'iri', value: 'bad iri' });
+        fixture.detectChanges();
+
+        const settings = comp.validationReport.issues.map((issue) => issue.setting);
+        expect(settings).toContain('maxValue');
+        expect(settings).toContain('annotation-0-name');
+
+        // Self-reference composition error is also surfaced alongside an invalid annotation.
+        const selfDraft = {
+          ...newValueConstraintDraft('iri'),
+          id: SELF,
+          name: 'Self loop',
+          references: [{ id: SELF, version: '1.0.0' }],
+          annotations: [{ name: '', kind: 'literal' as const, value: 'Note' }],
+        };
+        comp.draft.set(selfDraft);
+        fixture.detectChanges();
+        const iriSettings = comp.validationReport.issues.map((issue) => issue.setting);
+        expect(iriSettings).toContain('composition');
+        expect(iriSettings).toContain('annotation-0-name');
+      });
+
+      it('keeps expansion preview available despite invalid annotations and invalidates on save or expander swap', async () => {
+        const firstExpand = vi.fn(async () => ({
+          status: 'complete',
+          total: 1,
+          members: [{ iri: 'urn:a', display: 'A' }],
+        }));
+        const secondExpand = vi.fn(async () => ({
+          status: 'complete',
+          total: 1,
+          members: [{ iri: 'urn:b', display: 'B' }],
+        }));
+        const previewKey = (source: ReturnType<typeof comp.previewSource>) =>
+          source && 'key' in source ? source.key : null;
+        const fixture = createComponent();
+        const comp = fixture.componentInstance;
+        comp.config = { expandValueConstraint: firstExpand } as never;
+        savedDraft(fixture);
+        comp.addAnnotation();
+        comp.updateAnnotation(0, { name: '', kind: 'iri', value: 'not an iri' });
+        fixture.detectChanges();
+
+        const beforeSave = previewKey(comp.previewSource());
+        expect(beforeSave).not.toBeNull();
+        await comp.preview.load(0);
+        expect(comp.preview.stale()).toBe(false);
+
+        // Reloading after save with preserveView: true updates the preview key so it refreshes against the new revision.
+        const savedDoc = {
+          ...valueConstraintToJson({ ...comp.draft(), annotations: [], version: '1.1.0' }),
+          '@id': SELF,
+        } as CevcdJsonObject;
+        comp.loadArtifact(savedDoc, { preserveView: true });
+        fixture.detectChanges();
+        const afterSaveKey = previewKey(comp.previewSource());
+        expect(afterSaveKey).not.toBe(beforeSave);
+
+        // Swapping expandValueConstraint invalidates the preview key too.
+        comp.config = { expandValueConstraint: secondExpand } as never;
+        fixture.detectChanges();
+        expect(previewKey(comp.previewSource())).not.toBe(afterSaveKey);
+      });
+
+      it('leaves no phantom empty intersection group when toggling readOnly mid-dialog', () => {
+        const fixture = createComponent();
+        const comp = fixture.componentInstance;
+        comp.newArtifact('iri');
+        comp.onNameChange('Composed');
+        fixture.detectChanges();
+
+        comp.addIntersectionGroup();
+        expect(comp.draft().intersections).toHaveLength(0);
+        expect(comp.termTarget()).toEqual({ scope: 'include', group: 0 });
+
+        comp.readOnly = true;
+        fixture.detectChanges();
+        expect(comp.draft().intersections).toHaveLength(0);
+        expect(comp.termTarget()).toBeNull();
+      });
+
+      it('does not invent a Draft badge when status is null, deduplicates dirtyChange/artifactChange, and trims chosen references', () => {
+        const fixture = createComponent();
+        const comp = fixture.componentInstance;
+        const dirtyEvents: boolean[] = [];
+        const artifactEvents: unknown[] = [];
+        comp.dirtyChange.subscribe((v) => dirtyEvents.push(v));
+        comp.artifactChange.subscribe((v) => artifactEvents.push(v));
+
+        const statuslessDoc = {
+          ...valueConstraintToJson({ ...newValueConstraintDraft('text'), name: 'Statusless' }),
+        } as Record<string, unknown>;
+        delete statuslessDoc['bibo:status'];
+        comp.loadArtifact(statuslessDoc as CevcdJsonObject);
+        comp.draft.update((d) => ({ ...d, status: null }));
+        fixture.detectChanges();
+        expect(root(fixture).querySelector('.vc-status-badge')).toBeNull();
+
+        const dirtyBefore = dirtyEvents.length;
+        const artifactBefore = artifactEvents.length;
+        comp.language = 'hu';
+        fixture.detectChanges();
+        comp.language = 'en';
+        fixture.detectChanges();
+        expect(dirtyEvents.length).toBe(dirtyBefore);
+        expect(artifactEvents.length).toBe(artifactBefore);
+
+        // Duplicate references render cleanly without NG0955 and chooseReference trims id/version.
+        comp.newArtifact('iri');
+        comp.onNameChange('Refs');
+        comp.openReferenceDialog({ scope: 'include', group: null });
+        comp.chooseReference({
+          summary: { id: `  ${PREVIOUS}  `, version: '  1.0.0  ', name: 'Prev', status: 'bibo:published' },
+          unavailable: null,
+        });
+        expect(comp.draft().references).toEqual([expect.objectContaining({ id: PREVIOUS, version: '1.0.0' })]);
+        comp.draft.update((d) => ({
+          ...d,
+          references: [
+            { id: PREVIOUS, version: '1.0.0' },
+            { id: PREVIOUS, version: '1.0.0' },
+          ],
+        }));
+        expect(() => fixture.detectChanges()).not.toThrow();
       });
     });
   });

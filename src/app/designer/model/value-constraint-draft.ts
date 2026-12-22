@@ -37,6 +37,7 @@ import {
 } from 'cedar-model-typescript-library';
 import en from '../../../assets/i18n/en.json';
 import type { CevcdArtifactVerdict, CevcdJsonObject } from '../../cevcd-public-api';
+import { constraintIdentity } from '../../search/constraint-presentation';
 import type { ClassConstraint, ControlledTermConfig, ControlledTermSet } from '../../search/constraint-set';
 
 export type ValueConstraintFamilyId = ValueConstraintFamily;
@@ -104,6 +105,8 @@ export interface ValueConstraintDraft {
   lastUpdatedOn: string | null;
   modifiedBy: string | null;
   schemaIdentifier: string;
+  preferredLabel: string | null;
+  alternateLabels: string[] | null;
   language: string;
   annotations: ValueConstraintAnnotation[];
   family: ValueConstraintFamilyId;
@@ -297,7 +300,7 @@ export interface FindingTarget {
 
 /** The setting each rule key of `_valueConstraints` is edited by, per value constraint type. */
 const RULE_SETTINGS: Readonly<Record<ValueConstraintFamilyId, Readonly<Record<string, string>>>> = {
-  iri: { datatype: 'rules', values: 'controlledTerms', includeInactive: 'controlledTerms' },
+  iri: { datatype: 'rules', values: 'controlledTerms', exclude: 'exclude', includeInactive: 'controlledTerms' },
   text: { datatype: 'rules', minLength: 'minLength', maxLength: 'maxLength', regex: 'regex' },
   numeric: {
     datatype: 'datatype',
@@ -325,6 +328,66 @@ const RULE_SETTINGS: Readonly<Record<ValueConstraintFamilyId, Readonly<Record<st
   },
   boolean: { datatype: 'rules' },
 };
+
+type WireSlot =
+  | { readonly kind: 'term'; readonly term: ControlledTermConfig }
+  | { readonly kind: 'reference'; readonly reference: ValueConstraintReferenceDraft }
+  | { readonly kind: 'intersection'; readonly group: IntersectionGroupDraft };
+
+function wireSlotsOf(section: {
+  readonly terms: readonly ControlledTermConfig[];
+  readonly references: readonly ValueConstraintReferenceDraft[];
+  readonly intersections: readonly IntersectionGroupDraft[];
+  readonly order?: readonly EntryGroup[];
+}): WireSlot[] {
+  const groups: Record<EntryGroup, WireSlot[]> = {
+    terms: section.terms.map((term) => ({ kind: 'term', term })),
+    references: section.references.map((reference) => ({ kind: 'reference', reference })),
+    intersections: section.intersections.map((group) => ({ kind: 'intersection', group })),
+  };
+  const used: Record<EntryGroup, number> = { terms: 0, references: 0, intersections: 0 };
+  const slots: WireSlot[] = [];
+  for (const group of section.order ?? []) {
+    const slot = groups[group][used[group]++];
+    if (slot) slots.push(slot);
+  }
+  return slots.concat(
+    groups.terms.slice(used.terms),
+    groups.references.slice(used.references),
+    groups.intersections.slice(used.intersections),
+  );
+}
+
+function locateCodedSlot(slot: WireSlot, rest: readonly string[], scope: 'values' | 'exclude'): FindingTarget | null {
+  const setting = scope === 'exclude' ? 'exclude' : slot.kind === 'term' ? 'controlledTerms' : 'composition';
+  if (rest.length === 0) return { setting, tab: 'rules' };
+  if (slot.kind === 'term') {
+    return rest.length === 1 &&
+      slot.term.sourceType === 'ontology-branch' &&
+      ['termMaxDepth', 'operator'].includes(rest[0]!)
+      ? { setting, tab: 'rules' }
+      : null;
+  }
+  if (slot.kind === 'reference') {
+    return rest.length === 1 && ['id', 'version'].includes(rest[0]!) ? { setting, tab: 'rules' } : null;
+  }
+  if (rest[0] !== 'of') return null;
+  if (rest.length === 1) return { setting, tab: 'rules' };
+  if (!/^(0|[1-9][0-9]*)$/.test(rest[1]!)) return null;
+  const operand = slot.group.of[Number(rest[1])];
+  if (!operand) return null;
+  if (rest.length === 2) return { setting, tab: 'rules' };
+  if (rest.length === 3) {
+    if (operand.kind === 'reference' && ['id', 'version'].includes(rest[2]!)) return { setting, tab: 'rules' };
+    if (
+      operand.kind === 'term' &&
+      operand.term.sourceType === 'ontology-branch' &&
+      ['termMaxDepth', 'operator'].includes(rest[2]!)
+    )
+      return { setting, tab: 'rules' };
+  }
+  return null;
+}
 
 /**
  * The control a host's finding concerns, from the JSON Pointer it gives into the artifact, such as
@@ -357,14 +420,24 @@ export function locateFinding(location: string, draft: ValueConstraintDraft): Fi
     case '_valueConstraints': {
       if (next === undefined) return { setting: 'rules', tab: 'rules' };
       if (path.length > 2) {
-        if (next !== 'values' || !last || !/^(0|[1-9][0-9]*)$/.test(last)) return null;
-        const entry = draft.controlledTermSet.constraints[Number(last)];
-        if (!entry || path.length > 4) return null;
         if (
-          path.length === 4 &&
-          (entry.sourceType !== 'ontology-branch' || !['termMaxDepth', 'operator'].includes(path[3]!))
+          draft.family !== 'iri' ||
+          (next !== 'values' && next !== 'exclude') ||
+          !last ||
+          !/^(0|[1-9][0-9]*)$/.test(last)
         )
           return null;
+        const slots =
+          next === 'values'
+            ? wireSlotsOf({
+                terms: draft.controlledTermSet.constraints,
+                references: draft.references,
+                intersections: draft.intersections,
+                order: draft.valueOrder,
+              })
+            : wireSlotsOf(draft.exclude);
+        const slot = slots[Number(last)];
+        return slot ? locateCodedSlot(slot, path.slice(3), next) : null;
       }
       if (next === 'timezoneEnabled' && (draft.datatype === 'xsd:date' || draft.granularity === 'day')) return null;
       const settings = RULE_SETTINGS[draft.family];
@@ -423,6 +496,8 @@ export function newValueConstraintDraft(family: ValueConstraintFamilyId = 'iri')
     lastUpdatedOn: null,
     modifiedBy: null,
     schemaIdentifier: '',
+    preferredLabel: null,
+    alternateLabels: null,
     language: '',
     annotations: [],
     family,
@@ -553,11 +628,17 @@ export function compositionError(draft: ValueConstraintDraft): string | null {
  * top-level `exclude` list as a class. A standalone value constraint states exclusions there alone.
  */
 export function liftOntologyExclusions(draft: ValueConstraintDraft): ValueConstraintDraft {
+  if (!draft.controlledTermSet.constraints.some((row) => row.sourceType === 'ontology' && row.exclusions?.length))
+    return draft;
+  // The server checks membership in the named source and release. The same term IRI
+  // in another source is a different exclusion, even when the acronyms match.
+  const keyOf = (row: ControlledTermConfig) => JSON.stringify([constraintIdentity(row), row.iri]);
+  const known = new Set(draft.exclude.terms.map(keyOf));
   const lifted: ClassConstraint[] = [];
   const constraints = draft.controlledTermSet.constraints.map((config) => {
     if (config.sourceType !== 'ontology' || !config.exclusions?.length) return config;
     for (const iri of config.exclusions) {
-      lifted.push({
+      const term: ClassConstraint = {
         sourceType: 'ontology-term',
         sourceId: iri,
         sourceName: iri,
@@ -565,23 +646,25 @@ export function liftOntologyExclusions(draft: ValueConstraintDraft): ValueConstr
         ontologyId: config.ontologyId,
         source: config.ontologyId,
         ...(config.sourceSystem ? { sourceSystem: config.sourceSystem } : {}),
+        ...(config.iri ? { iri: config.iri } : {}),
+        ...(config.version ? { version: { ...config.version } } : {}),
         termType: 'OntologyClass',
-      });
+      };
+      const key = keyOf(term);
+      if (known.has(key)) continue;
+      known.add(key);
+      lifted.push(term);
     }
     const rest = { ...config };
     delete rest.exclusions;
     return rest;
   });
-  if (lifted.length === 0) return draft;
-  const known = new Set(
-    draft.exclude.terms.flatMap((term) => (term.sourceType === 'ontology-term' ? [term.sourceId] : [])),
-  );
   return {
     ...draft,
     controlledTermSet: { ...draft.controlledTermSet, constraints },
     exclude: {
       ...draft.exclude,
-      terms: [...draft.exclude.terms, ...lifted.filter((term) => !known.has(term.sourceId))],
+      terms: [...draft.exclude.terms, ...lifted],
     },
   };
 }
@@ -774,7 +857,7 @@ function flatConfigToEntry(config: ControlledTermConfig): FlatCodedEntry | null 
         .withIri(config.iri ? new Iri(config.iri) : null)
         .withSourceSystem(config.sourceSystem ?? null)
         .withUri(new Iri(config.branchRootId))
-        .withSource(config.source ?? config.sourceId ?? '')
+        .withSource(config.source ?? config.ontologyName ?? config.sourceId ?? '')
         .withAcronym(config.sourceId ?? '')
         .withName(config.branchRootName ?? '')
         .withMaxDepth(config.searchDepth ?? 0)
@@ -853,11 +936,7 @@ function parseValueConstraintModel(source: object | string): ValueConstraint {
   return JsonValueConstraintReader.getStrict().readFromObject(source as JsonNode).valueConstraint;
 }
 
-export function readValueConstraint(source: object | string): ValueConstraintDraft {
-  const vc = parseValueConstraintModel(source);
-  const rules = vc.rules;
-  const dt = rules.datatype;
-  const family = dt.family;
+function annotationsOf(vc: ValueConstraint): ValueConstraintAnnotation[] {
   const annotations: ValueConstraintAnnotation[] = [];
   if (vc.annotations) {
     for (const name of vc.annotations.getAnnotationNames()) {
@@ -869,6 +948,15 @@ export function readValueConstraint(source: object | string): ValueConstraintDra
       }
     }
   }
+  return annotations;
+}
+
+export function readValueConstraint(source: object | string): ValueConstraintDraft {
+  const vc = parseValueConstraintModel(source);
+  const rules = vc.rules;
+  const dt = rules.datatype;
+  const family = dt.family;
+  const annotations = annotationsOf(vc);
   const statusVal = vc.bibo_status.getJsonValue();
   const status = statusVal === 'bibo:published' ? 'bibo:published' : statusVal === 'bibo:draft' ? 'bibo:draft' : null;
   const datatype = dt.getValue();
@@ -888,6 +976,8 @@ export function readValueConstraint(source: object | string): ValueConstraintDra
     lastUpdatedOn: vc.pav_lastUpdatedOn.getValue(),
     modifiedBy: vc.oslc_modifiedBy.getValue(),
     schemaIdentifier: vc.schema_identifier ?? '',
+    preferredLabel: vc.skos_prefLabel ?? null,
+    alternateLabels: vc.skos_altLabel ? [...vc.skos_altLabel] : null,
     language: vc.language.getValue() ?? '',
     annotations,
     family,
@@ -952,15 +1042,14 @@ export function buildValueConstraint(draft: ValueConstraintDraft): ValueConstrai
     .withLanguage(draft.language.trim() || null)
     .withDatatype(draft.datatype);
 
+  if (draft.preferredLabel !== null) builder.withPreferredLabel(draft.preferredLabel);
+  if (draft.alternateLabels !== null) builder.withAlternateLabels(draft.alternateLabels);
+
   builder.withVersion(draft.version || '0.0.1');
   if (draft.status) builder.withStatus(draft.status);
 
   if (Object.keys(draft.prefixes).length > 0) {
-    const ext = ModelDrafts.create(() => new SchemaExtensions());
-    for (const [k, v] of Object.entries(draft.prefixes)) {
-      ext.prefixes[k] = v;
-    }
-    builder.withExtensions(ext);
+    builder.withExtensions(new SchemaExtensions(draft.prefixes));
   }
 
   if (draft.annotations.length > 0) {
@@ -1031,31 +1120,86 @@ export function valueConstraintToJson(draft: ValueConstraintDraft): CevcdJsonObj
   ) as CevcdJsonObject;
 }
 
+/**
+ * Serializes only the coded-rule slice of an IRI draft so unrelated metadata or annotation errors
+ * never block or trigger re-serialization for the expansion preview.
+ */
+export function codedRulesArtifact(draft: ValueConstraintDraft): CevcdJsonObject {
+  return valueConstraintToJson({
+    ...newValueConstraintDraft('iri'),
+    id: draft.id,
+    name: '-',
+    controlledTermSet: draft.controlledTermSet,
+    references: draft.references,
+    intersections: draft.intersections,
+    exclude: draft.exclude,
+    valueOrder: draft.valueOrder,
+  });
+}
+
 export function valueConstraintToYaml(draft: ValueConstraintDraft): string {
   const model = buildValueConstraint(draft);
   return CedarWriters.yaml().getStrict().getValueConstraintWriter().getAsYamlString(model, false);
 }
 
+function selfReferencePaths(entries: ReadonlyArray<ValueConstraintCodedEntry>, selfId: string, base: string): string[] {
+  const paths: string[] = [];
+  entries.forEach((entry, index) => {
+    const pointer = `${base}/${index}`;
+    if (entry instanceof ValueConstraintCodedReference) {
+      if (entry.id === selfId) paths.push(pointer);
+    } else if (entry instanceof ValueConstraintCodedIntersection) {
+      entry.of.forEach((operand, opIndex) => {
+        if (operand instanceof ValueConstraintCodedReference && operand.id === selfId) {
+          paths.push(`${pointer}/of/${opIndex}`);
+        }
+      });
+    }
+  });
+  return paths;
+}
+
 export function validateValueConstraintArtifact(artifact: CevcdJsonObject): CevcdArtifactVerdict {
   try {
     const vc = JsonValueConstraintReader.getStrict().readFromObject(artifact as JsonNode).valueConstraint;
-    if (!vc.schema_name || TextPolicy.isBlank(vc.schema_name)) {
-      return {
-        findings: [
-          {
-            code: 'missingName',
-            category: 'completeness',
-            path: '/schema:name',
-            message: en.valueConstraint.errors.nameRequired,
-          },
-        ],
-        structurallyValid: true,
-        canSave: false,
-        valid: false,
-        isValid: false,
-      };
-    }
     ValueConstraintRules.assertValid(vc.rules);
+    const findings: CevcdArtifactVerdict['findings'] = [];
+    if (!vc.schema_name || TextPolicy.isBlank(vc.schema_name)) {
+      findings.push({
+        code: 'missingName',
+        category: 'completeness',
+        path: '/schema:name',
+        message: en.valueConstraint.errors.nameRequired,
+      });
+    }
+    const selfId = vc.at_id.getValue();
+    if (selfId !== null && vc.rules.datatype.isIri()) {
+      for (const path of [
+        ...selfReferencePaths(vc.rules.values, selfId, '/_valueConstraints/values'),
+        ...selfReferencePaths(vc.rules.exclude, selfId, '/_valueConstraints/exclude'),
+      ]) {
+        findings.push({
+          code: 'selfReference',
+          category: 'constraint',
+          path,
+          message: en.valueConstraint.composition.errors.selfReference,
+        });
+      }
+    }
+    const annotations = annotationsOf(vc);
+    for (const problem of annotationProblems(annotations)) {
+      const row = annotations[problem.index]!;
+      const name = row.name.replace(/~/g, '~0').replace(/\//g, '~1');
+      const suffix = problem.control === 'name' ? '' : row.kind === 'iri' ? '/@id' : '/@value';
+      const code = problem.key.slice('annotations.'.length) as keyof typeof en.annotations;
+      findings.push({
+        code,
+        category: code === 'valueIri' ? 'constraint' : 'completeness',
+        path: `/_annotations/${name}${suffix}`,
+        message: en.annotations[code],
+      });
+    }
+    if (findings.length) return { findings, structurallyValid: true, canSave: false, valid: false, isValid: false };
     return {
       findings: [],
       structurallyValid: true,
