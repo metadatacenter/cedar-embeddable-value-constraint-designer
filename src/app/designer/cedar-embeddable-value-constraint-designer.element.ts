@@ -1559,6 +1559,15 @@ export class CedarEmbeddableValueConstraintDesignerElementComponent {
     this.termTarget.set(target);
   }
 
+  /** A native cancel can come from outside the picker, including when the dialog itself has focus. */
+  onTermDialogCancel(event: Event): void {
+    if (event.defaultPrevented) return;
+    event.preventDefault();
+    if (!this.termDialog()?.nativeElement.querySelector('cetp-term-picker[cetp-pending]')) {
+      this.closeTermDialog();
+    }
+  }
+
   /** Closes the term dialog without creating an empty intersection group. */
   closeTermDialog(): void {
     this.newGroup = null;

@@ -200,6 +200,47 @@ test('Escape inside a release history closes it and returns to its count, leavin
   expect(await page.evaluate(() => (window as unknown as { cancels: number }).cancels)).toBe(1);
 });
 
+for (const [how, add] of [
+  ['a double click', (row: Locator) => row.locator('.opens').dblclick()],
+  [
+    'the keyboard',
+    async (row: Locator) => {
+      await row.locator('.opens').press('Enter');
+      await picker(row.page()).getByRole('button', { name: 'Select', exact: true }).press('Enter');
+    },
+  ],
+] as const)
+  test(`Escape keeps a modal dialog open on a constraint added with ${how}, until it is removed`, async ({ page }) => {
+    await openConstraints(page, { constraints: [ontology('DOID')], actions: [] });
+    // A native dialog closes on an Escape whose default nothing prevented.
+    await picker(page).evaluate((element) => {
+      const dialog = document.createElement('dialog');
+      dialog.style.width = 'min(64rem, calc(100vw - 2rem))';
+      element.replaceWith(dialog);
+      dialog.append(element);
+      element.addEventListener('cancelled', () => dialog.close());
+      dialog.showModal();
+    });
+    const dialog = page.locator('dialog');
+    await search(page, 'melanoma');
+    await picker(page).locator('.tab').nth(2).click();
+    await add(picker(page).locator('.row.pick').first());
+    const rows = picker(page).locator('.constraint-toggle');
+    await expect(rows).toHaveCount(2);
+    await expect(picker(page)).toHaveAttribute('cetp-pending', '');
+
+    await page.keyboard.press('Escape');
+    await page.keyboard.press('Escape');
+    await expect(dialog).toHaveJSProperty('open', true);
+    await expect(rows).toHaveCount(2);
+
+    await picker(page).getByRole('button', { name: 'Remove constraint 2', exact: true }).press('Enter');
+    await expect(rows).toHaveCount(1);
+    await expect(picker(page)).not.toHaveAttribute('cetp-pending');
+    await page.keyboard.press('Escape');
+    await expect(dialog).toHaveJSProperty('open', false);
+  });
+
 test('each result is a list item whose name is a button, reached by Tab and ringed on its row', async ({ page }) => {
   await stubSearch(page, () => ANSWER);
   await page.goto('/?mode=constraint');

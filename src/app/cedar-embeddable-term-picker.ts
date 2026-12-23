@@ -311,6 +311,7 @@ interface ValueSetVM {
   host: {
     '[attr.cetp-table-mode]': 'tableMode() ? "" : null',
     '[attr.cetp-inline]': 'inline() ? "" : null',
+    '[attr.cetp-pending]': 'hasUnappliedEdits() ? "" : null',
     '[attr.cetp-read-only]': 'readOnly() ? "" : null',
   },
 })
@@ -788,10 +789,19 @@ export class CedarEmbeddableTermPicker {
    * Leaving the picker keeps its query. Chromium and Firefox erase a search field's text on Escape
    * by default and WebKit does not, so the picker prevents the key's default. An inline host keeps
    * the picker on screen after a cancel, and its query then reads the same in every browser.
+   *
+   * Escape does not leave a table whose edits have not been applied, since a host closes on
+   * `cancelled` and the edits go with it. The picker uses the key and stays open, and Cancel
+   * discards the edits. A composing Escape is then kept from the host too, which could close on it,
+   * and its default is left to the input method.
    */
   @HostListener('keydown', ['$event'])
   protected onKeydown(event: KeyboardEvent): void {
-    if (event.key !== 'Escape' || event.isComposing || event.defaultPrevented) return;
+    if (event.key !== 'Escape' || event.defaultPrevented) return;
+    if (event.isComposing) {
+      if (this.hasUnappliedEdits()) event.stopPropagation();
+      return;
+    }
     if (this.closeInnermost(event.composedPath())) {
       event.stopPropagation();
       event.preventDefault();
@@ -800,8 +810,19 @@ export class CedarEmbeddableTermPicker {
     if (this.readOnly()) return;
     event.stopPropagation();
     event.preventDefault();
+    if (this.hasUnappliedEdits()) return;
     this.cancelled.emit();
   }
+
+  /**
+   * Whether the table differs from the set the host gave and leaving would lose the difference.
+   *
+   * An inline picker has emitted each edit as it was made, so it has none to lose. A table edited
+   * back to the host's set has none either.
+   */
+  protected readonly hasUnappliedEdits = computed(
+    () => this.tableMode() && !this.inline() && !this.readOnly() && !sameContent(this.draft(), this.constraintSet()),
+  );
 
   /** Closes the open details or release history the key was pressed in, saying whether it did. */
   private closeInnermost(path: readonly EventTarget[]): boolean {

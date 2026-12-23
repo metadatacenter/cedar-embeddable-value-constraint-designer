@@ -1453,6 +1453,23 @@ describe('CedarEmbeddableValueConstraintDesignerElementComponent', () => {
       });
     });
 
+    it('retains unapplied terms on native dialog cancel, then allows dismissal after undo', () => {
+      const fixture = createComponent();
+      const comp = fixture.componentInstance;
+      savedDraft(fixture);
+      comp.addIntersectionGroup();
+      fixture.detectChanges();
+      const dialog = root(fixture).querySelector('dialog.vc-term-dialog')!;
+      const picker = dialog.querySelector('cetp-term-picker')!;
+      picker.setAttribute('cetp-pending', '');
+      expect(dialog.dispatchEvent(new Event('cancel', { cancelable: true }))).toBe(false);
+      expect(comp.termTarget()).toEqual({ scope: 'include', group: 0 });
+      picker.removeAttribute('cetp-pending');
+      dialog.dispatchEvent(new Event('cancel', { cancelable: true }));
+      expect(comp.termTarget()).toBeNull();
+      expect(comp.draft().intersections).toEqual([]);
+    });
+
     it('adds an intersection group, requires two operands, and removes operands and groups', () => {
       const fixture = createComponent();
       const comp = fixture.componentInstance;

@@ -1020,6 +1020,132 @@ describe('CedarEmbeddableTermPicker', () => {
     expect(cancelled).toBe(1);
   });
 
+  describe('Escape and edits the table has not applied', () => {
+    const ONTOLOGY = { type: 'ontology' as const, sourceAcronym: 'OBI', sourceSystem: 'bioportal' };
+    const SET = {
+      constraints: [
+        { sourceType: 'ontology-branch', sourceId: 'NCIT', branchRootId: 'urn:root', branchRootName: 'Root' },
+      ],
+      actions: [],
+    };
+    const hostClosed = vi.fn();
+    /** Closes on an Escape nothing has used, as the designer's dialogs do. */
+    const hostKeydown = (event: KeyboardEvent): void => {
+      if (event.key === 'Escape' && !event.defaultPrevented) hostClosed();
+    };
+
+    beforeEach(() => {
+      hostClosed.mockClear();
+      document.addEventListener('keydown', hostKeydown);
+    });
+    afterEach(() => document.removeEventListener('keydown', hostKeydown));
+
+    async function openTable(inputs: Readonly<Record<string, unknown>> = {}) {
+      const fixture = createPicker();
+      fixture.componentRef.setInput('constraintSet', SET);
+      for (const [name, value] of Object.entries(inputs)) fixture.componentRef.setInput(name, value);
+      await fixture.whenStable();
+      const cancelled = vi.fn();
+      fixture.componentInstance.cancelled.subscribe(cancelled);
+      const press = (selector: string, init: KeyboardEventInit = {}): KeyboardEvent => {
+        const event = new KeyboardEvent('keydown', {
+          key: 'Escape',
+          bubbles: true,
+          composed: true,
+          cancelable: true,
+          ...init,
+        });
+        shadow(fixture).querySelector<HTMLElement>(selector)!.dispatchEvent(event);
+        return event;
+      };
+      return { fixture, picker: fixture.componentInstance, cancelled, press };
+    }
+
+    it('keeps an added constraint, and neither cancels nor lets the host close', async () => {
+      const { fixture, picker, cancelled, press } = await openTable();
+      picker['choose'](ONTOLOGY);
+      await fixture.whenStable();
+      for (let i = 0; i < 2; i++) expect(press('input[type=search]').defaultPrevented).toBe(true);
+      expect(cancelled).not.toHaveBeenCalled();
+      expect(hostClosed).not.toHaveBeenCalled();
+      expect(picker['draft']().constraints).toHaveLength(2);
+    });
+
+    it('keeps a removal made with the pointer, which Cancel still discards', async () => {
+      const { fixture, cancelled, press } = await openTable();
+      shadow(fixture).querySelector<HTMLButtonElement>('.constraint-row-actions button')!.click();
+      await fixture.whenStable();
+      press('input[type=search]');
+      expect(cancelled).not.toHaveBeenCalled();
+      shadow(fixture).querySelector<HTMLButtonElement>('footer.actions button')!.click();
+      expect(cancelled).toHaveBeenCalledOnce();
+    });
+
+    it('leaves a table nobody edited, and one edited back to what the host gave', async () => {
+      const { fixture, picker, cancelled, press } = await openTable();
+      press('input[type=search]');
+      expect(cancelled).toHaveBeenCalledOnce();
+      expect(fixture.nativeElement.hasAttribute('cetp-pending')).toBe(false);
+      picker['choose'](ONTOLOGY);
+      await fixture.whenStable();
+      expect(fixture.nativeElement.hasAttribute('cetp-pending')).toBe(true);
+      picker['removeConstraint'](1);
+      await fixture.whenStable();
+      expect(fixture.nativeElement.hasAttribute('cetp-pending')).toBe(false);
+      press('input[type=search]');
+      expect(cancelled).toHaveBeenCalledTimes(2);
+    });
+
+    it('leaves once the host replaces the set the edits were made to', async () => {
+      const { fixture, picker, cancelled, press } = await openTable();
+      picker['choose'](ONTOLOGY);
+      fixture.componentRef.setInput('constraintSet', { constraints: [], actions: [] });
+      await fixture.whenStable();
+      press('input[type=search]');
+      expect(cancelled).toHaveBeenCalledOnce();
+    });
+
+    it('closes an open constraint first, then keeps the edits', async () => {
+      const { fixture, picker, cancelled, press } = await openTable();
+      picker['choose'](ONTOLOGY);
+      await fixture.whenStable();
+      const toggle = shadow(fixture).querySelector<HTMLButtonElement>('.constraint-toggle')!;
+      toggle.click();
+      await fixture.whenStable();
+      press('.constraint-details input');
+      await fixture.whenStable();
+      expect(toggle.getAttribute('aria-expanded')).toBe('false');
+      expect(shadow(fixture).activeElement).toBe(toggle);
+      press('.constraint-toggle');
+      expect(shadow(fixture).activeElement).toBe(toggle);
+      expect(cancelled).not.toHaveBeenCalled();
+      expect(picker['draft']().constraints).toHaveLength(2);
+    });
+
+    it('keeps a composing Escape from the host and leaves its default to the input method', async () => {
+      const { fixture, picker, cancelled, press } = await openTable();
+      picker['choose'](ONTOLOGY);
+      await fixture.whenStable();
+      expect(press('input[type=search]', { isComposing: true }).defaultPrevented).toBe(false);
+      expect(cancelled).not.toHaveBeenCalled();
+      expect(hostClosed).not.toHaveBeenCalled();
+    });
+
+    it('still leaves an inline table, which has emitted its edits, and a term only highlighted', async () => {
+      const inline = await openTable({ inline: true });
+      inline.picker['choose'](ONTOLOGY);
+      await inline.fixture.whenStable();
+      inline.press('input[type=search]');
+      expect(inline.cancelled).toHaveBeenCalledOnce();
+
+      const single = await openTable({ selectionMode: 'term' });
+      single.picker['setPick'](at(client.response.results.class!.collection, 0));
+      await single.fixture.whenStable();
+      single.press('input[type=search]');
+      expect(single.cancelled).toHaveBeenCalledOnce();
+    });
+  });
+
   it('marks a refused depth invalid and describes it with the message under the table', async () => {
     const fixture = createPicker();
     const branch = {
