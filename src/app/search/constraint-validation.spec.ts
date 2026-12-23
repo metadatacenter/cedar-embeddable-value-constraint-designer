@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { BRANCH_OPERATORS } from './constraint-set';
 import { displayConstraints, validateConstraints, validIri } from './constraint-validation';
 import { at } from '../../testing/at';
 
@@ -150,6 +151,7 @@ describe('validating a constraint draft', () => {
     expect(codes([{ ...ontology, exclusions: ['https://example.org/term/1'] }])).toEqual([]);
     expect(codes([{ ...valueSet, exclusions: ['https://example.org/term/2'] }])).toEqual([]);
     expect(codes([{ ...ontology, exclusions: ['not-an-iri'] }])).toEqual(['exclusions']);
+    expect(codes([{ ...ontology, exclusions: ['https://example.org/term/1', 'not-an-iri'] }])).toEqual(['exclusions']);
     expect(codes([{ ...valueSet, exclusions: 'https://example.org/term/1' }])).toEqual(['exclusions']);
   });
 
@@ -159,6 +161,26 @@ describe('validating a constraint draft', () => {
     ).toEqual([]);
     expect(codes([{ ...ontology, version: { id: 'hash', effectiveDate: 20260101 } }])).toEqual(['version']);
     expect(codes([{ ...ontology, version: { id: 'hash', declaredVersion: null } }])).toEqual(['version']);
+  });
+
+  it('refuses a release pinned on the current BioPortal, which serves none', () => {
+    const version = { id: 'hash' };
+    expect(codes([{ ...ontology, version, sourceSystem: 'bioportal' }])).toEqual([]);
+    expect(codes([{ ...ontology, version, sourceSystem: 'bioportal-current' }])).toEqual(['version']);
+  });
+
+  it('refuses a branch operator the model does not know', () => {
+    for (const operator of BRANCH_OPERATORS) expect(codes([{ ...branch, operator }])).toEqual([]);
+    for (const operator of ['siblings', '', null]) expect(codes([{ ...branch, operator }])).toEqual(['operator']);
+  });
+
+  it('refuses a choice about inactive terms that is neither yes nor no', () => {
+    for (const includeInactive of [true, false])
+      expect(validateConstraints({ constraints: [ontology], actions: [], includeInactive })).toEqual([]);
+    for (const includeInactive of ['true', 1, null])
+      expect(validateConstraints({ constraints: [ontology], actions: [], includeInactive })).toEqual([
+        { path: 'includeInactive', code: 'shape' },
+      ]);
   });
 
   it('refuses the second of two constraints that say the same thing', () => {
@@ -231,6 +253,7 @@ describe('validating a constraint draft', () => {
     expect(codes([{ ...ontology, numTerms: -1 }])).toEqual(['identifier']);
     expect(codes([{ ...ontology, numTerms: 2147483648 }])).toEqual(['identifier']);
     expect(codes([{ ...valueSet, numTerms: 1.5 }])).toEqual(['identifier']);
+    for (const termType of ['OntologyClass', 'Value']) expect(codes([{ ...term, termType }])).toEqual([]);
     expect(codes([{ ...term, termType: 'Class' }])).toEqual(['identifier']);
   });
 });

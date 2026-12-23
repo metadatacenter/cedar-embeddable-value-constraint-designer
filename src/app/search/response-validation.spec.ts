@@ -1,5 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { readSearchResponse, validHierarchy, validSearchResponse } from './response-validation';
+import {
+  readHierarchy,
+  readPropertyHierarchy,
+  readSearchResponse,
+  validHierarchy,
+  validPropertySearch,
+  validSearchResponse,
+} from './response-validation';
 
 /**
  * What the picker accepts from `POST /search` and `GET /search/hierarchy`.
@@ -105,6 +112,40 @@ describe('a search answer', () => {
     }
     expect(valid({ version: 'hash' })).toBe(false);
     expect(valid({ versions: ['hash'] })).toBe(false);
+  });
+
+  it('takes an unversioned source from the current BioPortal alone', () => {
+    const answer = envelope('class', hits.class);
+    const accepts = (source: Record<string, unknown>) =>
+      validSearchResponse({ ...answer, sources: [{ sourceAcronym: 'DOID', ...source }] });
+    expect(accepts({ sourceSystem: 'bioportal-current', mode: 'unversioned' })).toBe(true);
+    expect(accepts({ sourceSystem: 'bioportal', mode: 'unversioned' })).toBe(false);
+    expect(accepts({ sourceSystem: 'bioportal-current', served: 'live' })).toBe(true);
+  });
+
+  it('takes a local copy of the current BioPortal only for the two sources that have one, and with no release', () => {
+    const answer = envelope('class', hits.class);
+    const local = {
+      sourceSystem: 'bioportal-current',
+      sourceAcronym: 'GAZ',
+      served: 'local',
+      mode: 'unversioned',
+      pinnable: false,
+    };
+    const accepts = (change: Record<string, unknown>) =>
+      validSearchResponse({ ...answer, sources: [{ ...local, ...change }] });
+    expect(accepts({})).toBe(true);
+    expect(accepts({ sourceAcronym: 'HHEARVS' })).toBe(true);
+    for (const change of [
+      { sourceAcronym: 'DOID' },
+      { mode: 'versioned' },
+      { mode: undefined },
+      { pinnable: true },
+      { pinnable: undefined },
+      { version: { id: 'h1' } },
+      { versions: [{ id: 'h1' }] },
+    ])
+      expect(accepts(change), JSON.stringify(change)).toBe(false);
   });
 
   it('refuses a kind with no count or no list, and an envelope without its query', () => {
@@ -213,6 +254,81 @@ describe('the links a search answer carries', () => {
   });
 });
 
+describe('a property answer', () => {
+  const property = { iri: 'urn:p', kind: 'object', label: 'part of', obsolete: false };
+  const summary = { ...property, hasChildren: false };
+  const item = { sourceAcronym: 'RO', versionId: 'v1', property: summary };
+  const page = (change: Record<string, unknown> = {}) => ({ totalCount: 1, items: [item], ...change });
+  const withProperty = (change: Record<string, unknown>) =>
+    page({ items: [{ ...item, property: { ...summary, ...change } }] });
+
+  it('accepts each kind of property', () => {
+    for (const kind of ['object', 'datatype', 'annotation'])
+      expect(validPropertySearch(withProperty({ kind }))).toBe(true);
+    expect(validPropertySearch(withProperty({ kind: 'functional' }))).toBe(false);
+  });
+
+  it('holds each property to the fields its row shows, and to the source it came from', () => {
+    for (const change of [
+      { iri: 'bare' },
+      { label: undefined },
+      { obsolete: 'no' },
+      { obsolete: undefined },
+      { hasChildren: 1 },
+    ])
+      expect(validPropertySearch(withProperty(change)), JSON.stringify(change)).toBe(false);
+    expect(validPropertySearch(page({ items: [{ ...item, sourceAcronym: undefined }] }))).toBe(false);
+    expect(validPropertySearch(page({ items: [{ ...item, versionId: undefined }] }))).toBe(false);
+    expect(validPropertySearch(page({ items: [item, null] }))).toBe(false);
+  });
+
+  it('holds the window it was served at to counts, any of which it may leave out', () => {
+    for (const change of [
+      { request: {} },
+      { request: { limit: 25 } },
+      { request: { offset: 0 } },
+      { currentOffset: 25 },
+    ])
+      expect(validPropertySearch(page(change)), JSON.stringify(change)).toBe(true);
+    for (const change of [
+      { request: { limit: '25' } },
+      { request: { offset: -1 } },
+      { request: 25 },
+      { currentOffset: 1.5 },
+    ])
+      expect(validPropertySearch(page(change)), JSON.stringify(change)).toBe(false);
+  });
+
+  const hit = { type: 'property', sourceAcronym: 'RO', termIri: 'urn:p' } as Parameters<
+    typeof readPropertyHierarchy
+  >[1];
+  const detail = { ...property, parents: ['urn:top'], literals: [] as unknown[] };
+  const tree = (change: Record<string, unknown> = {}, selected: Record<string, unknown> = {}) => ({
+    selected: { sourceAcronym: 'RO', versionId: 'v1', property: { ...detail, ...selected } },
+    ancestors: [detail],
+    children: [summary],
+    currentOffset: 25,
+    ...change,
+  });
+
+  it('says where a page of children starts', () => {
+    expect(readPropertyHierarchy(tree(), hit)).toMatchObject({ offset: 25, children: [summary] });
+  });
+
+  it('refuses a tree when any one ancestor or child is malformed', () => {
+    expect(readPropertyHierarchy(tree({ ancestors: [detail, summary] }), hit)).toBeNull();
+    expect(readPropertyHierarchy(tree({ children: [summary, property] }), hit)).toBeNull();
+  });
+
+  it('holds each literal to a predicate and a value, and its language to text or nothing', () => {
+    const literal = { predicate: 'rdfs:comment', value: 'A note' };
+    const accepts = (value: unknown) => readPropertyHierarchy(tree({}, { literals: [value] }), hit) !== null;
+    for (const lang of [undefined, null, 'en']) expect(accepts({ ...literal, lang })).toBe(true);
+    for (const value of [null, 'A note', { ...literal, lang: 7 }, { value: 'A note' }, { predicate: 'rdfs:comment' }])
+      expect(accepts(value), JSON.stringify(value)).toBe(false);
+  });
+});
+
 describe('a hierarchy answer', () => {
   const tree = { sourceAcronym: 'DOID', termIri: 'urn:term', termLabel: 'term', totalCount: 0 };
   const valid = (value: unknown) => validHierarchy(value, 'DOID', 'urn:term');
@@ -225,5 +341,22 @@ describe('a hierarchy answer', () => {
     expect(valid({ ...tree, totalCount: undefined })).toBe(false);
     expect(valid({ ...tree, path: [{ termIri: 'bare' }] })).toBe(false);
     expect(valid({ ...tree, children: [{ termIri: 'urn:child', termLabel: false }] })).toBe(false);
+  });
+});
+
+describe('reading a hierarchy answer', () => {
+  const tree = { sourceAcronym: 'DOID', termIri: 'urn:term', termLabel: 'term', totalCount: 40 };
+
+  it('says how many children there are and, where the server states it, where this page of them starts', () => {
+    expect(readHierarchy({ ...tree, currentOffset: 25 }, 'DOID', 'urn:term')).toMatchObject({
+      childCount: 40,
+      offset: 25,
+    });
+    expect(readHierarchy(tree, 'DOID', 'urn:term')).not.toHaveProperty('offset');
+  });
+
+  it('is nothing for another source or another term', () => {
+    expect(readHierarchy(tree, 'MESH', 'urn:term')).toBeNull();
+    expect(readHierarchy(tree, 'DOID', 'urn:other')).toBeNull();
   });
 });
