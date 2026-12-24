@@ -21,6 +21,7 @@ import type { ControlledTermSet } from './constraint-set';
 import { serverBase } from './server-base';
 import { DEFAULT_SOURCE_SYSTEM, SourceRef } from './source-key';
 import { INTEGRATED_SEARCH_PATH, integratedSearchRequest, integratedSearchResponse } from './integrated-search';
+import { fetchWhenAllowed } from './rate-limit';
 
 /**
  * How long a request may take before the picker says the server did not answer. CED waits as long
@@ -45,7 +46,11 @@ async function reachJson(input: string, init?: RequestInit): Promise<{ response:
   const deadline = AbortSignal.timeout(REQUEST_TIMEOUT_MS);
   let response: Response;
   try {
-    response = await fetch(input, { ...init, signal: cancelled ? AbortSignal.any([cancelled, deadline]) : deadline });
+    response = await fetchWhenAllowed(
+      input,
+      { ...init, signal: cancelled ? AbortSignal.any([cancelled, deadline]) : deadline },
+      REQUEST_TIMEOUT_MS,
+    );
   } catch (error) {
     if (cancelled?.aborted) throw error;
     if (deadline.aborted) throw new MessageError(phrase('errors.timedOut', { seconds: REQUEST_TIMEOUT_MS / 1000 }));
