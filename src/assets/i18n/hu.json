@@ -403,6 +403,7 @@
       "annotations": "Annotációk",
       "metadata": "Metaadatok",
       "version": "Verzió",
+      "categories": "Kategóriák",
       "containsErrors": "Hibákat tartalmaz"
     },
     "booleanNote": "Ez az értékmegkötés logikai (igaz vagy hamis) értékeket enged meg. Alapértelmezett érték a mező szintjén állítható be.",
@@ -611,5 +612,19 @@
         "labelsChanged": "Megváltozott címkék ({{count}})"
       }
     }
+  },
+  "categories": {
+    "none": "Nincsenek kategóriák",
+    "add": "Kategória hozzáadása",
+    "search": "Kategóriák keresése",
+    "noneUsable": "Nincs jogosultsága egyetlen kategória hozzáadásához sem.",
+    "remove": "{{name}} kategória eltávolítása",
+    "added": "A(z) „{{name}}” kategória hozzáadva.",
+    "removed": "A(z) „{{name}}” kategória eltávolítva.",
+    "noMatches": "Nincs találat.",
+    "unsaved": "Kategóriák hozzáadása előtt mentsen.",
+    "loading": "Kategóriák betöltése…",
+    "retry": "Újra",
+    "replaced": "A(z) „{{previous}}” kategória lecserélve erre: „{{name}}”."
   }
 }

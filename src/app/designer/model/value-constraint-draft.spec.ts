@@ -73,7 +73,8 @@ describe('value constraint draft: branch operators and inactive terms', () => {
         expect(fromJson.controlledTermSet.constraints[0]).toMatchObject({ sourceType: 'ontology-branch', operator });
 
         const yaml = valueConstraintToYaml(draft);
-        expect(yaml).toContain(`operator: "${operator}"`);
+        // The model library decides whether the operator is quoted.
+        expect(yaml).toMatch(new RegExp(`^ +operator: "?${operator}"?$`, 'm'));
         const fromYaml = readValueConstraint(yaml);
         expect(fromYaml.controlledTermSet.constraints[0]).toMatchObject({ sourceType: 'ontology-branch', operator });
       });

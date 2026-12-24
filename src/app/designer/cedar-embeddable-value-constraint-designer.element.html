@@ -878,6 +878,10 @@
       </div>
       @if (diffTarget(); as target) {
       <cevcd-version-diff [state]="versionDiff" [target]="target" />
+      } } @case ('categories') { @if (categorySource(); as source) {
+      <div class="vc-settings-box">
+        <cevcd-category-panel [source]="source" [artifactId]="draft().id" />
+      </div>
       } } }
     </div>
   </section>
@@ -1011,7 +1015,7 @@
     #termDialog
     class="vc-confirm-dialog vc-term-dialog"
     aria-labelledby="vc-term-dialog-title"
-    (cancel)="closeTermDialog()"
+    (cancel)="onTermDialogCancel($event)"
   >
     <h3 id="vc-term-dialog-title">
       {{ (target.group !== null ? 'valueConstraint.composition.dialog.groupTermsTitle' :

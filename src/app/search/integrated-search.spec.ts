@@ -457,3 +457,133 @@ it('preserves a positive current-only response to a legacy field query', () => {
   expect(answer?.results.class?.collection[0]?.sourceSystem).toBe('bioportal-current');
   expect(answer?.sources[0]?.pinnable).toBe(false);
 });
+
+describe('two sources that share an acronym', () => {
+  const GAZ = 'http://purl.obolibrary.org/obo/GAZ_';
+  const pinned: ControlledTermSet['constraints'][number] = {
+    sourceType: 'ontology',
+    ontologyId: 'GAZ',
+    ontologyName: 'Gazetteer, pinned',
+    sourceSystem: 'bioportal',
+    version: { id: 'gaz-hash' },
+  };
+  const current: ControlledTermSet['constraints'][number] = {
+    sourceType: 'ontology',
+    ontologyId: 'GAZ',
+    ontologyName: 'Gazetteer, current',
+    sourceSystem: 'bioportal-current',
+  };
+  /** A hit with the members the server's `SearchResult` writes for every source. */
+  const wire = (id: string, fields: Record<string, unknown> = {}) => ({
+    id: `GAZ_${id}`,
+    '@id': `${GAZ}${id}`,
+    '@type': 'http://www.w3.org/2002/07/owl#Class',
+    type: 'OntologyClass',
+    prefLabel: `Place ${id}`,
+    notation: null,
+    definition: null,
+    source: 'GAZ',
+    matchType: null,
+    matchedSynonyms: [],
+    ...fields,
+  });
+  const pinnedHit = wire('1', { sourceSystem: 'bioportal', version: { id: 'gaz-hash' } });
+  const currentHit = wire('2', {
+    sourceSystem: 'bioportal-current',
+    mode: 'unversioned',
+    warning:
+      'Unversioned. Available terms may change after publication. ' +
+      'Branches follow subclasses only. Geographic containment is excluded.',
+  });
+  const read = (constraints: ControlledTermSet['constraints'], collection: object[]) => {
+    const answer = integratedSearchResponse(
+      { totalCount: collection.length, collection },
+      'place',
+      { constraints, actions: [] },
+      20,
+      0,
+    );
+    return {
+      systems: answer?.results.class?.collection.map((hit) => hit.sourceSystem),
+      sources: answer?.sources.map((source) => [source.sourceSystem, source.sourceName]),
+    };
+  };
+
+  for (const [order, constraints] of [
+    ['the pinned source first', [pinned, current]],
+    ['the current source first', [current, pinned]],
+  ] as const) {
+    it(`keeps each term and name with its own system, with ${order}`, () => {
+      expect(read([...constraints], [pinnedHit, currentHit])).toEqual({
+        systems: ['bioportal', 'bioportal-current'],
+        sources: [
+          ['bioportal', 'Gazetteer, pinned'],
+          ['bioportal-current', 'Gazetteer, current'],
+        ],
+      });
+    });
+
+    it(`sends the release with the pinned source alone, with ${order}`, () => {
+      const body = integratedSearchRequest('place', { constraints: [...constraints], actions: [] }, 20, 0);
+      const { ontologies } = body.valueConstraints;
+      expect(ontologies).toHaveLength(2);
+      expect(ontologies).toContainEqual({
+        acronym: 'GAZ',
+        name: 'Gazetteer, pinned',
+        sourceSystem: 'bioportal',
+        version: { id: 'gaz-hash' },
+      });
+      expect(ontologies).toContainEqual({
+        acronym: 'GAZ',
+        name: 'Gazetteer, current',
+        sourceSystem: 'bioportal-current',
+      });
+    });
+
+    it(`omits a hit with ambiguous provenance when no system is stated, with ${order}`, () => {
+      for (const fields of [{}, { sourceSystem: null }, { sourceSystem: ' ' }])
+        expect(read([...constraints], [wire('3', fields)])).toEqual({ systems: [], sources: [] });
+    });
+  }
+
+  it('reads an enumerated class, whose source is an address, by its stated system', () => {
+    const source = 'https://data.bioontology.org/ontologies/GAZ';
+    expect(read([current, pinned], [{ ...pinnedHit, source }])).toEqual({
+      systems: ['bioportal'],
+      sources: [['bioportal', 'Gazetteer, pinned']],
+    });
+  });
+
+  it('keeps a stated system no constraint names, without borrowing a name for it', () => {
+    expect(read([pinned, current], [wire('4', { sourceSystem: 'agroportal' })])).toEqual({
+      systems: ['agroportal'],
+      sources: [['agroportal', undefined]],
+    });
+  });
+
+  it('names the current source after a floating BioPortal constraint, never a pinned one', () => {
+    const floating = { sourceType: 'ontology', ontologyId: 'GAZ', ontologyName: 'Gazetteer' } as const;
+    expect(read([pinned, floating], [currentHit]).sources).toEqual([['bioportal-current', 'Gazetteer']]);
+    expect(read([pinned], [currentHit]).sources).toEqual([['bioportal-current', undefined]]);
+  });
+
+  it('keeps the current distribution warning separate from the pinned source', () => {
+    const result = integratedSearchResponse(
+      { totalCount: 2, collection: [pinnedHit, currentHit] },
+      'place',
+      { constraints: [pinned, current], actions: [] },
+      20,
+      0,
+    );
+    expect(result?.sources[0]?.warning).toBeUndefined();
+    expect(result?.sources[0]?.mode).toBeUndefined();
+    expect(result?.sources[1]?.warning).toMatch(/Geographic containment/);
+    expect(result?.sources[1]?.mode).toBe('unversioned');
+  });
+
+  it('matches a constraint to a stated system without regard to case', () => {
+    expect(read([current, { ...pinned, sourceSystem: 'BioPortal' }], [pinnedHit]).sources).toEqual([
+      ['bioportal', 'Gazetteer, pinned'],
+    ]);
+  });
+});

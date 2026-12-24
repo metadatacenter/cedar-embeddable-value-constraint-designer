@@ -7,7 +7,7 @@ import type {
 import { constraintAcronym, servedAcronym } from './constraint-presentation';
 import { validIri } from './constraint-validation';
 import type { ClassHit, SearchResponse, SourceBlock } from './search-types';
-import { DEFAULT_SOURCE_SYSTEM, sourceKey } from './source-key';
+import { DEFAULT_SOURCE_SYSTEM, isUnversioned, sameSystem, sourceKey } from './source-key';
 
 /**
  * Search within a field's constraints, as the terminology server's integrated search answers it.
@@ -172,14 +172,16 @@ export function integratedSearchResponse(
   const total = body['totalCount'];
   if (!count(total)) return null;
   const hits: ClassHit[] = [];
-  for (const item of body['collection']) {
-    const hit = object(item) ? hitOf(item, set) : null;
-    if (hit !== null) hits.push(hit);
-  }
   const sources = new Map<string, SourceBlock>();
-  for (const hit of hits) {
+  for (const item of body['collection']) {
+    if (!object(item)) continue;
+    const hit = hitOf(item, set);
+    if (hit === null) continue;
+    hits.push(hit);
     const key = sourceKey(hit);
-    if (!sources.has(key)) sources.set(key, sourceOf(hit, set));
+    const warning = isUnversioned(hit.sourceSystem) && text(item['warning']) ? item['warning'] : undefined;
+    const existing = sources.get(key);
+    if (!existing || (warning && !existing.warning)) sources.set(key, sourceOf(hit, set, warning));
   }
   // The server states the window it answered. The picker counts pages, so the window becomes one.
   const request = body['request'];
@@ -220,12 +222,11 @@ function hitOf(item: Wire, set: ControlledTermSet): ClassHit | null {
   const acronym = acronymOf(item['source']);
   if (!validIri(iri) || !text(label) || acronym === null) return null;
   const definition = item['definition'];
+  const sourceSystem = hitSystem(item['sourceSystem'], acronym, set);
+  if (sourceSystem === null) return null;
   return {
     type: 'class',
-    sourceSystem:
-      item['sourceSystem'] === 'bioportal-current' && item['mode'] === 'unversioned'
-        ? 'bioportal-current'
-        : constraintFor(acronym, set)?.sourceSystem || DEFAULT_SOURCE_SYSTEM,
+    sourceSystem,
     sourceAcronym: acronym,
     termIri: iri,
     termType: item['type'] === 'Value' ? 'value' : 'class',
@@ -237,24 +238,54 @@ function hitOf(item: Wire, set: ControlledTermSet): ClassHit | null {
   };
 }
 
-/** The server names a term's source by its ontology's address, which ends in the acronym. */
+/** The server can return an acronym or an ontology IRI ending in that acronym. */
 function acronymOf(source: unknown): string | null {
   if (!text(source)) return null;
   const acronym = servedAcronym(source);
   return acronym === '' ? null : acronym;
 }
 
-function constraintFor(acronym: string, set: ControlledTermSet): ControlledTermConfig | undefined {
-  return set.constraints.find((c) => servedAcronym(constraintAcronym(c)) === acronym);
+function constraintsFor(acronym: string, set: ControlledTermSet): readonly ControlledTermConfig[] {
+  return set.constraints.filter((c) => servedAcronym(constraintAcronym(c)) === acronym);
 }
 
-function sourceOf(hit: ClassHit, set: ControlledTermSet): SourceBlock {
-  const name = constraintFor(hit.sourceAcronym, set)?.ontologyName;
+/**
+ * The system the server states for a term, whether or not a constraint names it. One field can hold
+ * a pinned `bioportal` GAZ and the `bioportal-current` GAZ, so the acronym cannot tell them apart.
+ * For older answers without a system, infer it only when the matching constraints agree.
+ */
+function hitSystem(stated: unknown, acronym: string, set: ControlledTermSet): string | null {
+  if (text(stated) && stated.trim() !== '') return stated.trim();
+  const matching = constraintsFor(acronym, set);
+  const first = matching[0]?.sourceSystem || DEFAULT_SOURCE_SYSTEM;
+  return matching.every((c) => sameSystem(first, c.sourceSystem)) ? first : null;
+}
+
+/**
+ * The constraint that describes a hit's source, matched by system and acronym.
+ *
+ * The server can answer a floating BioPortal constraint from the current distribution. That
+ * constraint then describes the source. A pinned one never does.
+ */
+function constraintFor(hit: ClassHit, set: ControlledTermSet): ControlledTermConfig | undefined {
+  const named = constraintsFor(hit.sourceAcronym, set);
+  return (
+    named.find((c) => sameSystem(c.sourceSystem, hit.sourceSystem)) ??
+    (isUnversioned(hit.sourceSystem)
+      ? named.find((c) => !c.version && sameSystem(c.sourceSystem, DEFAULT_SOURCE_SYSTEM))
+      : undefined)
+  );
+}
+
+function sourceOf(hit: ClassHit, set: ControlledTermSet, warning?: string): SourceBlock {
+  const name = constraintFor(hit, set)?.ontologyName;
   return {
     sourceSystem: hit.sourceSystem,
     sourceAcronym: hit.sourceAcronym,
     ...(name ? { sourceName: name } : {}),
     served: 'local',
     pinnable: false,
+    ...(isUnversioned(hit.sourceSystem) ? { mode: 'unversioned' as const } : {}),
+    ...(warning ? { warning } : {}),
   };
 }
