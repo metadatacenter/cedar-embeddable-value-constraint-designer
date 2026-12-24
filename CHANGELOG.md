@@ -1,5 +1,14 @@
 # Changelog
 
+## [1.0.2] - 2026-12-24
+
+Aligns with `cedar-model-typescript-library@1.0.41`.
+
+- Keep unapplied picker edits when Escape is pressed. Dialog hosts can check for the `cetp-pending` attribute when focus is outside the picker. Explicit Cancel still discards the changes.
+- Show and change a value constraint's categories on a Categories tab when the host supplies `categorySource`. When adding a category replaces another, announce both.
+- Identify the source of search results that have no version.
+- Move to Angular 22.3.4 and ngx-translate 18.2.0.
+
 ## [1.0.1] - 2026-12-21
 
 Aligns with `cedar-model-typescript-library@1.0.40`.
