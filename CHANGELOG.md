@@ -1,5 +1,9 @@
 # Changelog
 
+## [Unreleased]
+
+- Remove the Categories tab and the `categorySource` configuration property. A category belongs to the stored artifact and not to its definition, so a repository offers it outside the designer.
+
 ## [1.0.2] - 2026-12-24
 
 Aligns with `cedar-model-typescript-library@1.0.41`.
