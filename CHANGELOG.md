@@ -1,11 +1,5 @@
 # Changelog
 
-## [Unreleased]
-
-- Keep unapplied picker edits when Escape is pressed. Dialog hosts can check for the `cetp-pending` attribute when focus is outside the picker. Explicit Cancel still discards the changes.
-
-- Show and change a value constraint's categories on a Categories tab when the host supplies `categorySource`.
-
 ## [1.0.1] - 2026-12-21
 
 Aligns with `cedar-model-typescript-library@1.0.40`.
