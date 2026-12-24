@@ -111,22 +111,32 @@ export class CategoryPanelComponent {
 
   add(category: CevcdCategory): Promise<void> {
     this.clearSearch();
-    return this.change((source, id) => source.add(id, category.id), 'categories.added', category);
+    return this.change((source, id) => source.add(id, category.id), 'add', category);
   }
   remove(category: CevcdCategory): Promise<void> {
-    return this.change((source, id) => source.remove(id, category.id), 'categories.removed', category);
+    return this.change((source, id) => source.remove(id, category.id), 'remove', category);
   }
 
   private async change(
     ask: (source: CevcdCategorySource, id: string) => Promise<CevcdCategoryState>,
-    said: string,
+    kind: 'add' | 'remove',
     category: CevcdCategory,
   ): Promise<void> {
     const id = this.artifactId();
     if (!id || this.blocked()) return;
+    const before = this.state()?.attached ?? [];
     this.said.set('');
     if (await this.settle(() => ask(this.source(), id))) {
-      this.said.set(this.localizer.t(said, { name: category.label }));
+      const afterIds = new Set((this.state()?.attached ?? []).map((item) => item.id));
+      const replaced = kind === 'add' ? before.filter((item) => !afterIds.has(item.id)) : [];
+      this.said.set(
+        replaced.length > 0
+          ? this.localizer.t('categories.replaced', {
+              previous: replaced.map((item) => item.label).join(', '),
+              name: category.label,
+            })
+          : this.localizer.t(kind === 'add' ? 'categories.added' : 'categories.removed', { name: category.label }),
+      );
     }
     this.keepFocus();
   }

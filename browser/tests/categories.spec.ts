@@ -149,3 +149,42 @@ test('the tab fits a 375px page', async ({ page }) => {
   await expect(host.getByRole('option').first()).toBeVisible();
   expect(await host.evaluate((element) => element.scrollWidth - element.clientWidth)).toBeLessThanOrEqual(0);
 });
+
+test('announces when attaching a subcategory replaces an attached ancestor', async ({ page }) => {
+  await stubSearch(page, () => ({ sources: [], results: {} }));
+  await page.goto('/');
+  await page.evaluate(async (yaml) => {
+    await customElements.whenDefined('cedar-embeddable-value-constraint-designer');
+    document.body.innerHTML = '';
+    const el = document.createElement('cedar-embeddable-value-constraint-designer') as HTMLElement & {
+      config: object;
+      loadArtifact: (source: object | string) => void;
+    };
+    let attached = [{ id: 'Cardiology', label: 'Cardiology', removable: true }];
+    const categorySource = {
+      load: async () => ({
+        attached,
+        available: [{ id: 'Cardiology / Imaging', label: 'Cardiology / Imaging' }],
+        editable: true,
+      }),
+      add: async () => {
+        attached = [{ id: 'Cardiology / Imaging', label: 'Cardiology / Imaging', removable: true }];
+        return { attached, available: [], editable: true };
+      },
+      remove: async () => ({ attached: [], available: [], editable: true }),
+    };
+    el.config = { terminologyBaseUrl: '/', categorySource };
+    document.body.appendChild(el);
+    el.loadArtifact(yaml);
+  }, YAML);
+  const host = page.locator('cedar-embeddable-value-constraint-designer');
+  await host.getByRole('tab', { name: 'Categories', exact: true }).click();
+  const panel = host.locator('cevcd-category-panel');
+  await expect(panel.getByRole('listitem')).toHaveText(['Cardiology']);
+  const search = panel.getByRole('combobox', { name: 'Add a category', exact: true });
+  await search.fill('imaging');
+  await search.press('ArrowDown');
+  await search.press('Enter');
+  await expect(panel.getByRole('listitem')).toHaveText(['Cardiology / Imaging']);
+  await expect(panel.locator('.said')).toHaveText('Replaced “Cardiology” with “Cardiology / Imaging”.');
+});

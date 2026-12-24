@@ -624,6 +624,7 @@
     "noMatches": "Nincs találat.",
     "unsaved": "Kategóriák hozzáadása előtt mentsen.",
     "loading": "Kategóriák betöltése…",
-    "retry": "Újra"
+    "retry": "Újra",
+    "replaced": "A(z) „{{previous}}” kategória lecserélve erre: „{{name}}”."
   }
 }

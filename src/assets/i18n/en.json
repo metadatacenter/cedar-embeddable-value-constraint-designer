@@ -624,6 +624,7 @@
     "noMatches": "No matches found.",
     "unsaved": "Save before adding categories.",
     "loading": "Loading categories…",
-    "retry": "Retry"
+    "retry": "Retry",
+    "replaced": "Replaced “{{previous}}” with “{{name}}”."
   }
 }
