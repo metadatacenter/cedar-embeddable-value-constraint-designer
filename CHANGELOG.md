@@ -2,9 +2,6 @@
 
 ## [Unreleased]
 
-- Remove the Categories tab and the `categorySource` configuration property. A category belongs to the stored artifact and not to its definition, so a repository offers it outside the designer.
-- When a term picker request is refused with 429, wait the time the server states and send it again, for up to 30 seconds.
-
 ## [1.0.2] - 2026-12-24
 
 Aligns with `cedar-model-typescript-library@1.0.41`.
