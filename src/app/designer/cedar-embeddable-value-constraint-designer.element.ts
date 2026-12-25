@@ -30,7 +30,6 @@ import {
 } from 'cedar-model-typescript-library';
 import {
   CevcdArtifactVerdict,
-  CevcdCategorySource,
   CevcdConfig,
   CevcdHostFinding,
   CevcdJsonObject,
@@ -59,7 +58,6 @@ import { validateConstraints } from '../search/constraint-validation';
 import { plainCopy } from '../search/plain-copy';
 import type { SearchKind, VersionInfo } from '../search/search-types';
 import { serverBase } from '../search/server-base';
-import { CategoryPanelComponent } from './categories/category-panel.component';
 import { DurationInputComponent, durationUnits } from './controls/duration-input.component';
 import { TemporalRulesComponent } from './controls/temporal-rules.component';
 import { WholeNumberInputDirective } from './controls/whole-number-input.directive';
@@ -112,7 +110,7 @@ import {
   type ReferenceOutcome,
 } from './reference-identity';
 
-type VcTab = 'rules' | 'preview' | 'annotations' | 'metadata' | 'version' | 'categories';
+type VcTab = 'rules' | 'preview' | 'annotations' | 'metadata' | 'version';
 
 const TABS: readonly VcTab[] = ['rules', 'annotations', 'metadata', 'version'];
 /** A controlled-term value constraint also previews the terms it admits, beside the rules that admit them. */
@@ -302,7 +300,6 @@ function callbackIdentity(fn: (...args: never[]) => unknown): number {
     NgTemplateOutlet,
     ExpansionPreviewComponent,
     VersionDiffComponent,
-    CategoryPanelComponent,
   ],
   viewProviders: [provideLocalization()],
   host: {
@@ -325,8 +322,6 @@ export class CedarEmbeddableValueConstraintDesignerElementComponent {
   readonly publicationStatusLabel = publicationStatusLabel;
   readonly terminologyBaseUrl = signal<string | null>(null);
   readonly previewMode = signal(false);
-  /** The host's categories of the stored value constraint, when it offers them. */
-  readonly categorySource = signal<CevcdCategorySource | null>(null);
 
   readonly draft = signal<ValueConstraintDraft>(newValueConstraintDraft('iri'));
   private readonly baseline = signal<string>(draftFingerprint(newValueConstraintDraft('iri')));
@@ -682,9 +677,6 @@ export class CedarEmbeddableValueConstraintDesignerElementComponent {
     }
     const open = value?.openValueConstraint;
     this.openValueConstraint.set(typeof open === 'function' ? open : null);
-    this.categorySource.set(value?.categorySource ?? null);
-    // Only the Categories tab depends on the host, so losing its source leaves the tab nothing to show.
-    if (!untracked(this.categorySource) && untracked(this.activeTab) === 'categories') this.activeTab.set('rules');
   }
 
   /**
@@ -1062,8 +1054,7 @@ export class CedarEmbeddableValueConstraintDesignerElementComponent {
   /** The tabs a draft's type offers. Preview mode shows the constraint rules directly, with no tab strip. */
   private tabsFor(draft: ValueConstraintDraft): readonly VcTab[] {
     if (this.previewMode()) return ['rules'];
-    const tabs = draft.family === 'iri' ? IRI_TABS : TABS;
-    return this.categorySource() ? [...tabs, 'categories'] : tabs;
+    return draft.family === 'iri' ? IRI_TABS : TABS;
   }
 
   /** Whether a tab holds a shown error. */

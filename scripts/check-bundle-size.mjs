@@ -47,10 +47,14 @@ import { BUNDLES, HOST_FONTS_OUT, OUT, readManifest, sha256 } from './make-bundl
 // 2026-12-22: the Categories tab, with its panel, search and English and Hungarian strings, adds
 // about 11,400 raw bytes: 1,176,816 raw standalone before it and 1,188,245 after. The gzip figure
 // stays 10,436 bytes under its limit. Both raw limits rise by 12,000 bytes.
-const RAW_LIMIT = 1_197_000;
+//
+// 2026-12-24: the Categories tab is removed. The standalone bundle falls from 1,193,048 to 1,180,283
+// raw bytes and the host-font bundle from 1,070,408 to 1,057,643. Both raw limits fall by the 12,000
+// bytes the tab had added to them.
+const RAW_LIMIT = 1_185_000;
 const GZIP_LIMIT = 387_000;
 
-const HOST_FONTS_RAW_LIMIT = 1_075_000;
+const HOST_FONTS_RAW_LIMIT = 1_063_000;
 const HOST_FONTS_GZIP_LIMIT = 294_000;
 
 const LIMITS = {

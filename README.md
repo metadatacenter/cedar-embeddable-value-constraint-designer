@@ -55,22 +55,6 @@ designer.config = {
 };
 ```
 
-A repository can file its value constraints under categories. A host that supplies `categorySource` adds a Categories tab, which lists the value constraint's categories and lets a curator search for another to add. The host decides which categories the curator can add or remove. A change is saved when the curator makes it. It leaves the artifact as it is, so `isDirty` and `currentArtifact` do not change. `load` resolves to `null` for a value constraint the repository does not store yet, and the tab then asks the curator to save first.
-
-```js
-// Each call resolves to the categories as they now stand:
-// { attached: [{ id, label, removable }], available: [{ id, label }], editable }.
-// A rejected call shows its error message with a Retry button.
-designer.config = {
-  terminologyBaseUrl: '/terminology/',
-  categorySource: {
-    load: (artifactId, { signal }) => fetchCategories(artifactId, signal),
-    add: (artifactId, categoryId) => addCategory(artifactId, categoryId),
-    remove: (artifactId, categoryId) => removeCategory(artifactId, categoryId),
-  },
-};
-```
-
 ### Sibling Term Picker (`<cedar-embeddable-term-picker>`)
 
 ```html

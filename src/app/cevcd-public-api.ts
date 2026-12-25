@@ -214,47 +214,6 @@ export interface CevcdConfig {
   loadValueConstraint?: (id: string, version?: string) => Promise<CevcdValueConstraintSummary | null>;
   /** Opens a referenced value constraint, typically in a new tab. Unset, a reference offers no Open button. */
   openValueConstraint?: (id: string) => void;
-  /** Lists and changes the categories of the stored value constraint. Unset, there is no Categories tab. */
-  categorySource?: CevcdCategorySource | null;
-}
-
-/** A category, with the label that tells it from its namesakes, such as its path in the hierarchy. */
-export interface CevcdCategory {
-  id: string;
-  label: string;
-}
-
-/** A category an artifact has, and whether the user may remove it. */
-export interface CevcdAttachedCategory extends CevcdCategory {
-  removable: boolean;
-}
-
-/** An artifact's categories and what the user may do with them. */
-export interface CevcdCategoryState {
-  attached: CevcdAttachedCategory[];
-  /** The categories the user may add, without those the artifact already has. */
-  available: CevcdCategory[];
-  /** Whether the user may add or remove categories at all. */
-  editable: boolean;
-}
-
-/**
- * Host-owned categories of the artifact the draft is stored as, listed in a Categories tab beside
- * the Version tab.
- *
- * Categories belong to the stored artifact rather than to its definition. The host stores a change
- * when the designer asks for it, and the change neither edits the draft nor marks it dirty. The
- * designer's `readOnly` therefore does not restrict them; `editable` and `removable` do. The message
- * of a rejection is shown to the author, who can then ask again, so it is best written in the
- * designer's language.
- */
-export interface CevcdCategorySource {
-  /** Resolve null while the artifact is not stored. Honor the abort signal. */
-  load(artifactId: string, options: { signal: AbortSignal }): Promise<CevcdCategoryState | null>;
-  /** Add the category, and resolve what the artifact then has. */
-  add(artifactId: string, categoryId: string): Promise<CevcdCategoryState>;
-  /** Remove the category, and resolve what the artifact then has. */
-  remove(artifactId: string, categoryId: string): Promise<CevcdCategoryState>;
 }
 
 /** Options for adopting a saved value constraint without resetting inspection state. */

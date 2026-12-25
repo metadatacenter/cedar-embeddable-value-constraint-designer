@@ -1,5 +1,19 @@
 # Changelog
 
+## [Unreleased]
+
+## [1.0.3] - 2026-12-25
+
+Aligns with `cedar-model-typescript-library@1.0.41`.
+
+### Removed
+
+- The value constraint designer no longer exposes the Categories tab or `categorySource` configuration property. Remove that setting and manage categories on the stored artifact in the host application.
+
+### Fixed
+
+- The term picker retries rate-limited requests for up to 30 seconds, respecting the server's requested delay.
+
 ## [1.0.2] - 2026-12-24
 
 Aligns with `cedar-model-typescript-library@1.0.41`.
