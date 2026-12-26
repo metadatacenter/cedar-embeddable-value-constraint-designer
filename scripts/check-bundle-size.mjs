@@ -51,10 +51,15 @@ import { BUNDLES, HOST_FONTS_OUT, OUT, readManifest, sha256 } from './make-bundl
 // 2026-12-24: the Categories tab is removed. The standalone bundle falls from 1,193,048 to 1,180,283
 // raw bytes and the host-font bundle from 1,070,408 to 1,057,643. Both raw limits fall by the 12,000
 // bytes the tab had added to them.
-const RAW_LIMIT = 1_185_000;
+//
+// 2026-12-26: the model library answers every field pattern with a matcher of its own, the one the Java
+// validator runs, in place of a browser worker. The standalone bundle goes from 1,180,872 to 1,188,421 raw
+// bytes (374,355 to 376,650 gzip-9) and the host-font bundle from 1,058,232 to 1,065,781 (281,827 to
+// 284,840 gzip-9). Both raw limits rise by 8,000 bytes, as the metadata editor's did for the same change.
+const RAW_LIMIT = 1_193_000;
 const GZIP_LIMIT = 387_000;
 
-const HOST_FONTS_RAW_LIMIT = 1_063_000;
+const HOST_FONTS_RAW_LIMIT = 1_071_000;
 const HOST_FONTS_GZIP_LIMIT = 294_000;
 
 const LIMITS = {
