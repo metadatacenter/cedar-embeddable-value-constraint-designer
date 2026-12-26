@@ -1,10 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import type { ControlledTermConfig } from './constraint-set';
 import {
+  answerRegistry,
   constraintAcronym,
   constraintIdentity,
   constraintLabel,
   constraintUri,
+  definedByTheList,
   servedAcronym,
 } from './constraint-presentation';
 
@@ -72,6 +74,31 @@ describe('what a constraint row reads', () => {
       [{ sourceType: 'value-set', sourceId: 'urn:s' }, ''],
     ];
     for (const [constraint, acronym] of acronyms) expect(constraintAcronym(constraint)).toBe(acronym);
+  });
+});
+
+describe('an answer its own list defines', () => {
+  const answer: ControlledTermConfig = {
+    sourceType: 'ontology-term',
+    sourceId: 'https://repo.metadatacenter.org/cadsr/value-domains/2015151/codes/Alive',
+    ontologyId: 'LOCAL',
+    source: 'LOCAL',
+    termType: 'Value',
+  };
+
+  it('is told from a term of a vocabulary by the condition publication uses', () => {
+    expect(definedByTheList(answer)).toBe(true);
+    expect(definedByTheList({ ...answer, sourceSystem: 'BioPortal' })).toBe(true);
+    expect(definedByTheList({ ...answer, sourceSystem: 'agroportal' })).toBe(false);
+    expect(definedByTheList({ ...answer, iri: 'https://example.org/local.owl' })).toBe(false);
+    expect(definedByTheList({ ...answer, version: { id: 'hash' } })).toBe(false);
+    expect(definedByTheList({ ...answer, ontologyId: 'NCIT' })).toBe(false);
+    expect(definedByTheList({ sourceType: 'ontology', ontologyId: 'LOCAL' })).toBe(false);
+  });
+
+  it('names caDSR only where the IRI states it', () => {
+    expect(answerRegistry(answer.sourceId ?? '')).toBe('caDSR');
+    expect(answerRegistry('https://example.org/values/other')).toBeNull();
   });
 });
 

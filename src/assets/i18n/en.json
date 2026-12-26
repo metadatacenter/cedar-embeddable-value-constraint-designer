@@ -5,6 +5,7 @@
     "gazCoverage": "Branches follow subclasses only. Geographic containment is excluded.",
     "hhearCoverage": "Coverage is partial. Some institutions and parent links are missing.",
     "latest": "latest",
+    "definedInList": "Defined in this list",
     "select": "Select",
     "reading": "reading…",
     "pinned": "pinned",

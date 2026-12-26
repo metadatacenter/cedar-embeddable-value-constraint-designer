@@ -45,10 +45,12 @@ import { FontRegistrar } from '../font-registrar/font-registrar';
 import { countKey, languageOf, Localizer, provideLocalization } from '../i18n/localization';
 import { Icon } from '../icon';
 import {
+  answerRegistry,
   constraintAcronym,
   constraintKind,
   constraintLabel,
   constraintUri,
+  definedByTheList,
   servedAcronym,
 } from '../search/constraint-presentation';
 import type { ControlledTermConfig, ControlledTermSet } from '../search/constraint-set';
@@ -1369,18 +1371,22 @@ export class CedarEmbeddableValueConstraintDesignerElementComponent {
     const add = (key: string, value: string, kind: ExcludedTermDetail['kind'] = 'text') =>
       details.push({ label: t(key), value, kind });
     if (source.termIri) add('valueConstraint.terms.iri', source.termIri, 'literal');
-    // Acronym, then system, as the constraint table writes a source.
-    add('history.source', source.acronym ? `${source.acronym} · ${source.system}` : source.system);
-    if (source.ontologyName) add('table.ontology', source.ontologyName);
-    if (source.sourceIri) add('detail.ontologyIri', source.sourceIri, 'literal');
-    if (term.sourceSystem === 'bioportal-current') {
-      add('history.release', t('common.unversioned'));
-    } else if (source.release) {
-      add('history.release', source.release.declaredVersion ?? t('common.pinned'));
-      if (source.release.effectiveDate) add('history.effectiveDate', source.release.effectiveDate);
-      add('history.contentHash', source.release.id, 'literal');
+    if (definedByTheList(term)) {
+      add('history.source', answerRegistry(constraintUri(term)) ?? t('common.definedInList'));
     } else {
-      add('history.release', t('common.latest'), 'latest');
+      // Acronym, then system, as the constraint table writes a source.
+      add('history.source', source.acronym ? `${source.acronym} · ${source.system}` : source.system);
+      if (source.ontologyName) add('table.ontology', source.ontologyName);
+      if (source.sourceIri) add('detail.ontologyIri', source.sourceIri, 'literal');
+      if (term.sourceSystem === 'bioportal-current') {
+        add('history.release', t('common.unversioned'));
+      } else if (source.release) {
+        add('history.release', source.release.declaredVersion ?? t('common.pinned'));
+        if (source.release.effectiveDate) add('history.effectiveDate', source.release.effectiveDate);
+        add('history.contentHash', source.release.id, 'literal');
+      } else {
+        add('history.release', t('common.latest'), 'latest');
+      }
     }
     const name = [constraintLabel(term), ...details.map((detail) => `${detail.label}: ${detail.value}`)].join(', ');
     return { details, removeLabel: this.localizer.t('valueConstraint.composition.removeItem', { name }) };

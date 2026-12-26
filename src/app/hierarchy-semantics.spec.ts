@@ -90,6 +90,35 @@ describe('hierarchy semantics and the inactive-term policy in the constraint tab
     fixture.detectChanges();
   }
 
+  it('states where an answer its own list defines comes from, without a vocabulary or a release', async () => {
+    const cadsr: ControlledTermSet['constraints'][number] = {
+      sourceType: 'ontology-term',
+      sourceId: 'https://repo.metadatacenter.org/cadsr/value-domains/2015151/codes/Alive',
+      label: 'ALIVE',
+      ontologyId: 'LOCAL',
+      source: 'LOCAL',
+      termType: 'Value',
+    };
+    const own: ControlledTermSet['constraints'][number] = {
+      ...cadsr,
+      sourceId: 'https://example.org/values/other',
+      label: 'Other',
+    };
+    for (const readOnly of [true, false]) {
+      const { fixture, table: tableOf } = createPicker({ constraints: [cadsr, own], actions: [] }, readOnly);
+      const table = tableOf();
+      await expandAll(fixture, table);
+      const read = (selector: string) =>
+        [...table.querySelectorAll(selector)].map((node) => node.textContent?.replace(/\s+/g, ' ').trim());
+      expect(read('.source-release')).toEqual(['caDSR', 'Defined in this list']);
+      expect(read('.constraint-details dl')).toEqual([
+        `SourcecaDSRIdentifier${cadsr.sourceId}`,
+        `SourceDefined in this listIdentifier${own.sourceId}`,
+      ]);
+      expect(table.textContent).not.toMatch(/LOCAL|BioPortal|latest/);
+    }
+  });
+
   describe('branch scope', () => {
     it('offers the three operators beside the depth and selects the root and descendants by default', async () => {
       const { fixture, table: tableOf } = createPicker({ constraints: [branch], actions: [] });

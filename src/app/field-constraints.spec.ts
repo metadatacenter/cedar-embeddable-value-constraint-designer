@@ -108,6 +108,45 @@ describe('choosing a term within a field', () => {
     expect(chips[1]).toContain('NCIT');
   });
 
+  it('states where a term the field itself defines comes from, on its chip, its row and its selection', async () => {
+    const iri = 'https://repo.metadatacenter.org/cadsr/value-domains/2015151/codes/Alive';
+    const hit = {
+      type: 'class' as const,
+      sourceSystem: 'bioportal',
+      sourceAcronym: 'LOCAL',
+      termIri: iri,
+      termType: 'value' as const,
+      termLabel: 'ALIVE',
+      obsolete: false,
+      hasChildren: false,
+      descendantCount: 0,
+    };
+    client.searchWithin.mockResolvedValue({
+      ...answer,
+      sources: [{ sourceSystem: 'bioportal', sourceAcronym: 'LOCAL', served: 'local', pinnable: false }],
+      results: { class: { totalCount: 1, countCapped: false, page: 1, pageSize: 25, collection: [hit] } },
+    });
+    const { fixture, picker } = setup('term', {
+      constraints: [
+        { sourceType: 'ontology-term', sourceId: iri, sourceName: 'ALIVE', ontologyId: 'LOCAL', termType: 'Value' },
+      ],
+      actions: [],
+    });
+    await picker['run']('alive');
+    picker['setPick'](hit);
+    fixture.detectChanges();
+    const shadow = (fixture.nativeElement as HTMLElement).shadowRoot!;
+    const read = (selector: string) => shadow.querySelector(selector)!.textContent!.replace(/\s+/g, ' ').trim();
+    expect(read('.chip.within')).toContain('ALIVE · caDSR');
+    expect(read('.about')).toBe('caDSR');
+    expect(read('.selection-release')).toBe('');
+    const [row] = picker['childGroupOf']([hit]).rows;
+    expect(row).toMatchObject({ who: 'caDSR', sourceName: '', line: 'caDSR' });
+    expect(picker['versionOf']('LOCAL')).toBe('');
+    // The same acronym on a term the field's list does not define is that vocabulary's own.
+    expect(picker['listSourceOf']({ ...hit, termIri: 'http://example.org/else' })).toBeNull();
+  });
+
   it('shows a repeated constraint once and keeps two pins of one ontology apart', () => {
     const [branch] = field.constraints;
     const { picker } = setup('term', {

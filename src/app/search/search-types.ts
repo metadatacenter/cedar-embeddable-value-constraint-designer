@@ -339,6 +339,8 @@ export interface Selection {
   readonly acronym: string;
   /** The source the chosen thing comes from, by the system and acronym that address it. */
   readonly source: { readonly sourceSystem: string; readonly sourceAcronym: string };
+  /** Where a term the field's own list defines comes from, or null for a term from a vocabulary. */
+  readonly listSource: string | null;
   readonly version: string;
   /** Whether the author chose that release, rather than it being whatever is current. */
   readonly pinned: boolean;

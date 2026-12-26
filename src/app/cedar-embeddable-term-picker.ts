@@ -11,9 +11,11 @@ import {
   constraintKind,
   constraintLabel,
   constraintUri,
+  answerRegistry,
   constraintAcronym,
   constraintIdentity,
   scopedTermKey,
+  definedByTheList,
   servedAcronym,
 } from './search/constraint-presentation';
 import { focusLost } from './search/focus-lost';
@@ -249,6 +251,8 @@ interface StepperVM {
 interface ChildVM {
   readonly hit: ClassHit | BranchHit;
   readonly key: string;
+  /** The source as the row states it: its acronym, or where a term the field's list defines comes from. */
+  readonly who: string;
   readonly sourceName: string;
   readonly authority: string;
   readonly apart: string;
@@ -535,7 +539,6 @@ export class CedarEmbeddableTermPicker {
   protected readonly constraintLabel = constraintLabel;
   protected readonly constraintUri = constraintUri;
   protected readonly constraintKind = constraintKind;
-  protected readonly constraintAcronym = constraintAcronym;
 
   /**
    * The depth of one branch constraint, which is the only field a row edits.
@@ -2428,6 +2431,27 @@ export class CedarEmbeddableTermPicker {
     return this.sourceIndex().byAcronym.get(acronym);
   }
 
+  /** The source a constraint of the field names, as its chip states it. */
+  protected scopeSource(c: ControlledTermConfig): string {
+    return definedByTheList(c) ? this.listSource(constraintUri(c)) : constraintAcronym(c);
+  }
+
+  private listSource(termIri: string): string {
+    return answerRegistry(termIri) ?? this.localizer.t('common.definedInList');
+  }
+
+  /**
+   * The source of a term the field's own list defines, or null for a term from a vocabulary. The
+   * field's constraint decides, since a hit of either kind can carry the acronym `LOCAL`.
+   */
+  protected listSourceOf(hit: Hit): string | null {
+    if (hit.type !== 'class') return null;
+    const listed = this.fieldScope()?.constraints.some(
+      (c) => definedByTheList(c) && constraintUri(c) === hit.termIri && constraintAcronym(c) === hit.sourceAcronym,
+    );
+    return listed ? this.listSource(hit.termIri) : null;
+  }
+
   protected sourceName(source: SourceRef): string {
     return this.sourceOf(source)?.sourceName ?? source.sourceAcronym;
   }
@@ -2503,7 +2527,8 @@ export class CedarEmbeddableTermPicker {
     const map = new Map<string, VersionInfo | undefined | typeof CedarEmbeddableTermPicker.AMBIGUOUS_RELEASE>();
     for (const c of scope.constraints) {
       const acronym = servedAcronym(constraintAcronym(c));
-      if (!acronym) continue;
+      // An answer its own list defines has no release, so its row names none.
+      if (!acronym || definedByTheList(c)) continue;
       if (!map.has(acronym)) {
         map.set(acronym, c.version);
       } else {
@@ -2743,7 +2768,7 @@ export class CedarEmbeddableTermPicker {
 
   private constraintVersion(constraint: ControlledTermConfig): VersionInfo | undefined {
     if (constraint.version?.id) return constraint.version;
-    const acronym = this.constraintAcronym(constraint);
+    const acronym = constraintAcronym(constraint);
     const source = this.sourceOf({ sourceSystem: constraint.sourceSystem, sourceAcronym: acronym });
     return source ? source.version : this.observedVersions().get(this.hashKey(constraint.sourceSystem, acronym));
   }
@@ -3048,7 +3073,9 @@ export class CedarEmbeddableTermPicker {
         hasReleases = true;
       }
       const source = this.sourceOf(hit);
-      const sourceName = source?.sourceName ?? hit.sourceAcronym;
+      const listSource = this.listSourceOf(hit);
+      const who = listSource ?? hit.sourceAcronym;
+      const sourceName = listSource === null ? (source?.sourceName ?? hit.sourceAcronym) : '';
       const authority = providerLabel(source?.authorityLabel ?? source?.authority ?? '');
       const twins = CedarEmbeddableTermPicker.twinsOf(hits, hit);
       let apart = '';
@@ -3068,7 +3095,7 @@ export class CedarEmbeddableTermPicker {
           ? this.localizer.t('detail.replacedBy', { term: hit.replacedBy.termLabel ?? hit.replacedBy.termIri })
           : '';
       const line = CedarEmbeddableTermPicker.line(
-        [hit.sourceAcronym],
+        [who],
         hit.type === 'class' ? [sourceName, authority, apart, replacedByText] : [sourceName, authority, apart],
       );
       const descendantsText =
@@ -3076,6 +3103,7 @@ export class CedarEmbeddableTermPicker {
       rows.push({
         hit,
         key: this.keyOf(hit),
+        who,
         sourceName,
         authority,
         apart,
@@ -3206,6 +3234,7 @@ export class CedarEmbeddableTermPicker {
       // something to say rather than something to fix underneath the author.
       superseded: this.sourceOf(hit)?.version?.superseded === true,
       source: { sourceSystem: hit.sourceSystem, sourceAcronym: acronym },
+      listSource: this.listSourceOf(hit),
     };
     switch (hit.type) {
       case 'ontology':

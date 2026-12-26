@@ -51,7 +51,7 @@
         </td>
         <td>
           <div class="source-release">
-            {{ constraintAcronym(c) }}<small>
+            @if (definedByTheList(c)) { {{ listSource(c) }} } @else { {{ constraintAcronym(c) }}<small>
               · {{ sourceSystemLabel(c.sourceSystem) }} · @if (isUnversioned(c.sourceSystem)) {
               <strong>{{ localizer.t('common.unversioned') }}</strong>
               } @else if (c.version?.id) { {{ c.version.declaredVersion || c.version.effectiveDate ||
@@ -60,6 +60,7 @@
               <code class="hash" [title]="hash">{{ shortHash(hash) }}</code> } @if (exclusionsOf(c).length; as
               excludedCount) { · {{ localizer.plural('table.excludedCount', excludedCount) }} }
             </small>
+            }
           </div>
         </td>
         @if (!readOnly()) {
@@ -98,6 +99,13 @@
                 } @else { {{ detail.value }} }
               </dd>
               }
+            </dl>
+            } @else if (definedByTheList(c)) {
+            <dl>
+              <dt>{{ localizer.t('history.source') }}</dt>
+              <dd>{{ listSource(c) }}</dd>
+              <dt>{{ localizer.t('table.identifier') }}</dt>
+              <dd>{{ constraintUri(c) || localizer.t('table.notRecorded') }}</dd>
             </dl>
             } @else {
             <dl

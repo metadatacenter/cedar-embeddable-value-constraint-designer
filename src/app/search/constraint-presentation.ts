@@ -1,5 +1,5 @@
 import { DEFAULT_BRANCH_OPERATOR, type ControlledTermConfig } from './constraint-set';
-import { sourceKey, systemOf } from './source-key';
+import { DEFAULT_SOURCE_SYSTEM, sourceKey, systemOf } from './source-key';
 
 /** The translation key of the word a constraint row uses for its kind. */
 export function constraintKind(c: ControlledTermConfig): string {
@@ -90,6 +90,32 @@ export function constraintAcronym(c: ControlledTermConfig): string {
     default:
       return '';
   }
+}
+
+/** The source of an answer that a list defines itself, such as a caDSR permissible value. */
+export const LIST_SOURCE = 'LOCAL';
+
+/** Where CEDAR mints the IRI of an answer a caDSR value domain defines. */
+const CADSR_ANSWER_PATH = '/cadsr/value-domains/';
+
+/**
+ * Whether a list defines this answer itself. The answer then belongs to no vocabulary, so it has no
+ * source system and no release. `ControlledTermVersionFreezer` in the artifact library reads the
+ * same condition when it publishes a template.
+ */
+export function definedByTheList(c: ControlledTermConfig): boolean {
+  return (
+    c.sourceType === 'ontology-term' &&
+    constraintAcronym(c) === LIST_SOURCE &&
+    systemOf(c.sourceSystem) === DEFAULT_SOURCE_SYSTEM &&
+    !c.iri &&
+    !c.version?.id
+  );
+}
+
+/** The registry that defines a list's answer, read from the answer's IRI, or null where the IRI names none. */
+export function answerRegistry(termIri: string): string | null {
+  return typeof termIri === 'string' && termIri.includes(CADSR_ANSWER_PATH) ? 'caDSR' : null;
 }
 
 /**

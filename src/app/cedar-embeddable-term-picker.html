@@ -339,9 +339,10 @@
             <span class="opener" [class.open]="markedKey() === row.key" aria-hidden="true"
               ><cetp-icon size="small" name="chevron-right"
             /></span>
-            <span class="who" [title]="row.hit.sourceAcronym">{{ row.hit.sourceAcronym }}</span>
+            <span class="who" [title]="row.who">{{ row.who }}</span>
+            @if (row.sourceName) {
             <span class="dim name" [title]="row.sourceName">· {{ row.sourceName }}</span>
-            @if (row.authority) {
+            } @if (row.authority) {
             <span class="meta inline dim from">· {{ row.authority }}</span>
             } @if (row.hit.imported) {
             <span class="meta inline dim">· {{ 'results.imported' | translate }}</span>
@@ -441,8 +442,9 @@
           less whichever of the three the store never had, which is why a release that declares no
           version does not print its date twice.
         -->
-      <p class="about" [title]="sourceLine(chosen.source)">
-        <span class="who">{{ sourceLine(chosen.source) }}</span>
+      @let about = chosen.listSource ?? sourceLine(chosen.source);
+      <p class="about" [title]="about">
+        <span class="who">{{ about }}</span>
       </p>
       @if (isUnversioned(chosen.source.sourceSystem)) {
       <p role="status">
@@ -467,7 +469,7 @@
         <span class="release-part meta inline stale" [title]="'selection.supersededTitle' | translate"
           >{{ 'selection.superseded' | translate }}</span
         >
-        } } @else {
+        } } @else if (chosen.listSource === null) {
         <em class="release-part meta inline">{{ 'common.latest' | translate }}</em>
         @if (sourceOf(chosen.source)?.version?.id; as hash) {
         <span class="release-part meta inline"><code class="hash" [title]="hash">{{ shortHash(hash) }}</code></span> } }
@@ -534,8 +536,8 @@
       <span class="chip within" [title]="constraintUri(constraint)"
         ><span class="kind">{{ constraintKind(constraint) | translate }}</span> {{ constraintLabel(constraint) }}
         <span class="source"
-          >· {{ constraintAcronym(constraint) }}@if (isUnversioned(constraint.sourceSystem)) { · {{ 'common.unversioned'
-          | translate }} } @else if (constraint.version; as version) { · {{ version.declaredVersion ??
+          >· {{ scopeSource(constraint) }}@if (isUnversioned(constraint.sourceSystem)) { · {{ 'common.unversioned' |
+          translate }} } @else if (constraint.version; as version) { · {{ version.declaredVersion ??
           shortHash(version.id) }} }</span
         ></span
       >

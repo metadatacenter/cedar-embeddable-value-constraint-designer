@@ -1270,6 +1270,35 @@ describe('CedarEmbeddableValueConstraintDesignerElementComponent', () => {
         }
       });
 
+      it('states where an answer its own list defines comes from, and no BioPortal release', () => {
+        const iri = 'https://repo.metadatacenter.org/cadsr/value-domains/2015151/codes/Alive';
+        const cadsr: ClassConstraint = {
+          sourceType: 'ontology-term',
+          sourceId: iri,
+          label: 'ALIVE',
+          ontologyId: 'LOCAL',
+          source: 'LOCAL',
+          termType: 'Value',
+        };
+        const own: ClassConstraint = { ...cadsr, sourceId: 'https://example.org/values/other', label: 'Other' };
+        const fixture = createComponent();
+        excluding(fixture, [cadsr, own]);
+        const exclude = root(fixture).querySelector('details.vc-exclude')!;
+        expect(tableRows(exclude).map((row) => row.source)).toEqual(['caDSR', 'Defined in this list']);
+        expect(rows(fixture, 'details.vc-exclude').map((row) => row.details)).toEqual([
+          [
+            ['IRI', iri],
+            ['Source', 'caDSR'],
+          ],
+          [
+            ['IRI', own.sourceId],
+            ['Source', 'Defined in this list'],
+          ],
+        ]);
+        expect(removeNames(fixture)[0]).toContain('Source: caDSR');
+        expect(exclude.textContent).not.toMatch(/LOCAL|BioPortal|latest/);
+      });
+
       it('reads the facts from the term alone, keeping a legacy source name and inventing nothing', () => {
         // A legacy class stores its source as a display string.
         expect(

@@ -31,6 +31,8 @@ import {
   constraintLabel,
   constraintUri,
   constraintAcronym,
+  answerRegistry,
+  definedByTheList,
   scopedTermKey,
 } from './constraint-presentation';
 import { validIri } from './constraint-validation';
@@ -113,6 +115,12 @@ export class ConstraintTableComponent {
   protected readonly constraintLabel = constraintLabel;
   protected readonly constraintUri = constraintUri;
   protected readonly constraintAcronym = constraintAcronym;
+  protected readonly definedByTheList = definedByTheList;
+
+  /** The source of an answer its own list defines. */
+  protected listSource(c: ControlledTermConfig): string {
+    return answerRegistry(constraintUri(c)) ?? this.localizer.t('common.definedInList');
+  }
 
   protected constraintSourceName(c: ControlledTermConfig): string {
     // sourceName is the label of the term or value set. ontologyName names the vocabulary.
