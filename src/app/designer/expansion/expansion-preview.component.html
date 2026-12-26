@@ -114,7 +114,7 @@
                     }
                   </td>
                   <td>{{ member.code }}</td>
-                  <td>{{ member.sourceAcronym || member.system }}</td>
+                  <td>{{ sourceOf(member) }}</td>
                   <td class="vc-term-iri">{{ member.iri }}</td>
                 </tr>
               }

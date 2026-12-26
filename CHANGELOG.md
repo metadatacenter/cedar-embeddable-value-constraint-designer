@@ -4,7 +4,7 @@
 
 ### Fixed
 
-- An answer that a list defines itself no longer reads as `LOCAL · BioPortal · latest`. The constraint table, the excluded terms and the term picker show `caDSR` for a caDSR permissible value and `Defined in this list` for any other such answer.
+- An answer that a list defines itself no longer reads as `LOCAL · BioPortal · latest`. The constraint table, the excluded terms, the term picker and the preview show `caDSR` for a caDSR permissible value and `Defined in this list` for any other such answer.
 
 ## [1.0.3] - 2026-12-25
 
