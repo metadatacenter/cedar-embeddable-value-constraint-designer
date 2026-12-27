@@ -2646,18 +2646,12 @@ export class CedarEmbeddableTermPicker {
    * row shows.
    *
    * The row shows the source and the kind of property, and the property's label is on the group
-   * above it, so the name carries both. The row's own words come last and in the order shown, so
-   * speech input reaches the row by what it says.
+   * above it, so the name carries both. The row's line stands in it unbroken and as shown, so speech
+   * input reaches the row by what it says.
    */
   protected propertyRowName(hit: PropertyHit): string {
-    return [
-      this.localizer.t('results.propertyIn', { label: hit.termLabel, acronym: hit.sourceAcronym }),
-      this.sourceNameIfDistinct(hit),
-      this.authorityOf(hit),
-      this.localizer.t(`results.propertyKind.${hit.propertyKind}`),
-    ]
-      .filter((part) => part !== '')
-      .join(', ');
+    const property = this.localizer.t('results.propertyIn', { label: hit.termLabel, source: this.propertyLine(hit) });
+    return `${property}, ${this.localizer.t(`results.propertyKind.${hit.propertyKind}`)}`;
   }
 
   /** The name only when it says more than the acronym, so a row never reads "BERO BERO". */

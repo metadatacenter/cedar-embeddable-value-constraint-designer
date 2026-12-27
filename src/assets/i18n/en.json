@@ -169,7 +169,7 @@
     "noBranches": "No branches match. A branch is a term with descendants.",
     "noTermsMatch": "no terms match",
     "noOntologies": "No vocabulary is named this, and none of them matched terms.",
-    "propertyIn": "{{label}} in {{acronym}}",
+    "propertyIn": "{{label}} in {{source}}",
     "propertyKind": {
       "object": "object property",
       "datatype": "datatype property",

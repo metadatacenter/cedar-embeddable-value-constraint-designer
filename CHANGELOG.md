@@ -28,6 +28,7 @@
 ### Fixed
 
 - The arrow beside a property's release shows. It was white on white.
+- A property result's accessible name holds the ontology as the row shows it, such as `RO · Relation Ontology`, so voice control reaches the row by its visible words.
 - The dialogs that choose excluded terms and the terms of an intersection group keep Cancel and Done at the bottom. Results scrolled past below them.
 - A constraint's name stays beside its kind in a narrow table and wraps there. It takes the line below only when one of its words needs the room.
 - The focus outline of **Include retired / obsolete terms** fits the box. It was almost three times as tall.

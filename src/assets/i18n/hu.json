@@ -169,7 +169,7 @@
     "noBranches": "Nincs egyező ág. Az ág olyan fogalom, amelynek leszármazottai vannak.",
     "noTermsMatch": "nincs egyező fogalom",
     "noOntologies": "Egyik szótár neve sem ez, és egyikben sincs egyező fogalom.",
-    "propertyIn": "{{label}} ({{acronym}})",
+    "propertyIn": "{{label}} ({{source}})",
     "propertyKind": {
       "object": "objektumtulajdonság",
       "datatype": "adattípus-tulajdonság",

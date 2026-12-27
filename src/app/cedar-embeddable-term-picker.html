@@ -904,11 +904,12 @@
                 <span class="opener" [class.open]="markedKey() === hitKey" aria-hidden="true"
                   ><cetp-icon size="small" name="chevron-right"
                 /></span>
+                <!-- A gap sets the parts apart on screen. The spaces set them apart in the text, and a flex row draws none. -->
                 <span class="who" [title]="hit.sourceAcronym">{{ hit.sourceAcronym }}</span>
-                @if (sourceNameIfDistinct(hit); as name) {
-                <span class="dim name" [title]="name">· {{ name }}</span>
-                } @if (authorityOf(hit); as from) {
-                <span class="meta inline dim from">· {{ from }}</span>
+                @if (sourceNameIfDistinct(hit); as name) { &ngsp;<span class="dim name" [title]="name"
+                  >· {{ name }}</span
+                >
+                } @if (authorityOf(hit); as from) { &ngsp;<span class="meta inline dim from">· {{ from }}</span>
                 }
               </button>
               <!--

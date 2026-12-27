@@ -757,7 +757,14 @@ async function propertyDetail(page: Page, releases = false): Promise<void> {
         items:
           (route.request().postDataJSON().offset ?? 0) > 0
             ? []
-            : [{ sourceAcronym: 'RO', versionId: 'ro-v2', property: { ...property, hasChildren: false } }],
+            : [
+                {
+                  sourceAcronym: 'RO',
+                  sourceName: 'Relation Ontology',
+                  versionId: 'ro-v2',
+                  property: { ...property, hasChildren: false },
+                },
+              ],
       },
     }),
   );
@@ -798,7 +805,10 @@ async function propertyDetail(page: Page, releases = false): Promise<void> {
   await picker(page)
     .getByRole('button', { name: /part of.*in 1 ontology/ })
     .click();
-  const row = picker(page).getByRole('button', { name: 'part of in RO, object property', exact: true });
+  const row = picker(page).getByRole('button', {
+    name: 'part of in RO · Relation Ontology, object property',
+    exact: true,
+  });
   await row.click();
   await expect(picker(page).locator('cetp-property-detail .tree')).toBeVisible();
   if (releases) {
@@ -812,6 +822,19 @@ test('property detail: the hierarchy', async ({ page }) => {
   await propertyDetail(page);
   await expectAccessible(page, 'property detail');
 });
+
+for (const [language, name] of Object.entries({
+  en: 'part of in RO · Relation Ontology, object property',
+  hu: 'part of (RO · Relation Ontology), objektumtulajdonság',
+}))
+  test(`a property row is named by the words it shows, in ${language}`, async ({ page }) => {
+    await propertyDetail(page);
+    await picker(page).evaluate((element, language) => Object.assign(element, { language }), language);
+    const row = picker(page).locator('button.opens[aria-expanded="true"]');
+    await expect(row).toHaveText('RO · Relation Ontology');
+    await expectAccessible(page, `property row in ${language}`);
+    await expect(row).toHaveAccessibleName(name);
+  });
 
 test("property detail: each of the hierarchy's targets is as tall as the smallest target may be", async ({ page }) => {
   await propertyDetail(page);
