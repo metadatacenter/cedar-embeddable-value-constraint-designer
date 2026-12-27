@@ -20,7 +20,7 @@
   <table class="constraint-table">
     <thead>
       <tr>
-        <th scope="col">{{ localizer.t(word('term')) }}</th>
+        <th scope="col">{{ termHeading() }}</th>
         <th scope="col">{{ 'table.sourceAndRelease' | translate }}</th>
         @if (!readOnly()) {
         <th scope="col"><span class="sr-only">{{ 'table.remove' | translate }}</span></th>
@@ -70,8 +70,8 @@
           <button
             type="button"
             (click)="removeConstraint(i)"
-            [attr.aria-label]="removeLabels()[i] ?? localizer.t(word('removeConstraint'), { number: i + 1 })"
-            [title]="localizer.t(word('removeConstraintTitle'))"
+            [attr.aria-label]="removeAriaLabel(i)"
+            [title]="removeTitle()"
           >
             <cetp-icon name="delete" />
           </button>
@@ -227,9 +227,7 @@
       </tr>
       } @empty {
       <tr>
-        <td [attr.colspan]="readOnly() ? 2 : 3" class="constraint-empty">
-          {{ localizer.t(readOnly() ? 'table.emptyReadOnly' : word('empty')) }}
-        </td>
+        <td [attr.colspan]="readOnly() ? 2 : 3" class="constraint-empty">{{ emptyMessage() }}</td>
       </tr>
       }
     </tbody>

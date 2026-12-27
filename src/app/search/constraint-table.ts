@@ -104,9 +104,19 @@ export class ConstraintTableComponent {
   });
 
   /** The key of a word that names a row, in the words of what the rows are. */
-  protected word(key: 'term' | 'empty' | 'removeConstraint' | 'removeConstraintTitle'): string {
+  private word(key: 'term' | 'empty' | 'removeConstraint' | 'removeConstraintTitle'): string {
     const about = this.about();
     return about === 'constraints' ? `table.${key}` : `subject.${about}.${key}`;
+  }
+
+  protected readonly termHeading = computed(() => this.localizer.t(this.word('term')));
+  protected readonly emptyMessage = computed(() =>
+    this.localizer.t(this.readOnly() ? 'table.emptyReadOnly' : this.word('empty')),
+  );
+  protected readonly removeTitle = computed(() => this.localizer.t(this.word('removeConstraintTitle')));
+
+  protected removeAriaLabel(index: number): string {
+    return this.removeLabels()[index] ?? this.localizer.t(this.word('removeConstraint'), { number: index + 1 });
   }
   /**
    * Whether a component other than the picker hosts the table. The host supplies the heading and the
