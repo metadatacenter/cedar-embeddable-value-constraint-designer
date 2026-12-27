@@ -5,6 +5,7 @@
 ### Fixed
 
 - An answer that a list defines itself no longer reads as `LOCAL · BioPortal · latest`. The constraint table, the excluded terms, the term picker and the preview show `caDSR` for a caDSR permissible value and `Defined in this list` for any other such answer.
+- Shared `--cedar-*` tokens set on an ancestor of the designer now reach it. The element declared the tokens itself and hid the page's values.
 
 ## [1.0.3] - 2026-12-25
 

@@ -119,6 +119,31 @@ async function propertyDetail(page: Page): Promise<() => Promise<void>> {
   };
 }
 
+/** The value constraint designer with a text constraint loaded, for authoring or for reading. */
+async function designer(page: Page, readOnly: boolean): Promise<void> {
+  await page.goto('/');
+  await page.evaluate(async (readOnly) => {
+    await customElements.whenDefined('cedar-embeddable-value-constraint-designer');
+    document.body.innerHTML = '';
+    const el = document.createElement('cedar-embeddable-value-constraint-designer') as HTMLElement & {
+      loadArtifact: (source: object) => void;
+      readOnly: boolean;
+    };
+    document.body.appendChild(el);
+    el.loadArtifact({
+      '@id': 'https://repo.metadatacenter.org/value-constraints/1',
+      '@type': 'https://schema.metadatacenter.org/core/ValueConstraint',
+      'schema:schemaVersion': '1.7.0',
+      'schema:name': 'Specimen code',
+      'schema:description': 'Starts with SP-',
+      'pav:version': '0.0.1',
+      'bibo:status': 'bibo:draft',
+      _valueConstraints: { datatype: 'xsd:string', minLength: 6, maxLength: 12 },
+    });
+    el.readOnly = readOnly;
+  }, readOnly);
+}
+
 const scenarios: Record<string, (page: Page) => Promise<void>> = {
   'property-loading': async (page) => {
     await propertyDetail(page);
@@ -179,6 +204,14 @@ const scenarios: Record<string, (page: Page) => Promise<void>> = {
       };
     });
     await expect(picker(page).locator('.constraint-table tbody tr:not(.constraint-details)').first()).toBeVisible();
+  },
+  'vc-designer': async (page) => {
+    await designer(page, false);
+    await expect(page.getByLabel('Minimum length')).toHaveValue('6');
+  },
+  'vc-designer-read-only': async (page) => {
+    await designer(page, true);
+    await expect(page.locator('cedar-embeddable-value-constraint-designer .vc-readonly-rules')).toBeVisible();
   },
   'vc-validation': async (page) => {
     await page.goto('/');

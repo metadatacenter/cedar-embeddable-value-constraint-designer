@@ -56,10 +56,16 @@ import { BUNDLES, HOST_FONTS_OUT, OUT, readManifest, sha256 } from './make-bundl
 // validator runs, in place of a browser worker. The standalone bundle goes from 1,180,872 to 1,188,421 raw
 // bytes (374,355 to 376,650 gzip-9) and the host-font bundle from 1,058,232 to 1,065,781 (281,827 to
 // 284,840 gzip-9). Both raw limits rise by 8,000 bytes, as the metadata editor's did for the same change.
-const RAW_LIMIT = 1_193_000;
+//
+// 2026-12-26: both shadow roots relay each shared design token from the embedding page, and the shared
+// recipes state each token's compiled value as a fallback. The standalone bundle goes from 1,188,421 to
+// 1,206,286 raw bytes (376,650 to 379,813 gzip-9) and the host-font bundle from 1,065,781 to 1,083,646
+// (284,840 to 286,162 gzip-9). The added text is stylesheet declarations that differ in a name and a
+// value, so it compresses to about 3,000 bytes. Both raw limits rise by 18,000 bytes.
+const RAW_LIMIT = 1_211_000;
 const GZIP_LIMIT = 387_000;
 
-const HOST_FONTS_RAW_LIMIT = 1_071_000;
+const HOST_FONTS_RAW_LIMIT = 1_089_000;
 const HOST_FONTS_GZIP_LIMIT = 294_000;
 
 const LIMITS = {

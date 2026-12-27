@@ -84,7 +84,7 @@ export { durationUnits };
         flex-direction: column;
         gap: var(--cedar-space-1);
         flex: 0 0 auto;
-        width: 4.75rem;
+        width: 76px;
         min-width: 0;
       }
       label.unit-field input {

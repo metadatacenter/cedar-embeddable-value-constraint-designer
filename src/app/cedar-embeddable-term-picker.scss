@@ -3,7 +3,6 @@
 @use '@org.metadatacenter/cedar-design-tokens/motion';
 @use '@org.metadatacenter/cedar-design-tokens/icon-contract';
 @use '@org.metadatacenter/cedar-design-tokens/controls';
-@use '@org.metadatacenter/cedar-design-tokens/authoring';
 @use '@org.metadatacenter/cedar-design-tokens/custom-properties';
 @use '@org.metadatacenter/cedar-design-tokens/patterns';
 @use './shared/scrolls';
@@ -61,10 +60,12 @@
   color: var(--_cetp-color-text);
 }
 
-// Declare shared CEDAR roles on direct shadow children rather than `:host` so an ancestor's
-// `--cedar-*` custom properties inherit into `--_cetp-*` above without creating a CSS cycle.
+// Every shared token on the root's children, with the value an ancestor sets for it where one does.
+@include custom-properties.inherit;
+
+// The roles the host contract covers follow it. Declared on the root's children rather than on
+// `:host`, they leave an ancestor's `--cedar-*` value to reach `--_cetp-*` above without a CSS cycle.
 :host > * {
-  @include custom-properties.declare;
   --cedar-color-primary: var(--_cetp-color-primary);
   --cedar-color-on-primary: var(--_cetp-color-on-primary);
   --cedar-text-title: var(--_cetp-color-heading);
@@ -115,12 +116,18 @@
 
 @include base.no-monospace;
 
+// Every checkbox and radio button in the root, those of the constraint table included.
+input[type='checkbox'],
+input[type='radio'] {
+  @include controls.native-choice;
+}
+
 .picker {
   position: relative;
   border: 0;
   border-bottom: 1px solid var(--_cetp-color-border);
-  padding: tokens.$space-3;
-  background: tokens.$surface-raised;
+  padding: var(--cedar-space-3);
+  background: var(--cedar-surface-raised);
 }
 
 // The two halves hang from the top, so their captions sit on one line. Aligned at the bottom, the
@@ -252,10 +259,10 @@ input[type='search'] {
 }
 
 input {
-  min-height: tokens.$control-height-default;
-  padding: tokens.$space-2;
-  border: 1px solid tokens.$control-border-default;
-  border-radius: tokens.$radius;
+  min-height: var(--cedar-control-height-default);
+  padding: var(--cedar-space-2);
+  border: 1px solid var(--cedar-control-border-default);
+  border-radius: var(--cedar-radius);
   font: inherit;
   color: inherit;
   min-width: 0;
@@ -276,7 +283,7 @@ button {
   // attracting.
   padding: var(--cedar-space-1) var(--cedar-space-2);
   border: 1px solid var(--_cetp-color-primary);
-  border-radius: tokens.$radius;
+  border-radius: var(--cedar-radius);
   background: var(--_cetp-color-primary);
   --cedar-icon-color: var(--_cetp-color-on-primary);
   color: var(--_cetp-color-on-primary);
@@ -313,7 +320,7 @@ button {
   // all of it.
   .value {
     min-width: 0;
-    max-width: 24rem;
+    max-width: 384px;
     overflow: hidden;
     text-overflow: ellipsis;
   }
@@ -345,7 +352,7 @@ button {
   position: fixed;
   inset: var(--_cetp-popover-top, auto) auto var(--_cetp-popover-bottom, auto) var(--_cetp-popover-left, auto);
   margin: 0;
-  width: min(32rem, calc(100vw - 2 * var(--cedar-space-4)));
+  width: min(512px, calc(100vw - 2 * var(--cedar-space-4)));
   height: fit-content;
   // The menu surface sets its labels in the theme colour. These rows are the picker's own, in its
   // text colour, as they were before the panel floated.
@@ -360,11 +367,11 @@ button {
   input {
     flex: 1 1 auto;
     min-width: 0;
-    height: tokens.$control-height-default;
+    height: var(--cedar-control-height-default);
     padding: 0 var(--cedar-space-2);
-    border: 1px solid tokens.$control-border-default;
-    border-radius: tokens.$radius;
-    background: tokens.$surface-raised;
+    border: 1px solid var(--cedar-control-border-default);
+    border-radius: var(--cedar-radius);
+    background: var(--cedar-surface-raised);
     color: inherit;
 
     // The muted text role, at full strength. The browser's own grey is not a CEDAR colour.
@@ -385,7 +392,7 @@ button {
     min-height: spacing.$target-size-minimum;
     padding: 0 var(--cedar-space-2);
     border: 1px solid transparent;
-    border-radius: tokens.$radius;
+    border-radius: var(--cedar-radius);
     background: transparent;
     color: var(--_cetp-color-muted);
     font: inherit;
@@ -401,7 +408,7 @@ button {
       color: var(--_cetp-color-text);
       font-weight: var(--cedar-font-weight-medium);
       background: var(--_cetp-color-surface);
-      border-color: tokens.$control-border-default;
+      border-color: var(--cedar-control-border-default);
     }
   }
 }
@@ -477,7 +484,6 @@ button {
   }
 
   input[type='checkbox'] {
-    @include controls.native-choice;
     flex: none;
     width: var(--cedar-icon-size-small);
     height: var(--cedar-icon-size-small);
@@ -561,7 +567,7 @@ button {
   grid-column: 1 / -1;
   margin: 0;
   padding: var(--cedar-space-1) var(--cedar-space-1) 0;
-  min-height: 1.6rem;
+  min-height: var(--cedar-row-height-compact);
   color: var(--_cetp-color-muted);
   font-size: var(--_cetp-font-size-small);
   text-align: center;
@@ -581,7 +587,7 @@ button {
 
     &:not(.open) {
       content-visibility: auto;
-      contain-intrinsic-size: auto 2.25rem;
+      contain-intrinsic-size: auto 36px;
     }
   }
 }
@@ -659,11 +665,11 @@ button {
 // the middle of the panel with a hand's width of space beneath it.
 .dismiss {
   position: absolute;
-  top: 0.35rem;
-  right: 0.35rem;
+  top: calc(var(--cedar-space-3) / 2);
+  right: calc(var(--cedar-space-3) / 2);
   background: transparent;
   border: none;
-  border-radius: tokens.$radius;
+  border-radius: var(--cedar-radius);
   color: var(--_cetp-color-muted);
   // As for the tree's twist: an unfilled button names its icon colour, or the icon stays white.
   --cedar-icon-color: var(--_cetp-color-muted);
@@ -688,7 +694,7 @@ button {
   gap: var(--cedar-space-1);
   background: transparent;
   border: none;
-  border-radius: tokens.$radius;
+  border-radius: var(--cedar-radius);
   color: var(--_cetp-color-primary);
   // As for the tree's twist: an unfilled button names its icon colour, or the caret stays white.
   --cedar-icon-color: var(--_cetp-color-primary);
@@ -725,10 +731,10 @@ button.of {
   list-style: none;
   margin: 0 0 var(--cedar-space-1);
   padding: var(--cedar-space-1) var(--cedar-space-1);
-  max-height: 14rem;
-  background: tokens.$surface-raised;
+  max-height: 224px;
+  background: var(--cedar-surface-raised);
   border: 1px solid var(--_cetp-color-border);
-  border-radius: tokens.$radius;
+  border-radius: var(--cedar-radius);
   @include scrolls.scrolls;
 }
 
@@ -740,7 +746,7 @@ button.of {
   color: var(--_cetp-color-muted);
   white-space: nowrap;
   content-visibility: auto;
-  contain-intrinsic-size: auto 1.5rem;
+  contain-intrinsic-size: auto #{spacing.$target-size-minimum};
 
   &.spine {
     color: var(--_cetp-color-text);
@@ -761,10 +767,10 @@ button.of {
   }
 
   > .twist {
-    flex: 0 0 tokens.$icon-size-small;
+    flex: 0 0 var(--cedar-icon-size-small);
     background: transparent;
     border: none;
-    border-radius: tokens.$radius;
+    border-radius: var(--cedar-radius);
     padding: 0;
     color: var(--_cetp-color-primary);
     // The base button sets its icons white for its primary fill, and the icon contract reads this
@@ -781,7 +787,7 @@ button.of {
     text-overflow: ellipsis;
     background: transparent;
     border: none;
-    border-radius: tokens.$radius;
+    border-radius: var(--cedar-radius);
     @include spacing.apply(padding, inline-mark);
     color: inherit;
     font-size: inherit;
@@ -821,7 +827,7 @@ button.of {
   margin: 0 0 var(--cedar-space-1) 0;
   padding: 0 var(--cedar-space-2) var(--cedar-space-1);
   background: var(--_cetp-color-surface);
-  border-radius: tokens.$radius;
+  border-radius: var(--cedar-radius);
   font-size: var(--_cetp-font-size-small);
 
   dt {
@@ -853,9 +859,9 @@ button.of {
 .history {
   grid-column: 1 / -1;
   background: var(--_cetp-color-surface);
-  border-radius: tokens.$radius;
+  border-radius: var(--cedar-radius);
   @include spacing.apply(margin, compact-status);
-  max-height: 11rem;
+  max-height: 176px;
   // A scroll container contributes no automatic minimum to a subgrid track. Give the
   // history its content height (bounded above) so following ontology rows cannot cover it.
   height: max-content;
@@ -972,7 +978,7 @@ button.of {
 
 .twist {
   color: var(--_cetp-color-muted);
-  width: tokens.$icon-size-small;
+  width: var(--cedar-icon-size-small);
 }
 
 .grow {
@@ -1109,7 +1115,7 @@ mark {
   color: var(--_cetp-color-muted);
   font-size: var(--_cetp-font-size-small);
   @include spacing.apply(padding, compact-cell);
-  border-radius: tokens.$radius;
+  border-radius: var(--cedar-radius);
   margin-right: var(--cedar-space-1);
 }
 
@@ -1119,7 +1125,7 @@ mark {
   color: var(--_cetp-color-heading);
   font-size: var(--_cetp-font-size-small);
   @include spacing.apply(padding, compact-cell);
-  border-radius: tokens.$radius;
+  border-radius: var(--cedar-radius);
   margin-right: var(--cedar-space-1);
 
   &.match {
@@ -1127,7 +1133,7 @@ mark {
   }
 
   &.warn {
-    background: tokens.$status-warning-surface;
+    background: var(--cedar-status-warning-surface);
     --cedar-icon-color: var(--_cetp-color-warning);
     color: var(--_cetp-color-warning);
   }
@@ -1226,7 +1232,7 @@ $release-count-frame: 3 * tokens.$space-1 + tokens.$icon-size-small;
   padding-right: var(--cedar-space-1);
   // Rotate the same square shared icon without shifting the text column.
   display: inline-block;
-  transition: transform tokens.$motion-duration-fast tokens.$motion-ease-standard;
+  transition: transform var(--cedar-motion-duration-fast) var(--cedar-motion-ease-standard);
 
   &.open {
     transform: rotate(90deg);
@@ -1287,7 +1293,7 @@ $release-count-frame: 3 * tokens.$space-1 + tokens.$icon-size-small;
   &.pinned {
     background: var(--_cetp-selection-surface);
     color: var(--_cetp-color-heading);
-    border-radius: tokens.$radius;
+    border-radius: var(--cedar-radius);
     padding: 0 var(--cedar-space-1);
     font-weight: var(--cedar-font-weight-medium);
   }
@@ -1326,7 +1332,7 @@ $release-count-frame: 3 * tokens.$space-1 + tokens.$icon-size-small;
   z-index: var(--cedar-layer-sticky);
   padding: var(--cedar-space-3);
   border-top: 1px solid var(--_cetp-color-border);
-  background: tokens.$surface-raised;
+  background: var(--cedar-surface-raised);
 
   button {
     @include controls.secondary-action;
@@ -1385,7 +1391,7 @@ $release-count-frame: 3 * tokens.$space-1 + tokens.$icon-size-small;
 
 .picker.set-mode {
   .tree {
-    max-height: 8rem;
+    max-height: 128px;
   }
   .detail {
     padding-bottom: 0;
@@ -1451,8 +1457,8 @@ $release-count-frame: 3 * tokens.$space-1 + tokens.$icon-size-small;
 }
 
 .selection-error {
-  --cedar-icon-color: #{tokens.$status-error-text};
-  color: tokens.$status-error-text;
+  --cedar-icon-color: var(--cedar-status-error-text);
+  color: var(--cedar-status-error-text);
   margin: 0;
   padding: var(--cedar-space-1) var(--cedar-space-4);
 }

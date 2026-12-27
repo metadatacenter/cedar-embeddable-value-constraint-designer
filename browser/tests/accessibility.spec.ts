@@ -131,12 +131,20 @@ const MINIMUM_CONTRAST = 4.5;
 /**
  * Undecided results settled by measuring the screen, each with what was measured and why it passes.
  *
- * Only the narrow layout produces them. There a few columns run out of room: text overflows its
+ * The narrow layout produces most of them. There a few columns run out of room: text overflows its
  * box or is cut at an edge, and axe-core then cannot tell what is painted behind it. The
  * measurement does not need to: it hides the text, reads the commonest colour left where the text
  * was, and compares the text's own colour with it.
  */
 const SETTLED: readonly Settled[] = [
+  {
+    rule: 'color-contrast',
+    selector: '.scope-editor select',
+    measured: { ratio: 16.1, text: '#212121', background: '#ffffff' },
+    why:
+      'The shared select chevron is two gradient strokes, and axe-core computes no contrast over a ' +
+      "gradient. The strokes sit in the padding beyond the value, and the value is drawn on the control's white.",
+  },
   {
     rule: 'color-contrast',
     selector: '.child > .version.pinned',
@@ -220,7 +228,18 @@ async function measuredContrast(
     element!.scrollIntoView({ block: 'nearest', inline: 'nearest' });
     const range = document.createRange();
     range.selectNodeContents(element!);
-    const rects = [...range.getClientRects()].filter((rect) => rect.width > 0 && rect.height > 0);
+    let rects = [...range.getClientRects()].filter((rect) => rect.width > 0 && rect.height > 0);
+    if (rects.length === 0) {
+      // A select draws its chosen option itself and exposes no text range. Its content box
+      // holds that text, and its end padding holds the chevron.
+      const box = element!.getBoundingClientRect();
+      const style = getComputedStyle(element!);
+      const x = box.left + element!.clientLeft + parseFloat(style.paddingLeft);
+      const y = box.top + element!.clientTop + parseFloat(style.paddingTop);
+      const width = element!.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
+      const height = element!.clientHeight - parseFloat(style.paddingTop) - parseFloat(style.paddingBottom);
+      rects = [new DOMRect(x, y, width, height)];
+    }
     const left = Math.floor(Math.max(0, Math.min(...rects.map((rect) => rect.left))));
     const top = Math.floor(Math.max(0, Math.min(...rects.map((rect) => rect.top))));
     const right = Math.ceil(Math.min(innerWidth, Math.max(...rects.map((rect) => rect.right))));
