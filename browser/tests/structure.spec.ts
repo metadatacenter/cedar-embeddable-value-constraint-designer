@@ -5,13 +5,12 @@ import { classHit, ontologyHit, results, search, source, stubHierarchy, stubSear
  * The structure the picker draws, stated where a reader who cannot see it can find it.
  *
  * A tree's depth is drawn as an indent, a section's caption as a heading and a column's name above
- * the column. Each is also exposed as a level, a heading or a name, without a new role that would
- * change how the keyboard moves.
+ * the column. Each is also exposed as a level, a heading or a name.
  */
 
 const picker = (page: Page) => page.locator('cedar-embeddable-term-picker');
 
-/** Each entry's level, its place among its siblings and how many siblings it has. */
+/** Each term's level, its place among its siblings and how many siblings it has. */
 async function places(entries: Locator): Promise<string[]> {
   return entries.evaluateAll((items) =>
     items.map((item) =>
@@ -31,7 +30,7 @@ async function indentation(page: Page, entries: Locator): Promise<void> {
     const drawn = await entries.evaluateAll((items) =>
       items.map((item) => ({
         level: Number(item.getAttribute('aria-level')),
-        indent: parseFloat(getComputedStyle(item).paddingLeft),
+        indent: parseFloat(getComputedStyle(item.closest('.node')!).paddingLeft),
       })),
     );
     for (const row of drawn) expect(row.indent).toBeCloseTo((row.level - 1) * 0.9 * rootSize, 3);
@@ -86,8 +85,8 @@ async function openTree(page: Page): Promise<void> {
 
 test("a term's tree states each entry's level, its place among its siblings and their number", async ({ page }) => {
   await openTree(page);
-  const tree = picker(page).getByRole('list', { name: 'Hierarchy', exact: true });
-  const entries = tree.locator('.node');
+  const tree = picker(page).getByRole('tree', { name: 'Hierarchy', exact: true });
+  const entries = tree.getByRole('treeitem');
   await expect(entries).toHaveText(
     ['Neoplasm', 'Melanocytic Neoplasm', 'Melanoma', 'Acral Melanoma', 'Nodular Melanoma', 'Ocular Melanoma'].map(
       (label) => new RegExp(label),
@@ -97,14 +96,16 @@ test("a term's tree states each entry's level, its place among its siblings and 
   expect(await places(entries)).toEqual(['1 1 1', '2 1 1', '3 1 1', '4 1 3', '4 2 3', '4 3 3']);
   await indentation(page, entries);
   // The levels are the accessible ones, not only attributes.
-  await expect(tree.getByRole('listitem', { level: 4 })).toHaveCount(3);
-  await expect(tree.getByRole('listitem', { level: 3 })).toHaveText(/Melanoma/);
+  await expect(tree.getByRole('treeitem', { level: 4 })).toHaveCount(3);
+  await expect(tree.getByRole('treeitem', { level: 3 })).toHaveText(/Melanoma/);
 
   // An opened node's children are a level further down. It shows two of the five it reports.
-  await picker(page).getByRole('button', { name: 'Expand Acral Melanoma' }).click();
+  await tree.getByTitle('Expand Acral Melanoma').click();
+  await expect(tree.getByRole('treeitem', { name: 'Acral Melanoma' })).toHaveAttribute('aria-expanded', 'true');
   await expect(entries).toHaveCount(8);
   await expect(entries.nth(4)).toHaveText(/Acral A/);
-  await expect(entries.nth(3)).toContainText('2 of 5');
+  await expect(tree.locator('.node').nth(3)).toContainText('2 of 5');
+  await expect(entries.nth(3)).toHaveAccessibleDescription('2 of 5');
   expect(await places(entries)).toEqual(['1 1 1', '2 1 1', '3 1 1', '4 1 3', '5 1 5', '5 2 5', '4 2 3', '4 3 3']);
   await indentation(page, entries);
 });
@@ -175,8 +176,9 @@ test("a property's tree states its parents, the property and its children at the
   await picker(page)
     .getByRole('button', { name: /^part of in RO/ })
     .click();
-  const tree = picker(page).getByRole('list', { name: 'Property hierarchy', exact: true });
-  const entries = tree.locator('.node');
+  const tree = picker(page).getByRole('tree', { name: 'Property hierarchy', exact: true });
+  // The button that reads the next children is the tree's last item, and not one of its terms.
+  const entries = tree.locator('.node').getByRole('treeitem');
   await expect(entries).toHaveCount(53);
   const drawn = await places(entries);
   // Two parents, then the property under them, then its children, whose number is not yet known.
@@ -185,16 +187,16 @@ test("a property's tree states its parents, the property and its children at the
   await indentation(page, entries);
 
   // The next page is short, so the set ends with it.
-  await picker(page).getByRole('button', { name: 'More children', exact: true }).click();
+  await picker(page).getByRole('treeitem', { name: 'More children', exact: true }).click();
   await expect(entries).toHaveCount(55);
   const read = await places(entries);
   expect(read.slice(3, 4)).toEqual(['3 1 52']);
   expect(read.at(-1)).toEqual('3 52 52');
-  await expect(tree.getByRole('listitem', { level: 3 })).toHaveCount(52);
+  await expect(tree.getByRole('treeitem', { level: 3 })).toHaveCount(52);
   await indentation(page, entries);
 });
 
-test("the bar's two captions are headings, and the search's still names its field", async ({ page }) => {
+test("the bar's caption is a heading, and still names its field", async ({ page }) => {
   await stubSearch(page, () => ({
     sources: [source('NCIT', { name: 'National Cancer Institute Thesaurus' })],
     results: { class: results([classHit('NCIT', 'Melanoma')], { distinctLabelCount: 1 }) },
@@ -203,13 +205,8 @@ test("the bar's two captions are headings, and the search's still names its fiel
   await page.goto('/?mode=constraint');
   await picker(page).locator('.picker').waitFor();
   const headings = picker(page).getByRole('heading', { level: 2 });
-  // Nothing is selected yet, so the selection's heading is not there to be found.
   await expect(headings).toHaveText(['Find terms']);
   await expect(picker(page).getByRole('searchbox', { name: 'Find terms', exact: true })).toBeVisible();
-
-  await search(page, 'melanoma');
-  await picker(page).locator('.rowhead').first().click();
-  await expect(headings).toHaveText(['Find terms', 'Term details']);
 
   // In the table mode the table's heading is the same level as the bar's.
   await picker(page).evaluate((element) => element.setAttribute('selection-mode', 'constraints'));

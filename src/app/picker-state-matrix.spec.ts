@@ -253,7 +253,6 @@ describe('picker state transition matrix', () => {
     TestBed.tick();
     await vi.waitFor(() => expect(picker['descendantsOf'](branch)).toBe(12000));
     expect(client.hierarchy).toHaveBeenCalledWith('TEST', 'urn:term', 'older', expect.any(AbortSignal));
-    expect(picker['selection']()?.descendants, 'the selected branch says the same').toBe(12000);
     fixture.destroy();
   });
 

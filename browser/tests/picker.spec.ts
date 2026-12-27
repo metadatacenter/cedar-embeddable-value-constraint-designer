@@ -429,58 +429,81 @@ test('a long label folds from the middle, keeping both ends', async ({ page }) =
   await expect(title).toHaveAttribute('title', long);
 });
 
-test('the bar says what is selected, and nothing before anything is', async ({ page }) => {
+test('an opened result says what it offers, and the bar keeps its size', async ({ page }) => {
   await stubSearch(page, () => MELANOMA);
   await stubHierarchy(page, () => null);
   await openPicker(page);
   await search(page, 'melanoma');
 
-  // Nothing marked, nothing claimed — but the space is held, or the first selection would grow the
-  // bar and drop everything below it at the moment an author is reading a row.
-  const chosen = page.locator('cedar-embeddable-term-picker .chosen');
-  await expect(chosen).not.toContainText('Selected');
-  const before = await page.locator('cedar-embeddable-term-picker .tabs').boundingBox();
+  const picker = page.locator('cedar-embeddable-term-picker');
+  const before = await picker.locator('.tabs').boundingBox();
   // Nothing narrowed: the chip names the filter, with no clearing segment for a filter that is off.
-  await expect(page.locator('cedar-embeddable-term-picker .filter-chip')).toHaveText('All ontologies');
-  await expect(page.locator('cedar-embeddable-term-picker .filter-chip .clear')).toHaveCount(0);
+  await expect(picker.locator('.filter-chip')).toHaveText('All ontologies');
+  await expect(picker.locator('.filter-chip .clear')).toHaveCount(0);
 
-  await page.locator('cedar-embeddable-term-picker .tab').nth(2).click();
-  await page.locator('cedar-embeddable-term-picker .row.pick').first().click();
-  // The heading names the kind, so a constraint on one term and a constraint on a whole ontology
-  // are told apart without reading the phrasing under it.
-  await expect(chosen.locator('.label')).toHaveText('Ontology details');
-  const after = await page.locator('cedar-embeddable-term-picker .tabs').boundingBox();
+  await picker.locator('.tab').nth(2).click();
+  await picker.locator('.row.pick').first().click();
+  // An ontology is one constraint, so it has one button.
+  await expect(picker.locator('.selection-detail .use')).toHaveText(['Select']);
+  const after = await picker.locator('.tabs').boundingBox();
   expect(after!.y).toBe(before!.y);
-  await expect(chosen).toContainText('Melanoma Ontology');
-  // "latest", not the release latest happens to be: an unpinned constraint records no version and
-  // freeze-on-publish resolves it at publish time.
-  await expect(chosen).toContainText('latest');
-  // An ontology is every term in it, so a count of what sits under it would say nothing.
-  await expect(chosen).not.toContainText('descendants');
 
   // Each tab keeps its own open group, so a group opened on one tab is closed on the next.
   const pickFirstUnder = async (tab: string) => {
-    const panel = page.locator('cedar-embeddable-term-picker').getByRole('tabpanel', { name: new RegExp(`^${tab}`) });
+    const panel = picker.getByRole('tabpanel', { name: new RegExp(`^${tab}`) });
     await panel.locator('.rowhead').first().click();
     await panel.locator('.child').first().click();
   };
 
-  // The heading follows the tab, and a branch carries the size of what it brings with it.
-  await page.locator('cedar-embeddable-term-picker .tab').nth(1).click();
+  // A class can be recorded as itself or with everything under it. The open tab decides which the
+  // first button records, and only that one is filled.
+  const offers = picker.locator('.offers .use');
+  await picker.locator('.tab').nth(1).click();
   await pickFirstUnder('Branches');
-  await expect(chosen.locator('.label')).toHaveText('Branch details');
-  await expect(chosen).toContainText('descendants');
+  await expect(offers).toHaveText(['Select branch', 'Select term']);
+  await expect(offers.first()).toHaveCSS('background-color', 'rgb(15, 118, 134)');
+  await expect(offers.last()).toHaveCSS('background-color', 'rgb(255, 255, 255)');
 
-  // A term is one term: it has no size to state, only a name.
-  await page.locator('cedar-embeddable-term-picker .tab').nth(0).click();
+  await picker.locator('.tab').nth(0).click();
   await pickFirstUnder('Terms');
-  await expect(chosen.locator('.label')).toHaveText('Term details');
-  await expect(chosen.locator('.about .who')).toHaveText('National Cancer Institute Thesaurus (NCIT)');
-  const sourceBox = await chosen.locator('.about').boundingBox();
-  const releaseBox = await chosen.locator('.selection-release').boundingBox();
-  expect(releaseBox!.y).toBeGreaterThanOrEqual(sourceBox!.y + sourceBox!.height);
-  await expect(chosen).not.toContainText('descendants');
+  await expect(offers).toHaveText(['Select term', 'Select branch']);
+  // The two are one width, and one above the other beside the tree.
+  const [term, branch] = [await offers.first().boundingBox(), await offers.last().boundingBox()];
+  expect(term!.width).toBeCloseTo(branch!.width, 0);
+  expect(branch!.y).toBeGreaterThan(term!.y + term!.height);
+  expect((await picker.locator('.tabs').boundingBox())!.y).toBe(before!.y);
 });
+
+for (const [tab, chosen] of [
+  [0, ['class', 'branch']],
+  [1, ['branch', 'class']],
+] as const)
+  test(`each button records its own kind of constraint, from the ${tab ? 'Branches' : 'Terms'} tab`, async ({
+    page,
+  }) => {
+    await stubSearch(page, () => MELANOMA);
+    await stubHierarchy(page, () => null);
+    await openPicker(page);
+    await page.evaluate(() => {
+      const host = window as unknown as { picks: string[] };
+      host.picks = [];
+      document
+        .querySelector('cedar-embeddable-term-picker')
+        ?.addEventListener('selected', (event) =>
+          host.picks.push((event as CustomEvent<{ type: string }>).detail.type),
+        );
+    });
+    await search(page, 'melanoma');
+    const picker = page.locator('cedar-embeddable-term-picker');
+    await picker.locator('.tab').nth(tab).click();
+    await expect(picker.locator('.tab').nth(tab)).toHaveAttribute('aria-selected', 'true');
+    await picker.locator('.rowhead').first().click();
+    await picker.locator('.child').first().click();
+    const buttons = picker.locator('.offers .use');
+    await expect(buttons).toHaveCount(2);
+    for (const button of await buttons.all()) await button.click();
+    expect(await page.evaluate(() => (window as unknown as { picks: string[] }).picks)).toEqual(chosen);
+  });
 
 test('the table shows the release and warns about duplicate selections', async ({ page }) => {
   await stubSearch(page, () => ({
@@ -496,7 +519,6 @@ test('the table shows the release and warns about duplicate selections', async (
   await page.locator('cedar-embeddable-term-picker .rowhead').first().click();
   await page.locator('cedar-embeddable-term-picker .child').first().click();
   const picker = page.locator('cedar-embeddable-term-picker');
-  await expect(picker.locator('.chosen')).toHaveCount(0);
   const term = picker.locator('.child').first();
   await term.dblclick();
   const release = picker.locator('.constraint-table .source-release').last();
@@ -517,15 +539,14 @@ test('opening a fold selects the first row it opens onto', async ({ page }) => {
   await openPicker(page);
   await search(page, 'melanoma');
 
-  const chosen = page.locator('cedar-embeddable-term-picker .chosen');
-  await expect(chosen).toBeEmpty();
+  await expect(page.locator('cedar-embeddable-term-picker .marked')).toHaveCount(0);
   await page.locator('cedar-embeddable-term-picker .rowhead').first().click();
 
-  // The first row is the answer an author opening a label is most likely to want, so the bar names
-  // it without a second click. Selected, not marked: no panel, and so no hierarchy fetched.
+  // The first row is the answer an author opening a label is most likely to want, so it is marked
+  // without a second click. Marked, not opened: no panel, and so no hierarchy fetched.
   const children = page.locator('cedar-embeddable-term-picker .child');
   await expect(children.first()).toHaveClass(/marked/);
-  await expect(chosen).toContainText('NCIT');
+  await expect(children.first()).toContainText('NCIT');
   await expect(page.locator('cedar-embeddable-term-picker .detail')).toHaveCount(0);
 });
 
@@ -561,9 +582,9 @@ test('a term picked from the tree becomes what the tree is about, ancestors kept
   await page.locator('cedar-embeddable-term-picker .rowhead').first().click();
   await page.locator('cedar-embeddable-term-picker .child', { hasText: 'NCIT' }).click();
 
-  const chosen = page.locator('cedar-embeddable-term-picker .chosen');
+  const identifier = page.locator('cedar-embeddable-term-picker .detail dd.iri');
   const tree = page.locator('cedar-embeddable-term-picker .tree');
-  await expect(chosen).toContainText('Melanoma');
+  await expect(identifier).toHaveText('http://ncit/Melanoma');
   // The row the author searched into is the subject to begin with.
   await expect(tree.locator('.node.self')).toContainText('Melanoma');
 
@@ -571,7 +592,7 @@ test('a term picked from the tree becomes what the tree is about, ancestors kept
 
   // The clicked term is now both the selection and what the tree is about. The row it was reached
   // from is only where the author started, so the panel no longer addresses it.
-  await expect(chosen).toContainText('Amelanotic Melanoma');
+  await expect(identifier).toHaveText(amelanotic);
   await expect(tree.locator('.node.self')).toContainText('Amelanotic Melanoma');
   // The picked term is framed in the theme colour as well as tinted, because the tint alone is too
   // faint to mark it.
@@ -644,14 +665,14 @@ test('a term selected in one release is looked for in the next, and falls back w
 
   // Step to the older release, where both children exist, and select the one that will vanish.
   await page.locator('cedar-embeddable-term-picker .release').nth(1).click();
-  const chosen = page.locator('cedar-embeddable-term-picker .chosen');
+  const identifier = page.locator('cedar-embeddable-term-picker .detail dd.iri');
   await page.locator('cedar-embeddable-term-picker .tree .node', { hasText: 'Gone Later' }).locator('.term').click();
-  await expect(chosen).toContainText('Gone Later');
+  await expect(identifier).toHaveText(goneLater);
 
   // Back to the release that dropped it: the selection falls back to the row's own term.
   await page.locator('cedar-embeddable-term-picker .release').first().click();
-  await expect(chosen).toContainText('Melanoma');
-  await expect(chosen).not.toContainText('Gone Later');
+  await expect(identifier).toHaveText('http://ncit/Melanoma');
+  await expect(page.locator('cedar-embeddable-term-picker .tree .node.picked')).toContainText('Melanoma');
 });
 
 test('an ontology can be chosen before a term, cancelled, applied and cleared', async ({ page }) => {
@@ -850,9 +871,8 @@ test('a marked term shows what it is offering', async ({ page }) => {
   // deep enough to fill the list. What was selected stays selected.
   await ncit.click();
   await expect(detail).toHaveCount(0);
-  // Collapsing a hierarchy is not unselecting a row: the row stays marked and the bar stays put.
+  // Collapsing a hierarchy is not unselecting a row: the row stays marked.
   await expect(ncit).toHaveClass(/marked/);
-  await expect(page.locator('cedar-embeddable-term-picker .chosen')).toContainText('Melanoma');
   await ncit.click();
   await expect(detail).toHaveCount(1);
 
@@ -1268,11 +1288,10 @@ test('the release count opens the whole history, and choosing from it pins', asy
   await expect(page.locator('cedar-embeddable-term-picker .detail')).toHaveCount(0);
   await releases.nth(1).click();
   await expect(page.locator('cedar-embeddable-term-picker .detail')).toHaveCount(1);
-  // A pinned selection states all three of what it records: version, date and content hash.
-  const bar = page.locator('cedar-embeddable-term-picker .chosen');
-  await expect(bar).toContainText('26.06e');
-  await expect(bar).toContainText('2026-06-03');
-  await expect(bar).toContainText('hash-b-01234');
+  // The release in use states all three of what a pinned constraint records: version, date and hash.
+  await expect(releases.nth(1)).toContainText('26.06e');
+  await expect(releases.nth(1)).toContainText('2026-06-03');
+  await expect(releases.nth(1)).toContainText('hash-b-01234');
   // The tree is of a release, so stepping to another one reads it again rather than waiting for a
   // read that was never started.
   await expect(page.locator('cedar-embeddable-term-picker .tree .node.self')).toContainText(
@@ -1294,30 +1313,36 @@ test('the release count opens the whole history, and choosing from it pins', asy
   expect((chosen[1] as { version?: unknown }).version).toBeUndefined();
 });
 
-test('the bar says what the source means by the term, without changing size to say it', async ({ page }) => {
-  // A definition is the evidence that settles a choice between terms of one name, so it belongs with
-  // the term the author has settled on rather than in the panel they were searching in.
+test('a picker of one term says beside the tree what identifies the term and what it means', async ({ page }) => {
+  // A definition is the evidence that settles a choice between terms of one name.
   await stubSearch(page, () => MELANOMA);
   await stubHierarchy(page, () => null);
   await openPicker(page);
   await search(page, 'melanoma');
 
-  const chosen = page.locator('cedar-embeddable-term-picker .chosen');
+  const detail = page.locator('cedar-embeddable-term-picker .detail');
   const before = await page.locator('cedar-embeddable-term-picker .tabs').boundingBox();
-
-  const rows = page.locator('cedar-embeddable-term-picker .row.pick, cedar-embeddable-term-picker .child.pick');
+  const rows = page.locator('cedar-embeddable-term-picker .child.pick');
   await page.locator('cedar-embeddable-term-picker .rowhead').first().click();
   await rows.filter({ hasText: 'DOID' }).first().click();
-  await expect(chosen.locator('.meaning')).toContainText('abnormally proliferating cells');
-  // And nowhere else: it was above the tree, where the panel's own scrolling put it out of sight.
-  await expect(page.locator('cedar-embeddable-term-picker .detail .meaning')).toHaveCount(0);
+  await expect(detail.locator('dt:not(.sr-only)').filter({ hasText: /^(Identifier|Definition)$/ })).toHaveText([
+    'Identifier',
+    'Definition',
+  ]);
+  await expect(detail).toContainText('abnormally proliferating cells');
 
-  // The line is held whether or not there is one to show. NCIT asserts no definition here, and a
-  // line that came and went with the selection would move every row below it as an author clicked.
+  // NCIT asserts no definition here, so the detail has no line for one.
   await rows.filter({ hasText: 'NCIT' }).first().click();
-  await expect(chosen.locator('.meaning')).toHaveText('');
-  const after = await page.locator('cedar-embeddable-term-picker .tabs').boundingBox();
-  expect(after!.y).toBe(before!.y);
+  await expect(detail.locator('dt', { hasText: 'Identifier' })).toHaveCount(1);
+  await expect(detail.locator('dt', { hasText: 'Definition' })).toHaveCount(0);
+  // Neither moves the search or the tabs.
+  expect((await page.locator('cedar-embeddable-term-picker .tabs').boundingBox())!.y).toBe(before!.y);
+
+  // The table says both in a chosen row's details, so a picker that fills one leaves them out here.
+  await page.locator('cedar-embeddable-term-picker').evaluate((element) => {
+    element.setAttribute('selection-mode', 'constraints');
+  });
+  await expect(detail.locator('dt', { hasText: 'Identifier' })).toHaveCount(0);
 });
 
 /*
@@ -1440,10 +1465,12 @@ test('a term the pinned release does not hold cannot be recorded', async ({ page
   // Pin the release that does not hold it.
   await page.locator('cedar-embeddable-term-picker .release').nth(1).click();
 
-  const chosen = page.locator('cedar-embeddable-term-picker .chosen');
-  // The selection stays on screen and keeps the release the author chose, and says why it is stuck.
-  await expect(chosen).toContainText('Melanoma');
-  await expect(chosen.locator('.blocked')).toContainText('does not contain');
+  // The row stays marked and keeps the release the author chose, and the picker says why it is stuck.
+  await expect(ncit).toHaveClass(/marked/);
+  await expect(ncit.locator('.version')).toHaveText('26.06e');
+  await expect(page.locator('cedar-embeddable-term-picker .picker > .blocked')).toContainText('does not contain');
+  for (const button of await page.locator('cedar-embeddable-term-picker .offers .use').all())
+    await expect(button).toBeDisabled();
 
   // Committing is refused: a constraint naming a term its release lacks resolves to nothing later.
   await ncit.dblclick();
@@ -1529,21 +1556,21 @@ test('a value set the pinned release does not hold cannot be recorded', async ({
 
   await row.locator('button.of').click();
   await picker.locator('.release').nth(2).click();
-  const chosen = picker.locator('.chosen');
-  await expect(chosen.locator('.blocked')).toHaveText('Checking whether this release contains the term.');
+  const blocked = picker.locator('.picker > .blocked');
+  await expect(blocked).toHaveText('Checking whether this release contains the term.');
   expect(asked.map((query) => [query.get('term_iri'), query.get('version_id'), query.get('kind')])).toEqual([
     [iri, 'hash-old', 'valueSet'],
   ]);
   answer();
-  await expect(chosen.locator('.blocked')).toContainText('does not contain');
-  await expect(chosen).toContainText('Study Type');
+  await expect(blocked).toContainText('does not contain');
+  await expect(row).toHaveClass(/marked/);
   await expect(picker.locator('.selection-detail button.use')).toBeDisabled();
   await row.dblclick();
   expect(await picks()).toEqual([]);
 
   // A release that holds it is asked in turn, lifts the refusal, and is the release recorded.
   await picker.locator('.release').nth(1).click();
-  await expect(chosen.locator('.blocked')).toHaveCount(0);
+  await expect(blocked).toHaveCount(0);
   expect(asked.map((query) => query.get('version_id'))).toEqual(['hash-old', 'hash-mid']);
   await picker.locator('.selection-detail button.use').click();
   await expect.poll(picks).toEqual(['hash-mid']);
@@ -1579,11 +1606,7 @@ test('authors a constraint set in compact tables and applies it as one event', a
   await search(page, 'melanoma');
   await picker.locator('.rowhead').first().click();
   await picker.locator('.child.pick').first().click();
-  await expect(picker.locator('.chosen')).toHaveCount(0);
-  await expect(picker.getByRole('button', { name: 'Close without choosing' })).toHaveCount(0);
-  // The row's own button, beside where the term was picked. The selection heading
-  // carried a second one reading the same word a few lines above it.
-  await picker.locator('.hierarchy-choice').getByRole('button', { name: 'Select', exact: true }).click();
+  await picker.locator('.hierarchy-choice').getByRole('button', { name: 'Select term', exact: true }).click();
   await expect(picker.locator('.constraint-table').first().locator('tbody tr:not(.constraint-details)')).toHaveCount(2);
   // The 24px minimum target plus compact cell insets and the rule makes this short row 29px.
   await expect(picker.locator('.constraint-table td').first()).toHaveCSS('height', '29px');
@@ -1907,7 +1930,7 @@ test("a tree's twists and terms, a row's release count and a release are each a 
     expect((await term.boundingBox())!.height).toBe(24);
   // A leaf's empty twist keeps the width, so terms at one depth start at one place.
   const starts = await picker
-    .locator('.tree .node[aria-level="3"] > .term')
+    .locator('.tree .term[aria-level="3"]')
     .evaluateAll((terms) => terms.map((term) => term.getBoundingClientRect().left));
   expect(starts).toHaveLength(2);
   expect(starts[0]).toBe(starts[1]);
@@ -1999,7 +2022,7 @@ test('at an ordinary width a release keeps its five columns on one line', async 
   }
 });
 
-test("the selection's source line and a value set's line each carry their whole text as a title", async ({ page }) => {
+test("a value set's line carries its whole text as a title", async ({ page }) => {
   await stubSearch(page, () => ({
     ...MELANOMA,
     results: {
@@ -2023,15 +2046,6 @@ test("the selection's source line and a value set's line each carry their whole 
   await openPicker(page);
   await search(page, 'melanoma');
   const picker = page.locator('cedar-embeddable-term-picker');
-
-  // Sources whose names say more than their acronyms show "Name (ACRONYM)" in full as their title.
-  await picker.locator('.tab').nth(2).click();
-  await picker.locator('.row.pick', { hasText: 'NCIT' }).click();
-  const about = picker.locator('.chosen .about');
-  await expect(about).toHaveText('National Cancer Institute Thesaurus (NCIT)');
-  await expect(about).toHaveAttribute('title', 'National Cancer Institute Thesaurus (NCIT)');
-  await picker.locator('.row.pick', { hasText: 'MELO' }).click();
-  await expect(about).toHaveAttribute('title', 'Melanoma Ontology (MELO)');
 
   // The line's title is the line: the name, the source, then the terms that matched. The tab is
   // waited for, since the list redraws a moment after the click and the ontologies' rows match too.
@@ -2419,9 +2433,8 @@ for (const mode of ['constraints', 'constraint']) {
         };
       }),
     );
-    // MELO with its detail, which a table draws as one box and the single pick as its list and its
-    // button, then NCIT with its history.
-    expect(laid.map((item) => item.span)).toEqual([`span ${mode === 'constraints' ? 2 : 3}`, 'span 2']);
+    // MELO with its detail, then NCIT with its history.
+    expect(laid.map((item) => item.span)).toEqual(['span 2', 'span 2']);
     for (const item of laid) expect(item.boxes).toHaveLength(Number(item.span.split(' ')[1]));
     const boxes = laid.flatMap((item) => item.boxes);
     for (const [index, box] of boxes.entries())
@@ -2598,9 +2611,7 @@ for (const width of [1440, 375]) {
     await search(page, 'melanoma');
     const input = picker.locator('.search input');
     const before = await input.boundingBox();
-    await expect(picker.locator('.selection-heading')).toHaveCount(0);
     await picker.locator('.rowhead').first().click();
-    await expect(picker.locator('.chosen')).toHaveCount(0);
     const after = await input.boundingBox();
     expect(after!.width).toBeCloseTo(before!.width, 0);
     if (width === 1440) {
@@ -2611,7 +2622,6 @@ for (const width of [1440, 375]) {
     await page.screenshot({ path: testInfo.outputPath('terms-selected.png') });
     for (const name of ['Branches', 'Ontologies', 'Value sets', 'Properties', 'Terms']) {
       await picker.getByRole('tab', { name: new RegExp(`^${name}`, 'i') }).click();
-      await expect(picker.locator('.chosen')).toHaveCount(0);
       expect((await input.boundingBox())!.width).toBeCloseTo(before!.width, 0);
     }
     await expect(picker.locator('.rowhead').first()).toContainText('Melanoma');
@@ -2703,12 +2713,12 @@ for (const [acronym, note] of [
     await expect(picker.locator('.child .version').first()).toHaveText('Unversioned');
     await expect(picker.locator('button.of')).toHaveCount(0);
     await picker.locator('.child').first().click();
-    const chosen = picker.locator('.chosen');
+    const detail = picker.locator('.detail');
     const params = new URL((await treeRequest).url()).searchParams;
     expect(params.get('source_system')).toBe(sourceSystem);
     expect(params.has('version_id')).toBe(false);
-    await expect(chosen).toContainText(note);
-    await expect(chosen).toContainText('Available terms may change after publication.');
-    await expect(chosen).not.toContainText('latest');
+    await expect(detail).toContainText(note);
+    await expect(detail).toContainText('Available terms may change after publication.');
+    await expect(detail).not.toContainText('latest');
   });
 }

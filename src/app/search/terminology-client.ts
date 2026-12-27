@@ -231,10 +231,11 @@ export class TerminologyClient {
           page: Math.floor(offset / pageSize) + 1,
           pageSize,
           receivedCount: result.items.length,
-          collection: recordable.map(({ sourceAcronym, versionId, property }): PropertyHit => ({
+          collection: recordable.map(({ sourceAcronym, sourceName, versionId, property }): PropertyHit => ({
             type: 'property',
             sourceSystem: DEFAULT_SOURCE_SYSTEM,
             sourceAcronym,
+            ...(sourceName ? { sourceName } : {}),
             versionId,
             termIri: property.iri,
             termLabel: property.label,

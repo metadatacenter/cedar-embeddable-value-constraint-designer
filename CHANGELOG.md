@@ -5,10 +5,20 @@
 ### Added
 
 - `focus()` on the term picker moves the keyboard to its search box. A host that opens the picker in a dialog can call it as the dialog opens.
-- Enter in the term picker's search box repeats a search that failed.
+- Enter in the term picker's search box repeats a search that failed. So does **Try again**, which stands beside the failure.
+- The term picker emits `discardRequested` when Escape is pressed on edits that have not been applied. The host asks the author whether the edits may go, and removes the picker if they may.
+- `subject` tells the term picker what its rows are: `constraints`, `properties` or `types`. The table, the search box and the messages use that word. A picker that offers properties alone uses `properties` without being told.
+- A term is excluded from an ontology by typing its name. The list offers terms of that ontology at the constraint's release. A web address still works, and terms already excluded are listed by name.
 
 ### Changed
 
+- A term with others under it offers **Select term** and **Select branch**. The tab the author is on decides which of the two is the main button.
+- Done waits once when a result is open and has not been added, and names that result. A second Done finishes without it.
+- The term picker has no close button of its own. The host supplies one.
+- The hierarchy is one Tab stop. The arrow keys, Home and End move through its terms, and the left and right arrow keys close and open them.
+- In a short dialog the constraint table gives up height first, and an opened result scrolls up until its buttons show.
+- A picker of one term shows the same hierarchy as the constraints dialog, with the picked term's identifier and definition beside it.
+- Each property result names its ontology.
 - A closed branch row shows a depth limit, such as `2 levels`.
 - An ontology row's count reads `38 matching terms`. It read `38 terms`, which looked like the ontology's size.
 - An annotation's property must be an absolute IRI, such as `https://example.org/property`. The designer reports any other property at its input and does not save it, and it does not open an artifact that holds one.
@@ -16,6 +26,7 @@
 
 ### Fixed
 
+- The arrow beside a property's release shows. It was white on white.
 - One result whose address is not a valid IRI no longer makes the whole search fail. The picker leaves that result out.
 - A release chosen for one term no longer applies to terms chosen from other results.
 - An exclusion typed and not yet added is kept when the author presses Done.

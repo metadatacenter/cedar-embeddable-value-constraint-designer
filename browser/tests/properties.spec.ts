@@ -79,7 +79,7 @@ test('property-only table enforces the maximum and browses parents at the select
   await search(page, 'part');
   await picker.getByRole('button', { name: /part of.*in 1 ontology/ }).click();
   await picker.getByRole('button', { name: 'part of in RO' }).click();
-  await expect(picker.getByRole('button', { name: 'related to', exact: true })).toBeVisible();
+  await expect(picker.getByRole('treeitem', { name: 'related to', exact: true })).toBeVisible();
   const details = picker.locator('cetp-property-detail');
   const detailBox = (await details.boundingBox())!;
   const sourceBox = (await picker.locator('.child.pick', { hasText: 'RO' }).boundingBox())!;
@@ -89,13 +89,12 @@ test('property-only table enforces the maximum and browses parents at the select
   expect(Math.abs(releaseBox.x - treeBox.x)).toBeLessThan(2);
   // The release the property was read at, named as the panel names it, then by its hash.
   await expect(details.locator('.release-toolbar > span')).toContainText('2');
-  await expect(picker.locator('.chosen')).toHaveCount(0);
   await picker.getByRole('button', { name: 'Select', exact: true }).click();
   await expect(picker.locator('.constraint-table tbody tr:not(.constraint-details)')).toHaveCount(1);
-  await picker.getByRole('button', { name: 'related to', exact: true }).click();
+  await picker.getByRole('treeitem', { name: 'related to', exact: true }).click();
   await picker.getByRole('button', { name: 'Select', exact: true }).click();
-  await expect(picker.getByRole('alert')).toContainText('Remove an entry');
-  await picker.getByRole('button', { name: 'Remove constraint 1', exact: true }).click();
+  await expect(picker.getByRole('alert')).toContainText('You can select at most 1 property.');
+  await picker.getByRole('button', { name: 'Remove property 1', exact: true }).click();
   await expect(picker.getByRole('group', { name: 'Property ontology releases' })).toHaveCount(0);
   // Named by the count it shows, then by what the count is of.
   await picker.getByRole('button', { name: 'of 2 property ontology releases', exact: true }).click();

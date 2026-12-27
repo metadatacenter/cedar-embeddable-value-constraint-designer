@@ -418,14 +418,14 @@ test("choosing a property's release, or reading more of its children, keeps focu
   expect(await focused(toggle)).toBe(true);
 
   // The last read of children takes "More children" away; focus goes to the first child it added.
-  await detail.getByRole('button', { name: 'More children', exact: true }).press('Enter');
-  await expect(detail.getByRole('button', { name: 'More children', exact: true })).toHaveCount(0);
-  await expect(detail.getByRole('button', { name: 'kid 52', exact: true })).toBeVisible();
-  expect(await focused(detail.getByRole('button', { name: 'kid 50', exact: true }))).toBe(true);
+  await detail.getByRole('treeitem', { name: 'More children', exact: true }).press('Enter');
+  await expect(detail.getByRole('treeitem', { name: 'More children', exact: true })).toHaveCount(0);
+  await expect(detail.getByRole('treeitem', { name: 'kid 52', exact: true })).toBeVisible();
+  expect(await focused(detail.getByRole('treeitem', { name: 'kid 50', exact: true }))).toBe(true);
 
   // Moving to a child replaces the tree and takes the pressed button with it; focus goes to the
   // property the detail is now about.
-  await detail.getByRole('button', { name: 'kid 3', exact: true }).press('Enter');
+  await detail.getByRole('treeitem', { name: 'kid 3', exact: true }).press('Enter');
   const self = detail.locator('.node.self > .term');
   await expect(self).toHaveText('kid 3');
   await expect.poll(() => focused(self)).toBe(true);

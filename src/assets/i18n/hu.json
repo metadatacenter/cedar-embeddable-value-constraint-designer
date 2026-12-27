@@ -47,7 +47,10 @@
     "deprecated": "Elavult",
     "replacedBy": "helyettesítője: {{term}}",
     "noReplacement": "a forrás nem nevez meg helyettesítőt",
-    "useThisTerm": "Fogalom használata"
+    "selectTerm": "Fogalom kiválasztása",
+    "selectBranch": "Ág kiválasztása",
+    "selectTermTitle": "Csak ez a fogalom megengedett: {{label}}.",
+    "selectBranchTitle": "Ez a fogalom és az alatta lévők megengedettek: {{label}}."
   },
   "history": {
     "count": {
@@ -68,8 +71,7 @@
     "findConstraints": "Fogalmak, ágak vagy ontológiák keresése",
     "placeholderDefaultTerm": "Alapértelmezett fogalom keresése",
     "placeholderTerms": "Fogalom keresése",
-    "placeholderConstraints": "Keresés",
-    "close": "Bezárás választás nélkül"
+    "placeholderConstraints": "Keresés"
   },
   "selection": {
     "heading": {
@@ -80,14 +82,7 @@
       "property": "Kiválasztott tulajdonság"
     },
     "supersededTitle": "Ugyanezen forrásbájtoknak létezik egy későbbi beolvasása. Ez a rögzítés továbbra is feloldható.",
-    "superseded": "felülírt",
-    "details": {
-      "term": "Fogalom részletei",
-      "branch": "Ág részletei",
-      "ontology": "Ontológia részletei",
-      "valueSet": "Értékkészlet részletei",
-      "property": "Tulajdonság részletei"
-    }
+    "superseded": "felülírt"
   },
   "narrowing": {
     "searchingOnly": "Keresés csak ezekben:",
@@ -129,7 +124,8 @@
     "results": "Találatok: {{counts}}.",
     "readingMore": "további találatok beolvasása…",
     "noMore": "nincs több találat",
-    "unavailable": "{{acronym}}: a keresés nem terjedt ki erre a forrásra — {{reason}}. A fogalmai ezért hiányoznak a találatok közül, nem azért, mert a szótárban nem szerepelnek."
+    "unavailable": "{{acronym}}: a keresés nem terjedt ki erre a forrásra — {{reason}}. A fogalmai ezért hiányoznak a találatok közül, nem azért, mert a szótárban nem szerepelnek.",
+    "tryAgain": "Újra"
   },
   "counts": {
     "descendants": {
@@ -244,13 +240,13 @@
       "one": "{{count}} kizárva",
       "many": "{{count}} kizárva"
     },
-    "exclusionInputLabel": "Kizárandó fogalom IRI-je",
-    "exclusionPlaceholder": "Fogalom IRI",
+    "exclusionInputLabel": "Kizárandó fogalom",
+    "exclusionPlaceholder": "Kizárandó fogalom keresése",
     "addExclusion": "Kizárás",
-    "removeExclusion": "Kizárás eltávolítása: {{iri}}",
+    "removeExclusion": "Kizárás eltávolítása: {{term}}",
     "removeExclusionTitle": "Kizárás eltávolítása",
-    "exclusionInvalid": "Adjon meg érvényes abszolút fogalom-IRI-t.",
-    "exclusionDuplicate": "Ez a fogalom-IRI már ki van zárva.",
+    "exclusionInvalid": "Válasszon egy fogalmat a listából, vagy adja meg a webcímét.",
+    "exclusionDuplicate": "Ez a fogalom már ki van zárva.",
     "done": "Kész",
     "cancel": "Mégse",
     "savedActions": {
@@ -289,7 +285,11 @@
     "obsoleteWarning": {
       "one": "Elavultként jelölt fogalom: {{labels}}. Ez a megkötés kizárja az elavult fogalmakat.",
       "many": "Elavultként jelölt fogalmak: {{labels}}. Ez a megkötés kizárja az elavult fogalmakat."
-    }
+    },
+    "openNotAdded": "{{label}} ({{source}}) meg van nyitva, de nincs hozzáadva. Válassza ki, vagy nyomja meg újra a Kész gombot, ha nélküle fejezi be.",
+    "exclusionAddressLabel": "A kizárandó fogalom webcíme",
+    "exclusionAddressPlaceholder": "A fogalom webcíme",
+    "exclusionAddressInvalid": "Adja meg egy fogalom webcímét."
   },
   "property": {
     "details": "Tulajdonság részletei",
@@ -617,6 +617,46 @@
         "removed": "Eltávolítva ({{count}})",
         "newlyObsolete": "Újonnan elavult ({{count}})",
         "labelsChanged": "Megváltozott címkék ({{count}})"
+      }
+    }
+  },
+  "subject": {
+    "properties": {
+      "heading": {
+        "one": "Kiválasztott tulajdonság",
+        "many": "Kiválasztott tulajdonságok"
+      },
+      "term": "Tulajdonság",
+      "empty": "Nincs kiválasztott tulajdonság. Kiválasztásához keressen alább.",
+      "find": "Tulajdonságok keresése",
+      "removeConstraint": "{{number}}. tulajdonság eltávolítása",
+      "removeConstraintTitle": "Tulajdonság eltávolítása",
+      "tooManyToAdd": {
+        "one": "Legfeljebb {{maximum}} tulajdonságot választhat ki. Másik kiválasztásához távolítsa el a táblázatból.",
+        "many": "Legfeljebb {{maximum}} tulajdonságot választhat ki. Másik kiválasztásához távolítson el egyet a táblázatból."
+      },
+      "tooManyToApply": {
+        "one": "Legfeljebb {{maximum}} tulajdonságot válasszon ki. A folytatás előtt távolítson el bejegyzéseket a táblázatból.",
+        "many": "Legfeljebb {{maximum}} tulajdonságot válasszon ki. A folytatás előtt távolítson el bejegyzéseket a táblázatból."
+      }
+    },
+    "types": {
+      "heading": {
+        "one": "Kiválasztott típus",
+        "many": "Kiválasztott típusok"
+      },
+      "term": "Típus",
+      "empty": "Nincs kiválasztott típus. Hozzáadáshoz keressen alább.",
+      "find": "Típusok keresése",
+      "removeConstraint": "{{number}}. típus eltávolítása",
+      "removeConstraintTitle": "Típus eltávolítása",
+      "tooManyToAdd": {
+        "one": "Legfeljebb {{maximum}} típust választhat ki. Másik kiválasztásához távolítsa el a táblázatból.",
+        "many": "Legfeljebb {{maximum}} típust választhat ki. Másik kiválasztásához távolítson el egyet a táblázatból."
+      },
+      "tooManyToApply": {
+        "one": "Legfeljebb {{maximum}} típust válasszon ki. A folytatás előtt távolítson el bejegyzéseket a táblázatból.",
+        "many": "Legfeljebb {{maximum}} típust válasszon ki. A folytatás előtt távolítson el bejegyzéseket a táblázatból."
       }
     }
   }

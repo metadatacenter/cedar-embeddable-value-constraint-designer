@@ -660,9 +660,8 @@ for (const [state, reach] of Object.entries(STATES)) {
       exceptions: EXCEPTIONS,
     });
     // A selector that stops matching would let the check pass by measuring nothing.
-    if (state === 'opened') {
-      expect(measured.icon, 'icons').toBeGreaterThan(0);
-      expect(measured.focus, 'focus indicators').toBeGreaterThan(0);
-    }
+    if (state === 'opened') expect(measured.focus, 'focus indicators').toBeGreaterThan(0);
+    // An icon beside its own words is not measured. The table's remove button has no words.
+    if (state === 'a set constraint') expect(measured.icon, 'icons').toBeGreaterThan(0);
   });
 }

@@ -174,18 +174,16 @@ describe('CedarEmbeddableTermPicker', () => {
     const term = at(client.response.results.class!.collection, 0);
     picker['toggle']('Melanoma', [term]);
     await fixture.whenStable();
-    expect(shadow(fixture).querySelector('.chosen')?.textContent).toContain('Melanoma');
+    expect(picker['picked']()).toBe(term);
 
     for (const tab of ['branch', 'ontology', 'valueSet', 'property'] as const) {
       picker['showTab'](tab);
       await fixture.whenStable();
-      expect(shadow(fixture).querySelector('.selection-heading')).toBeNull();
       expect(picker['picked']()).toBeNull();
     }
     picker['showTab']('class');
     await fixture.whenStable();
     expect(picker['picked']()).toBe(term);
-    expect(shadow(fixture).querySelector('.chosen')?.textContent).toContain('Melanoma');
 
     picker['showTab']('ontology');
     picker['mark']({
@@ -195,7 +193,7 @@ describe('CedarEmbeddableTermPicker', () => {
       termCount: 31,
     });
     await fixture.whenStable();
-    expect(shadow(fixture).querySelector('.selection-heading')?.textContent).toContain('Ontology');
+    expect(shadow(fixture).querySelector('.row.pick')?.getAttribute('aria-expanded')).not.toBe('false');
     picker['showTab']('class');
     expect(picker['picked']()).toBe(term);
     picker['showTab']('ontology');
@@ -410,21 +408,6 @@ describe('CedarEmbeddableTermPicker', () => {
       'http://doid/vs',
       'http://doid/vs-blank',
     ]);
-
-    // The source line's title is its text: a name with its acronym, or the acronym alone.
-    const about = () => shadow(fixture).querySelector<HTMLElement>('.chosen .about');
-    at(shadow(fixture).querySelectorAll<HTMLElement>('.row.pick'), 0).click();
-    await fixture.whenStable();
-    expect(about()?.textContent?.trim()).toBe('National Cancer Institute Thesaurus (NCIT)');
-    expect(about()?.title).toBe('National Cancer Institute Thesaurus (NCIT)');
-    at(shadow(fixture).querySelectorAll<HTMLElement>('.row.pick'), 1).click();
-    await fixture.whenStable();
-    expect(about()?.textContent?.trim()).toBe('DOID');
-    expect(about()?.title).toBe('DOID');
-    // The selection bar names a nameless set as its row does.
-    at(shadow(fixture).querySelectorAll<HTMLElement>('.row.pick'), 2).click();
-    await fixture.whenStable();
-    expect(shadow(fixture).querySelector<HTMLElement>('.chosen strong')?.title).toBe('http://doid/vs-blank');
   });
 
   it('lists the results, each with its name as the button that opens it', async () => {
@@ -1585,7 +1568,7 @@ describe('CedarEmbeddableTermPicker', () => {
     picker['hierarchies'].set(
       new Map([
         [
-          `${picker['keyOf'](term)}\u0000another-release`,
+          picker['heldKey'](term, 'another-release'),
           {
             kind: 'found',
             hierarchy: {
@@ -1699,7 +1682,7 @@ describe('CedarEmbeddableTermPicker', () => {
     expect(picker['draft']().constraints[1]?.version).toEqual({ id: 'release-three' });
   });
 
-  it('emits the labels of a pinned source with the pin, as the selection shows them', async () => {
+  it('emits the labels of a pinned source with the pin', async () => {
     client.response = {
       ...client.response,
       sources: [
@@ -1724,7 +1707,6 @@ describe('CedarEmbeddableTermPicker', () => {
     picker.selected.subscribe(selected);
     const ontology = { type: 'ontology' as const, sourceAcronym: 'NCIT', sourceSystem: 'bioportal' };
     picker['setPick'](ontology);
-    expect(picker['selection']()?.version).toBe('25.03d');
     picker['choose'](ontology);
     expect(selected).toHaveBeenCalledWith({
       ...ontology,
@@ -2104,21 +2086,21 @@ describe('CedarEmbeddableTermPicker', () => {
     type('not-an-iri');
     addBtn.click();
     fixture.detectChanges();
-    expect(table.querySelector('.exclusion-error')?.textContent).toContain('valid absolute');
+    expect(table.querySelector('.exclusion-error')?.textContent).toContain('Choose a term from the list');
 
     type('https://example.org/term/excluded');
     addBtn.click();
     fixture.detectChanges();
     expect(input.value).toBe('');
     expect(table.querySelector('.exclusion-error')).toBeNull();
-    expect(table.querySelectorAll('.exclusion-chip')).toHaveLength(1);
+    expect(table.querySelectorAll('.exclusion')).toHaveLength(1);
     expect(fixture.componentInstance['draft']().constraints[0]).toMatchObject({
       exclusions: ['https://example.org/term/excluded'],
     });
 
     (table.querySelector('.exclusion-remove') as HTMLButtonElement).click();
     fixture.detectChanges();
-    expect(table.querySelectorAll('.exclusion-chip')).toHaveLength(0);
+    expect(table.querySelectorAll('.exclusion')).toHaveLength(0);
     expect(
       (fixture.componentInstance['draft']().constraints[0] as { exclusions?: string[] }).exclusions,
     ).toBeUndefined();
@@ -2183,7 +2165,7 @@ describe('CedarEmbeddableTermPicker', () => {
       finish();
       expect(done).not.toHaveBeenCalled();
       expect(box()?.value).toBe('asthma');
-      expect(root.querySelector('.exclusion-error')?.textContent).toContain('valid absolute');
+      expect(root.querySelector('.exclusion-error')?.textContent).toContain('Choose a term from the list');
     });
 
     it('is let go when the row excludes it already', () => {

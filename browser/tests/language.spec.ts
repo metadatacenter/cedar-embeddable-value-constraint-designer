@@ -20,11 +20,11 @@ test('the language attribute and property both switch the picker, at once', asyn
 
   await picker.evaluate((element) => element.setAttribute('language', 'hu'));
   await expect(picker.locator('.search .label')).toHaveText('Fogalmak keresése');
-  await expect(picker.locator('.dismiss')).toHaveAttribute('aria-label', 'Bezárás választás nélkül');
+  await expect(picker.locator('.filter-chip')).toHaveText('Összes ontológia');
 
   await picker.evaluate((element) => ((element as HTMLElement & { language: string }).language = 'en'));
   await expect(picker.locator('.search .label')).toHaveText('Find terms');
-  await expect(picker.locator('.dismiss')).toHaveAttribute('aria-label', 'Close without choosing');
+  await expect(picker.locator('.filter-chip')).toHaveText('All ontologies');
 });
 
 test('two pickers on one page keep their own languages', async ({ page }) => {
@@ -60,7 +60,11 @@ test('a Hungarian picker inside an English page is read as Hungarian', async ({ 
   await expect(picker).not.toHaveAttribute('lang');
   await expect(picker.locator('.picker')).toHaveAttribute('lang', 'hu');
   await expect(picker.locator('.search .label')).toHaveText('Fogalmak keresése');
-  for (const part of [picker.locator('.search .label'), picker.locator('.search input'), picker.locator('.dismiss')]) {
+  for (const part of [
+    picker.locator('.search .label'),
+    picker.locator('.search input'),
+    picker.locator('.filter-chip'),
+  ]) {
     expect(await inLanguage(part, 'hu')).toBe(true);
   }
 
@@ -210,8 +214,12 @@ test("a server's refusal is read in English, and the picker's own failure in its
   });
   const picker = await openHungarian(page);
   await picker.locator('input[type=search]').fill('melanoma');
-  const notice = picker.locator('.notice');
+  // The refusal is the server's, in English. The link beside it is the picker's, in Hungarian.
+  const notice = picker.locator('.notice > span');
+  const again = picker.locator('.notice .retry');
   await expect(notice).toHaveText('A source needs a sourceAcronym.');
+  await expect(again).toHaveText('Újra');
+  expect(await inLanguage(again, 'hu')).toBe(true);
   await expect(notice).toHaveAttribute('lang', 'en');
   // Said as it is shown: the live region carries the sentence with its language.
   await expect(region(page)).toHaveText('A source needs a sourceAcronym.');
@@ -323,7 +331,7 @@ test('a release that lacks the term says why in English', async ({ page }) => {
   await row.click();
   await row.locator('button.of').click();
   await picker.locator('.history button.release').nth(1).click();
-  const blocked = picker.locator('.chosen .blocked');
+  const blocked = picker.locator('.picker > .blocked');
   await expect(blocked).toHaveText('Release hash-old of NCIT does not contain http://ncit/Melanoma.');
   await expect(blocked).toHaveAttribute('lang', 'en');
 });

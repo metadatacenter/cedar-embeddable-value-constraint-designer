@@ -252,7 +252,7 @@ test('composes a reference, an intersection group and exclusions, and shows them
   await dialogPicker.locator('input[type=search]').fill('melanoma');
   await dialogPicker.locator('.rowhead').first().click();
   await dialogPicker.locator('.child.pick').first().click();
-  await dialogPicker.getByRole('button', { name: 'Select', exact: true }).click();
+  await dialogPicker.getByRole('button', { name: 'Select term', exact: true }).click();
   await expect(dialogPicker.locator('cetp-constraint-table .constraint-label')).toHaveText(['melanoma']);
   await dialogPicker.getByRole('button', { name: 'Done' }).click();
   await expect(termDialog).toHaveCount(0);

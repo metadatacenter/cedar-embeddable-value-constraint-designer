@@ -15,6 +15,7 @@ import {
   linkedSignal,
   output,
   signal,
+  viewChildren,
 } from '@angular/core';
 import { Localizer } from '../i18n/localization';
 import {
@@ -35,6 +36,7 @@ import {
   definedByTheList,
   scopedTermKey,
 } from './constraint-presentation';
+import { TermExclusions } from './term-exclusions';
 import { validIri } from './constraint-validation';
 
 /** What each branch operator is called where an author chooses one. */
@@ -64,7 +66,7 @@ export interface ConstraintRowDetail {
 
 /** Displays a draft and emits editing intents; the picker owns application and cancellation, and their buttons. */
 @Component({
-  imports: [Icon, TranslatePipe, ConstraintMetadata],
+  imports: [Icon, TranslatePipe, ConstraintMetadata, TermExclusions],
   selector: 'cetp-constraint-table',
   templateUrl: './constraint-table.html',
   styleUrl: './constraint-table.scss',
@@ -90,6 +92,22 @@ export class ConstraintTableComponent {
   readonly ontologyExclusions = input(true);
   /** Whether the table offers and states the inactive-term policy, and warns about obsolete terms. */
   readonly inactivePolicy = input(true);
+  /** What the rows are, for the words that name them. */
+  readonly about = input<'constraints' | 'properties' | 'types'>('constraints');
+  /** Whether the table can hold one row only, which its heading counts. */
+  readonly single = input(false);
+  protected readonly heading = computed(() => {
+    const about = this.about();
+    return about === 'constraints'
+      ? this.localizer.t('table.heading')
+      : this.localizer.t(`subject.${about}.heading.${this.single() ? 'one' : 'many'}`);
+  });
+
+  /** The key of a word that names a row, in the words of what the rows are. */
+  protected word(key: 'term' | 'empty' | 'removeConstraint' | 'removeConstraintTitle'): string {
+    const about = this.about();
+    return about === 'constraints' ? `table.${key}` : `subject.${about}.${key}`;
+  }
   /**
    * Whether a component other than the picker hosts the table. The host supplies the heading and the
    * frame, and the table reads CEDAR's design properties in place of the picker's private ones.
@@ -373,8 +391,8 @@ export class ConstraintTableComponent {
     return this.typedExclusions().get(key) ?? '';
   }
 
-  protected typeExclusion(key: number, event: Event): void {
-    this.setTypedExclusion(key, (event.target as HTMLInputElement).value);
+  protected typeExclusion(key: number, typed: string): void {
+    this.setTypedExclusion(key, typed);
     this.clearExclusionError(key);
   }
 
@@ -385,6 +403,16 @@ export class ConstraintTableComponent {
       else next.set(key, value);
       return next;
     });
+  }
+
+  private readonly exclusionBoxes = viewChildren(TermExclusions);
+
+  /** The address of the one term a row's box names, where its list has already found it. */
+  private typedAddress(key: number): string | undefined {
+    const typed = this.typedExclusion(key);
+    return this.exclusionBoxes()
+      .find((box) => box.key() === key && box.typed() === typed)
+      ?.identified()?.termIri;
   }
 
   /** Whether a row holds an address that was typed and not added, which leaving would lose. */
@@ -403,8 +431,9 @@ export class ConstraintTableComponent {
     for (const [index, { row, key }] of this.keyedRows().entries()) {
       const typed = this.typedExclusion(key).trim();
       if (typed === '') continue;
-      if (this.exclusionsOf(row).includes(typed)) this.setTypedExclusion(key, '');
-      else if (!this.addExclusion(index, key)) refused ??= key;
+      const address = this.typedAddress(key) ?? typed;
+      if (this.exclusionsOf(row).includes(address)) this.setTypedExclusion(key, '');
+      else if (!this.addExclusion(index, key, address)) refused ??= key;
     }
     if (refused === null) return true;
     const key = refused;
@@ -417,16 +446,17 @@ export class ConstraintTableComponent {
     return false;
   }
 
-  /** Adds the address in a row's exclusion box, saying whether it could. */
-  protected addExclusion(index: number, key: number): boolean {
-    if (this.readOnly()) return false;
-    const raw = this.typedExclusion(key).trim();
+  /** Excludes the term at an address from a row, saying whether it could. */
+  protected addExclusion(index: number, key: number, raw: string): boolean {
+    const row = this.set().constraints[index];
+    if (this.readOnly() || !row || (row.sourceType !== 'ontology' && row.sourceType !== 'value-set')) return false;
     if (!validIri(raw)) {
-      this.setExclusionError(key, 'table.exclusionInvalid');
+      this.setExclusionError(
+        key,
+        row.sourceType === 'ontology' ? 'table.exclusionInvalid' : 'table.exclusionAddressInvalid',
+      );
       return false;
     }
-    const row = this.set().constraints[index];
-    if (!row || (row.sourceType !== 'ontology' && row.sourceType !== 'value-set')) return false;
     const current = this.exclusionsOf(row);
     if (current.includes(raw)) {
       this.setExclusionError(key, 'table.exclusionDuplicate');

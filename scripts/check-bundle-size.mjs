@@ -67,11 +67,17 @@ import { BUNDLES, HOST_FONTS_OUT, OUT, readManifest, sha256 } from './make-bundl
 // across the model library and CEVCD (including `validateValueConstraintArtifact` and EN/HU messages).
 // Measured: 1,212,174 raw (380,549 gzip-9) standalone; 1,089,534 raw (288,709 gzip-9) host-fonts.
 // Both gzip figures stay >5,000 bytes under ceiling; both raw limits rise by 6,000 bytes.
-const RAW_LIMIT = 1_217_000;
-const GZIP_LIMIT = 387_000;
+//
+// 2026-12-27: the term picker's audit. Excluding a term by its name, with its list of suggestions; one
+// Tab stop and arrow keys for both trees; Select term and Select branch; the Done that waits; Try again;
+// words for properties and types; and their English and Hungarian strings. The standalone bundle goes
+// from 1,214,977 to 1,236,529 raw bytes (387,559 gzip-9) and the host-font bundle from 1,092,337 to
+// 1,113,889 (293,948 gzip-9). The raw limits rise by 21,000 bytes, and the gzip limits by 5,000.
+const RAW_LIMIT = 1_238_000;
+const GZIP_LIMIT = 392_000;
 
-const HOST_FONTS_RAW_LIMIT = 1_095_000;
-const HOST_FONTS_GZIP_LIMIT = 294_000;
+const HOST_FONTS_RAW_LIMIT = 1_116_000;
+const HOST_FONTS_GZIP_LIMIT = 299_000;
 
 const LIMITS = {
   [OUT]: { raw: RAW_LIMIT, gzip: GZIP_LIMIT },

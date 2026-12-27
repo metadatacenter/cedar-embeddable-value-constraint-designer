@@ -446,6 +446,13 @@ export interface CedarEmbeddableTermPickerElement extends HTMLElement {
    * `inactive-policy` attribute. Defaults to true.
    */
   inactivePolicy: boolean;
+  /**
+   * What the table is a list of, for the words around it. Unset, a picker offering properties alone
+   * speaks of properties and any other speaks of constraints. A host choosing an artifact's types
+   * passes `types`. Under `properties` and `types` the table offers no inactive-term policy. Also
+   * settable as the `subject` attribute.
+   */
+  subject?: 'constraints' | 'properties' | 'types';
   constraintSet: ControlledTermSet;
   /** Fixed vocabulary scope; empty means search all sources. */
   sources: readonly SourceSelector[];
@@ -486,6 +493,11 @@ export interface CedarEmbeddableTermPickerElement extends HTMLElement {
     options?: boolean | AddEventListenerOptions,
   ): void;
   addEventListener(
+    type: 'discardRequested',
+    listener: (event: CustomEvent<void>) => void,
+    options?: boolean | AddEventListenerOptions,
+  ): void;
+  addEventListener(
     type: 'diagnostic',
     listener: (event: CustomEvent<CetpDiagnostic>) => void,
     options?: boolean | AddEventListenerOptions,
@@ -518,6 +530,11 @@ export interface CedarEmbeddableTermPickerElement extends HTMLElement {
   ): void;
   removeEventListener(
     type: 'cancelled',
+    listener: (event: CustomEvent<void>) => void,
+    options?: boolean | EventListenerOptions,
+  ): void;
+  removeEventListener(
+    type: 'discardRequested',
     listener: (event: CustomEvent<void>) => void,
     options?: boolean | EventListenerOptions,
   ): void;

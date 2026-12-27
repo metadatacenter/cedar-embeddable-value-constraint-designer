@@ -29,6 +29,7 @@ p {
   border: 0;
   background: transparent;
   color: var(--_cetp-color-primary);
+  --cedar-icon-color: var(--_cetp-color-primary);
   padding: 0 var(--cedar-space-1);
 }
 .releases {
@@ -100,11 +101,10 @@ button.term:hover {
 .more > .term {
   min-height: spacing.$target-size-minimum;
 }
-span.term {
-  display: inline-flex;
-  align-items: center;
-}
-.self .term {
+// The property the detail is about. Pressing it does nothing, so it takes no pointer.
+.self .term,
+.self .term:hover {
+  cursor: default;
   background: var(--_cetp-selection-surface);
   color: var(--_cetp-color-heading);
   font-weight: var(--cedar-font-weight-medium);

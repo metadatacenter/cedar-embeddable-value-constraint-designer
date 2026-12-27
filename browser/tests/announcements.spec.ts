@@ -94,7 +94,7 @@ test('a search that failed says why, as the notice does', async ({ page }) => {
   await openEmpty(page);
   await listen(page);
   await field(page).fill('melanoma');
-  await expect(picker(page).locator('.notice')).toHaveText('the index is being rebuilt');
+  await expect(picker(page).locator('.notice > span')).toHaveText('the index is being rebuilt');
   await expect(region(page)).toHaveText('the index is being rebuilt');
   expect(await said(page)).toEqual(['searching…', 'the index is being rebuilt']);
   expect(await focusInSearch(page)).toBe(true);

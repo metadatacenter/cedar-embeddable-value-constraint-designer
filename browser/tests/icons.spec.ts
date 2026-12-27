@@ -9,10 +9,8 @@ test('picker controls use decorative SVGs and leave readable space for result la
   await openPicker(page);
   await search(page, 'example');
   const picker = page.locator('cedar-embeddable-term-picker');
-  await expect(picker.getByRole('button', { name: 'Close without choosing' }).locator('svg')).toHaveAttribute(
-    'data-cedar-icon',
-    'close',
-  );
+  // The host's dialog closes the picker, so the picker draws no close button of its own.
+  await expect(picker.locator('svg[data-cedar-icon=close]')).toHaveCount(0);
   const icons = picker.locator('cetp-icon svg');
   expect(await icons.count()).toBeGreaterThan(1);
   for (const icon of await icons.all()) {
@@ -31,10 +29,10 @@ test('keyboard focus uses shared geometry and preserves the host color', async (
   await openPicker(page);
   const picker = page.locator('cedar-embeddable-term-picker');
   await picker.evaluate((element) => (element as HTMLElement).style.setProperty('--cetp-color-primary', '#663399'));
-  const close = picker.getByRole('button', { name: 'Close without choosing' });
+  const chip = picker.getByRole('button', { name: 'All ontologies' });
   await page.keyboard.press('Tab');
-  await close.focus();
-  await expect(close).toHaveCSS('outline-width', '2px');
-  await expect(close).toHaveCSS('outline-offset', '2px');
-  await expect(close).toHaveCSS('outline-color', 'rgb(102, 51, 153)');
+  await chip.focus();
+  await expect(chip).toHaveCSS('outline-width', '2px');
+  await expect(chip).toHaveCSS('outline-offset', '2px');
+  await expect(chip).toHaveCSS('outline-color', 'rgb(102, 51, 153)');
 });

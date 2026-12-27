@@ -2,10 +2,10 @@
   class="constraint-set"
   [class.constraint-set--readonly]="readOnly()"
   [class.constraint-set--embedded]="embedded()"
-  [attr.aria-label]="embedded() ? null : ('table.label' | translate)"
+  [attr.aria-label]="embedded() ? null : about() === 'constraints' ? ('table.label' | translate) : heading()"
 >
   @if (!readOnly() && !embedded()) {
-  <h2>{{ 'table.heading' | translate }}</h2>
+  <h2>{{ heading() }}</h2>
   } @let obsolete = obsoleteConstraints(); @if (obsolete.length && inactivePolicy()) {
   <div class="obsolete-warning" role="status">
     <cetp-icon name="warning" size="small" aria-hidden="true" />
@@ -20,7 +20,7 @@
   <table class="constraint-table">
     <thead>
       <tr>
-        <th scope="col">{{ 'table.term' | translate }}</th>
+        <th scope="col">{{ localizer.t(word('term')) }}</th>
         <th scope="col">{{ 'table.sourceAndRelease' | translate }}</th>
         @if (!readOnly()) {
         <th scope="col"><span class="sr-only">{{ 'table.remove' | translate }}</span></th>
@@ -70,8 +70,8 @@
           <button
             type="button"
             (click)="removeConstraint(i)"
-            [attr.aria-label]="removeLabels()[i] ?? localizer.t('table.removeConstraint', { number: i + 1 })"
-            [title]="localizer.t('table.removeConstraintTitle')"
+            [attr.aria-label]="removeLabels()[i] ?? localizer.t(word('removeConstraint'), { number: i + 1 })"
+            [title]="localizer.t(word('removeConstraintTitle'))"
           >
             <cetp-icon name="delete" />
           </button>
@@ -203,45 +203,21 @@
               </dd>
               } @if ((c.sourceType === 'ontology' && ontologyExclusions()) || c.sourceType === 'value-set') {
               <dt>{{ localizer.t('table.exclusions') }}</dt>
-              <dd class="exclusions-editor">
-                @let exclusions = exclusionsOf(c); @if (exclusions.length) {
-                <ul class="exclusion-list">
-                  @for (iri of exclusions; track iri + '\u0000' + $index) {
-                  <li class="exclusion-chip">
-                    <code class="exclusion-iri" [title]="iri">{{ iri }}</code>
-                    @if (!readOnly()) {
-                    <button
-                      type="button"
-                      class="exclusion-remove"
-                      (click)="removeExclusion(i, key, iri)"
-                      [attr.aria-label]="localizer.t('table.removeExclusion', { iri })"
-                      [title]="localizer.t('table.removeExclusionTitle')"
-                    >
-                      <cetp-icon name="close" size="small" />
-                    </button>
-                    }
-                  </li>
-                  }
-                </ul>
-                } @else if (readOnly()) {
-                <span>{{ localizer.t('table.noExclusions') }}</span>
-                } @if (!readOnly()) {
-                <div class="exclusion-add">
-                  <input
-                    type="url"
-                    autocomplete="off"
-                    spellcheck="false"
-                    [attr.aria-label]="localizer.t('table.exclusionInputLabel')"
-                    [placeholder]="localizer.t('table.exclusionPlaceholder')"
-                    [value]="typedExclusion(key)"
-                    (input)="typeExclusion(key, $event)"
-                    (keydown.enter)="addExclusion(i, key); $event.preventDefault()"
-                  />
-                  <button type="button" (click)="addExclusion(i, key)">{{ localizer.t('table.addExclusion') }}</button>
-                </div>
-                @if (exclusionErrorKey().get(key); as errKey) {
-                <p class="exclusion-error" role="alert">{{ localizer.t(errKey) }}</p>
-                } }
+              <dd>
+                <cetp-term-exclusions
+                  [key]="key"
+                  [exclusions]="exclusionsOf(c)"
+                  [source]="{ sourceSystem: c.sourceSystem, sourceAcronym: constraintAcronym(c) }"
+                  [release]="c.version?.id"
+                  [endpoint]="endpoint()"
+                  [readOnly]="readOnly()"
+                  [named]="c.sourceType === 'ontology'"
+                  [typed]="typedExclusion(key)"
+                  [error]="exclusionErrorKey().get(key)"
+                  (typedChange)="typeExclusion(key, $event)"
+                  (added)="addExclusion(i, key, $event)"
+                  (removed)="removeExclusion(i, key, $event)"
+                />
               </dd>
               }
             </dl>
@@ -252,7 +228,7 @@
       } @empty {
       <tr>
         <td [attr.colspan]="readOnly() ? 2 : 3" class="constraint-empty">
-          {{ (readOnly() ? 'table.emptyReadOnly' : 'table.empty') | translate }}
+          {{ localizer.t(readOnly() ? 'table.emptyReadOnly' : word('empty')) }}
         </td>
       </tr>
       }

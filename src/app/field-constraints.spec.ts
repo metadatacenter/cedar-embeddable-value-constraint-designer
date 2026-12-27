@@ -108,7 +108,7 @@ describe('choosing a term within a field', () => {
     expect(chips[1]).toContain('NCIT');
   });
 
-  it('states where a term the field itself defines comes from, on its chip, its row and its selection', async () => {
+  it('states where a term the field itself defines comes from, on its chip and its row', async () => {
     const iri = 'https://repo.metadatacenter.org/cadsr/value-domains/2015151/codes/Alive';
     const hit = {
       type: 'class' as const,
@@ -138,8 +138,6 @@ describe('choosing a term within a field', () => {
     const shadow = (fixture.nativeElement as HTMLElement).shadowRoot!;
     const read = (selector: string) => shadow.querySelector(selector)!.textContent!.replace(/\s+/g, ' ').trim();
     expect(read('.chip.within')).toContain('ALIVE · caDSR');
-    expect(read('.about')).toBe('caDSR');
-    expect(read('.selection-release')).toBe('');
     const [row] = picker['childGroupOf']([hit]).rows;
     expect(row).toMatchObject({ who: 'caDSR', sourceName: '', line: 'caDSR' });
     expect(picker['versionOf']('LOCAL')).toBe('');

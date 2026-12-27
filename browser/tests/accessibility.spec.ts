@@ -581,7 +581,7 @@ for (const width of [1280, 375]) {
     await openWithTree(page);
     await expectAccessible(page, 'tree');
     await picker(page).locator('.tree button.twist').first().click();
-    await expect(picker(page).locator('.tree button.twist').first()).toHaveAttribute('aria-expanded', 'true');
+    await expect(picker(page).locator('.tree button.term').first()).toHaveAttribute('aria-expanded', 'true');
     await expectAccessible(page, 'opened node');
     await picker(page).locator('.child').first().locator('button.of').click();
     await expect(picker(page).locator('.history button.release')).toHaveCount(3);
@@ -620,10 +620,13 @@ test("the tree's picked term and the release being read say so, and stay framed 
   browserName,
 }) => {
   await openWithTree(page);
-  const picked = picker(page).locator('.tree button.term[aria-current="true"]');
+  const picked = picker(page).getByRole('treeitem', { selected: true });
   await expect(picked).toHaveCount(1);
   await expect(picked).toHaveText('Melanoma');
-  await expect(picker(page).locator('.tree button.twist').first()).toHaveAttribute('aria-label', /^(Expand|Collapse) /);
+  // The term says whether it is open. The twist beside it is for a pointer, and is heard only as a title.
+  await expect(picked).toHaveAttribute('aria-expanded', /^(true|false)$/);
+  await expect(picker(page).locator('.tree button.twist').first()).toHaveAttribute('aria-hidden', 'true');
+  await expect(picker(page).locator('.tree button.twist').first()).toHaveAttribute('title', /^(Expand|Collapse) /);
   await picker(page).locator('.child').first().locator('button.of').click();
   const current = picker(page).locator('.history button.release[aria-current="true"]');
   await expect(picker(page).locator('.history button.release')).toHaveCount(3);
@@ -813,7 +816,7 @@ test('property detail: the hierarchy', async ({ page }) => {
 test("property detail: each of the hierarchy's targets is as tall as the smallest target may be", async ({ page }) => {
   await propertyDetail(page);
   const terms = picker(page).locator('cetp-property-detail .tree button.term');
-  await expect(terms).toHaveCount(2);
+  await expect(terms).toHaveCount(3);
   for (const term of await terms.all()) expect((await term.boundingBox())!.height).toBeGreaterThanOrEqual(24);
 });
 

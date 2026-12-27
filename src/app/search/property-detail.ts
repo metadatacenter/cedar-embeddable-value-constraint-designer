@@ -16,6 +16,7 @@ import {
 import { PROPERTY_CHILD_PAGE, TerminologyClient } from './terminology-client';
 import { PropertyHit, PropertyHierarchy, PropertySummary, VersionInfo } from './search-types';
 import { focusLost } from './focus-lost';
+import { moveInTree } from './tree-keys';
 
 @Component({
   imports: [Icon, TranslatePipe],
@@ -71,69 +72,116 @@ import { focusLost } from './focus-lost';
       }
       @if (hierarchy(); as tree) {
         <!--
-          The parents, the property under them and its children stand at three depths, drawn as
-          indents. Each entry states its level and its place among its siblings, so the depth can be
-          heard too. A set whose end has not been read has a size of -1, which means unknown.
+          A tree of one Tab stop, as the class hierarchy is. The parents, the property under them and
+          its children stand at three depths, drawn as indents. Each entry states its level and its
+          place among its siblings, so the depth can be heard too. A set whose end has not been read
+          has a size of -1, which means unknown.
         -->
         @let parents = tree.selected.property.parents.length;
         <div class="hierarchy-choice">
-          <ol class="tree" [attr.aria-label]="'property.hierarchy' | translate">
+          <ol class="tree" role="tree" [attr.aria-label]="'property.hierarchy' | translate">
             @for (iri of tree.selected.property.parents; track $index + ':' + iri; let i = $index) {
-              <li
-                class="node"
-                [style.--_cetp-tree-depth]="0"
-                aria-level="1"
-                [attr.aria-posinset]="i + 1"
-                [attr.aria-setsize]="parents"
-              >
+              <li class="node" role="none" [style.--_cetp-tree-depth]="0">
                 <span class="twist" aria-hidden="true"><cetp-icon size="small" name="chevron-down" /></span>
                 @if (ancestor(iri); as parent) {
-                  <button type="button" class="term" [title]="iri" (click)="navigate(parent)">
+                  <button
+                    type="button"
+                    class="term"
+                    role="treeitem"
+                    [attr.tabindex]="stop() === 'parent' + i ? 0 : -1"
+                    aria-level="1"
+                    aria-expanded="true"
+                    aria-selected="false"
+                    [attr.aria-posinset]="i + 1"
+                    [attr.aria-setsize]="parents"
+                    [title]="iri"
+                    (focus)="stop.set('parent' + i)"
+                    (keydown)="treeKey($event)"
+                    (click)="navigate(parent)"
+                  >
                     {{ parent.label }}
                   </button>
                 } @else {
-                  <span>{{ 'property.notHeld' | translate: { iri } }}</span>
+                  <span
+                    role="treeitem"
+                    [attr.tabindex]="stop() === 'parent' + i ? 0 : -1"
+                    aria-level="1"
+                    aria-disabled="true"
+                    aria-selected="false"
+                    aria-expanded="true"
+                    [attr.aria-posinset]="i + 1"
+                    [attr.aria-setsize]="parents"
+                    (focus)="stop.set('parent' + i)"
+                    (keydown)="treeKey($event)"
+                    >{{ 'property.notHeld' | translate: { iri } }}</span
+                  >
                 }
               </li>
             }
-            <li
-              class="node self"
-              [style.--_cetp-tree-depth]="parents ? 1 : 0"
-              [attr.aria-level]="parents ? 2 : 1"
-              aria-posinset="1"
-              aria-setsize="1"
-            >
+            <li class="node self" role="none" [style.--_cetp-tree-depth]="parents ? 1 : 0">
               <span class="twist" aria-hidden="true">
                 @if (tree.children.length) {
                   <cetp-icon size="small" name="chevron-down" />
                 }
               </span>
-              <!-- Not a Tab stop. Focus is put here when the button that led here has gone. -->
-              <span class="term" tabindex="-1" [title]="tree.selected.property.iri">{{
-                tree.selected.property.label
-              }}</span>
+              <!-- The tree's Tab stop, and where focus goes when the entry that led here has gone. Pressing it does nothing. -->
+              <button
+                type="button"
+                class="term"
+                role="treeitem"
+                [attr.tabindex]="stop() === 'self' ? 0 : -1"
+                [attr.aria-level]="parents ? 2 : 1"
+                aria-posinset="1"
+                aria-setsize="1"
+                [attr.aria-expanded]="tree.children.length ? true : null"
+                aria-selected="true"
+                [title]="tree.selected.property.iri"
+                (focus)="stop.set('self')"
+                (keydown)="treeKey($event)"
+              >
+                {{ tree.selected.property.label }}
+              </button>
             </li>
             @for (child of tree.children; track $index + ':' + child.iri; let i = $index) {
-              <li
-                class="node"
-                [style.--_cetp-tree-depth]="parents ? 2 : 1"
-                [attr.aria-level]="parents ? 3 : 2"
-                [attr.aria-posinset]="i + 1"
-                [attr.aria-setsize]="more() ? -1 : tree.children.length"
-              >
+              <li class="node" role="none" [style.--_cetp-tree-depth]="parents ? 2 : 1">
                 <span class="twist" aria-hidden="true">
                   @if (child.hasChildren) {
                     <cetp-icon size="small" name="chevron-right" />
                   }
                 </span>
-                <button type="button" class="term" [title]="child.iri" (click)="navigate(child)">
+                <button
+                  type="button"
+                  class="term"
+                  role="treeitem"
+                  [attr.tabindex]="stop() === 'child' + i ? 0 : -1"
+                  [attr.aria-level]="parents ? 3 : 2"
+                  [attr.aria-posinset]="i + 1"
+                  [attr.aria-setsize]="more() ? -1 : tree.children.length"
+                  [attr.aria-expanded]="child.hasChildren ? false : null"
+                  aria-selected="false"
+                  [title]="child.iri"
+                  (focus)="stop.set('child' + i)"
+                  (keydown)="treeKey($event)"
+                  (click)="navigate(child)"
+                >
                   {{ child.label }}
                 </button>
               </li>
             }
             @if (more()) {
-              <li class="more">
-                <button type="button" class="term" [disabled]="loading()" (click)="loadMore()">
+              <li class="more" role="none">
+                <button
+                  type="button"
+                  class="term"
+                  role="treeitem"
+                  [attr.tabindex]="stop() === 'more' ? 0 : -1"
+                  [attr.aria-level]="parents ? 3 : 2"
+                  aria-selected="false"
+                  [disabled]="loading()"
+                  (focus)="stop.set('more')"
+                  (keydown)="treeKey($event)"
+                  (click)="loadMore()"
+                >
                   {{ 'property.moreChildren' | translate }}
                 </button>
               </li>
@@ -189,6 +237,13 @@ export class PropertyDetailComponent {
     return version?.declaredVersion || version?.effectiveDate || this.current()?.versionId || '';
   }
   private attempt?: AbortController;
+  /** The entry of the tree that Tab stops at. It starts at the property itself. */
+  protected readonly stop = signal('self');
+
+  /** Right on a child opens it, which makes the detail about it. The parents and the property stay open. */
+  protected treeKey(event: KeyboardEvent): void {
+    moveInTree(event, () => (event.target as HTMLElement).click(), false);
+  }
 
   constructor() {
     effect((onCleanup) => {
@@ -292,6 +347,7 @@ export class PropertyDetailComponent {
     this.loading.set(true);
     this.error.set(null);
     if (!offset) {
+      this.stop.set('self');
       this.focused.emit(null);
       this.hierarchy.set(null);
     }

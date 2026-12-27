@@ -819,9 +819,7 @@ describe('picker selection and browsing', () => {
       await picker['run']('melanoma');
       picker['setPins'](new Map([['DOID', { id: 'older', effectiveDate: '2023-01-01' }]]));
       picker['hierarchies'].set(
-        new Map([
-          [`${picker['keyOf'](melanoma)}\u0000older`, { kind: 'found', hierarchy: tree(melanoma.termIri, 'm') }],
-        ]),
+        new Map([[picker['heldKey'](melanoma, 'older'), { kind: 'found', hierarchy: tree(melanoma.termIri, 'm') }]]),
       );
       picker['choose'](melanoma);
       expect(picker['draft']().constraints).toEqual([
@@ -886,7 +884,7 @@ describe('picker selection and browsing', () => {
       term.selected.subscribe(emitted);
       term['hierarchies'].set(
         new Map([
-          [`${term['keyOf'](melanoma)}\u0000field-release`, { kind: 'found', hierarchy: tree(melanoma.termIri, 'm') }],
+          [term['heldKey'](melanoma, 'field-release'), { kind: 'found', hierarchy: tree(melanoma.termIri, 'm') }],
         ]),
       );
       term['choose'](melanoma);
@@ -975,17 +973,6 @@ describe('picker selection and browsing', () => {
       expect(typed(' 3 ')).toBe(3);
       expect(typed('  ')).toBeNaN();
       expect(typed('x')).toBeNaN();
-    });
-
-    it('addresses a chosen thing by the IRI its kind records, and an ontology by its own IRI', () => {
-      const { picker } = setup();
-      expect(picker['iriOf'](melanoma)).toBe(`${DOID}1909`);
-      expect(picker['iriOf'](part)).toBe('urn:part');
-      expect(picker['iriOf'](disease)).toBe(`${DOID}4`);
-      expect(picker['iriOf'](values)).toBe('urn:sex');
-      expect(picker['iriOf'](ontology)).toBe('');
-      picker['response'].set(answer);
-      expect(picker['iriOf'](ontology)).toBe('http://purl.obolibrary.org/obo/doid');
     });
 
     it('reads the tree of a marked branch, and closing a fold leaves its pick alone', () => {

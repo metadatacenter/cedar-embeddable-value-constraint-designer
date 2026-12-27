@@ -81,6 +81,10 @@
         {
           "selector": ".child.marked",
           "role": "selection-tint"
+        },
+        {
+          "selector": ".tree .node.picked > .term",
+          "role": "selection-tint"
         }
       ]
     },
