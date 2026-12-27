@@ -330,7 +330,7 @@ textarea[cevcdWrappingName] {
   }
 }
 
-@container (max-width: 320px) {
+@container (max-width: 520px) {
   .vc-type-label {
     position: static;
     pointer-events: auto;
@@ -364,6 +364,19 @@ textarea[cevcdWrappingName] {
   }
   button.has-errors[aria-selected='true'] {
     border-bottom-color: var(--cedar-control-error, var(--cedar-status-error-text));
+  }
+}
+
+@container (max-width: 520px) {
+  .vc-tabs {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    scrollbar-width: thin;
+    padding-inline: var(--cedar-space-3);
+    button {
+      flex: 0 0 auto;
+      white-space: nowrap;
+    }
   }
 }
 
@@ -639,6 +652,9 @@ textarea[cevcdWrappingName] {
   gap: var(--cedar-space-1) var(--cedar-space-2);
   min-width: 0;
   overflow-wrap: anywhere;
+  &:has(> .vc-reference-identity) {
+    flex-wrap: nowrap;
+  }
 }
 
 .vc-operand--group {
@@ -682,8 +698,8 @@ textarea[cevcdWrappingName] {
 
 .vc-reference-identity {
   display: flex;
-  flex: 1 1 auto;
-  align-items: flex-start;
+  flex: 1 1 0;
+  align-items: center;
   gap: var(--cedar-space-2);
   min-width: 0;
 }
@@ -838,13 +854,23 @@ textarea[cevcdWrappingName] {
 
 .vc-reference-result {
   display: flex;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
   align-items: center;
-  gap: var(--cedar-space-1) var(--cedar-space-2);
+  gap: var(--cedar-space-2);
   padding: var(--cedar-space-2);
   border: 1px solid var(--cedar-border-rule);
   border-radius: var(--cedar-radius);
   overflow-wrap: anywhere;
+  > .vc-btn,
+  > .vc-reference-reason {
+    flex: none;
+  }
+}
+
+@container (max-width: 420px) {
+  .vc-reference-result {
+    flex-wrap: wrap;
+  }
 }
 
 .vc-reference-manual {

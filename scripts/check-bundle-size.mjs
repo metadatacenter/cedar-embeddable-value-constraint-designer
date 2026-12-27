@@ -73,10 +73,14 @@ import { BUNDLES, HOST_FONTS_OUT, OUT, readManifest, sha256 } from './make-bundl
 // words for properties and types; and their English and Hungarian strings. The standalone bundle goes
 // from 1,214,977 to 1,236,529 raw bytes (387,559 gzip-9) and the host-font bundle from 1,092,337 to
 // 1,113,889 (293,948 gzip-9). The raw limits rise by 21,000 bytes, and the gzip limits by 5,000.
-const RAW_LIMIT = 1_238_000;
+// 2026-12-27: Value constraints UI review fixes (composed fieldConstraints integrated search,
+// per-row release history key, deferred rule errors while focused, debounced reference search,
+// formatted metadata timestamps). Measured: 1,241,298 raw (387,970 gzip-9) standalone; 1,118,658
+// raw (295,886 gzip-9) host-fonts. Both raw limits rise by 10,000 bytes to keep ~5 KB headroom.
+const RAW_LIMIT = 1_246_000;
 const GZIP_LIMIT = 392_000;
 
-const HOST_FONTS_RAW_LIMIT = 1_116_000;
+const HOST_FONTS_RAW_LIMIT = 1_124_000;
 const HOST_FONTS_GZIP_LIMIT = 299_000;
 
 const LIMITS = {

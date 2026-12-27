@@ -1,8 +1,9 @@
-import type {
-  ControlledTermAction,
-  ControlledTermConfig,
-  ControlledTermSet,
-  ControlledTermVersionRef,
+import {
+  isBranchOperator,
+  type ControlledTermAction,
+  type ControlledTermConfig,
+  type ControlledTermSet,
+  type ControlledTermVersionRef,
 } from './constraint-set';
 import { constraintAcronym, servedAcronym } from './constraint-presentation';
 import { validIri } from './constraint-validation';
@@ -28,11 +29,27 @@ export const INTEGRATED_SEARCH_PATH = 'bioportal/integrated-search';
 
 /** The constraints a term can be searched within. A property constraint holds no terms. */
 export function searchableConstraints(set: ControlledTermSet | undefined): readonly ControlledTermConfig[] {
+  if (set?.composed?.values?.length) {
+    return composedAtomicConstraints(set.composed.values).filter((c) => wireConstraint(c) !== null);
+  }
   return (set?.constraints ?? []).filter((c) => wireConstraint(c) !== null);
 }
 
 /** The request for one page of terms matching `query` within the set, stated as a limit and an offset. */
 export function integratedSearchRequest(query: string, set: ControlledTermSet, limit: number, offset: number) {
+  if (set.composed?.values?.length) {
+    const valueConstraints = {
+      ontologies: [] as object[],
+      branches: [] as object[],
+      classes: [] as object[],
+      valueSets: [] as object[],
+      actions: set.actions.filter((action) => action.action === 'delete').map(wireAction),
+      values: set.composed.values,
+      ...(set.composed.exclude?.length ? { exclude: set.composed.exclude } : {}),
+      ...(set.includeInactive === true ? { includeInactive: true } : {}),
+    };
+    return { valueConstraints, inputText: query, limit, offset };
+  }
   const valueConstraints = {
     ontologies: [] as object[],
     branches: [] as object[],
@@ -49,6 +66,84 @@ export function integratedSearchRequest(query: string, set: ControlledTermSet, l
     if (wire !== null) valueConstraints[wire.list].push(wire.entry);
   }
   return { valueConstraints, inputText: query, limit, offset };
+}
+
+/** Atomic sources referenced inside composed `values` (walking intersections and resolved references). */
+function composedAtomicConstraints(entries: readonly Record<string, unknown>[]): ControlledTermConfig[] {
+  const result: ControlledTermConfig[] = [];
+  for (const entry of entries) {
+    if (!object(entry)) continue;
+    const type = entry['type'];
+    if (type === 'intersection') {
+      if (Array.isArray(entry['of']))
+        result.push(...composedAtomicConstraints(entry['of'] as Record<string, unknown>[]));
+      continue;
+    }
+    if (type === 'reference') {
+      const resolved = entry['resolved'];
+      if (object(resolved) && Array.isArray(resolved['values'])) {
+        result.push(...composedAtomicConstraints(resolved['values'] as Record<string, unknown>[]));
+      }
+      continue;
+    }
+    const acronym = text(entry['sourceAcronym']) ? entry['sourceAcronym'] : '';
+    const sourceName = text(entry['sourceName']) ? entry['sourceName'] : undefined;
+    const sourceSystem = text(entry['sourceSystem']) ? entry['sourceSystem'] : undefined;
+    const rawVersion = entry['version'];
+    const version: ControlledTermVersionRef | undefined =
+      object(rawVersion) && text(rawVersion['id'])
+        ? {
+            id: rawVersion['id'],
+            ...(text(rawVersion['effectiveDate']) ? { effectiveDate: rawVersion['effectiveDate'] } : {}),
+            ...(text(rawVersion['declaredVersion']) ? { declaredVersion: rawVersion['declaredVersion'] } : {}),
+          }
+        : undefined;
+    const common = {
+      ...(sourceSystem ? { sourceSystem } : {}),
+      ...(version ? { version } : {}),
+      ...(text(entry['sourceIri']) ? { iri: entry['sourceIri'] } : {}),
+    };
+    if (type === 'branch' && text(entry['termBaseIri']) && acronym) {
+      result.push({
+        sourceType: 'ontology-branch',
+        branchRootId: entry['termBaseIri'],
+        ...(text(entry['termBaseLabel']) ? { branchRootName: entry['termBaseLabel'] } : {}),
+        sourceId: acronym,
+        source: sourceName ?? acronym,
+        ...(sourceName ? { ontologyName: sourceName } : {}),
+        ...(typeof entry['termMaxDepth'] === 'number' ? { searchDepth: entry['termMaxDepth'] } : {}),
+        ...(isBranchOperator(entry['operator']) ? { operator: entry['operator'] } : {}),
+        ...common,
+      });
+    } else if (type === 'class' && text(entry['termIri']) && acronym) {
+      result.push({
+        sourceType: 'ontology-term',
+        sourceId: entry['termIri'],
+        ...(text(entry['termLabel']) ? { sourceName: entry['termLabel'], label: entry['termLabel'] } : {}),
+        ontologyId: acronym,
+        ...(sourceName ? { ontologyName: sourceName } : {}),
+        termType: entry['termType'] === 'value' ? 'Value' : 'OntologyClass',
+        ...common,
+      });
+    } else if (type === 'ontology' && acronym) {
+      result.push({
+        sourceType: 'ontology',
+        ontologyId: acronym,
+        ...(sourceName ? { ontologyName: sourceName } : {}),
+        ...common,
+      });
+    } else if (type === 'valueSet' && text(entry['valueSetIri']) && acronym) {
+      result.push({
+        sourceType: 'value-set',
+        sourceId: entry['valueSetIri'],
+        ...(text(entry['valueSetLabel']) ? { sourceName: entry['valueSetLabel'] } : {}),
+        ontologyId: acronym,
+        ...(sourceName ? { ontologyName: sourceName } : {}),
+        ...common,
+      });
+    }
+  }
+  return result;
 }
 
 type WireList = 'ontologies' | 'branches' | 'classes' | 'valueSets';
@@ -246,7 +341,8 @@ function acronymOf(source: unknown): string | null {
 }
 
 function constraintsFor(acronym: string, set: ControlledTermSet): readonly ControlledTermConfig[] {
-  return set.constraints.filter((c) => servedAcronym(constraintAcronym(c)) === acronym);
+  const list = set.composed?.values?.length ? composedAtomicConstraints(set.composed.values) : set.constraints;
+  return list.filter((c) => servedAcronym(constraintAcronym(c)) === acronym);
 }
 
 /**

@@ -63,24 +63,9 @@
           </div>
 
           <div class="vc-field-group vc-version-group">
-            @if (locked()) {
             <span class="vc-field-label">{{ 'containerEditor.version' | translate }}</span>
             <span class="vc-version-text">{{ draft().version || '0.0.1' }}</span>
-            } @else {
-            <label class="vc-field-label" for="vc-version-input">{{ 'containerEditor.version' | translate }}</label>
-            <div class="vc-version-value-row">
-              <input
-                id="vc-version-input"
-                type="text"
-                autocomplete="off"
-                spellcheck="false"
-                [value]="draft().version || '0.0.1'"
-                readonly
-                class="vc-input vc-input--fact"
-                [attr.aria-label]="'containerEditor.version' | translate"
-              />
-            </div>
-            } @if (publicationStatusLabel(draft().status); as status) {
+            @if (publicationStatusLabel(draft().status); as status) {
             <span
               class="publication-status"
               [class.vc-badge]="locked()"
@@ -503,6 +488,8 @@
                 [cevcdWholeNumber]="draft().minLength"
                 [attr.aria-invalid]="errorFor('minLength') ? 'true' : null"
                 [attr.aria-describedby]="errorFor('minLength') ? 'vc-minLength-error' : null"
+                (focus)="onSettingFocus('minLength')"
+                (blur)="onSettingBlur('minLength')"
                 (input)="onNumberInput('minLength', $any($event.target))"
               />
             </label>
@@ -523,6 +510,8 @@
                 [cevcdWholeNumber]="draft().maxLength"
                 [attr.aria-invalid]="errorFor('maxLength') ? 'true' : null"
                 [attr.aria-describedby]="errorFor('maxLength') ? 'vc-maxLength-error' : null"
+                (focus)="onSettingFocus('maxLength')"
+                (blur)="onSettingBlur('maxLength')"
                 (input)="onNumberInput('maxLength', $any($event.target))"
               />
             </label>
@@ -544,6 +533,8 @@
                 [placeholder]="'fieldSettings.text.regexPlaceholder' | translate"
                 [attr.aria-invalid]="errorFor('regex') ? 'true' : null"
                 [attr.aria-describedby]="errorFor('regex') ? 'vc-regex-error' : null"
+                (focus)="onSettingFocus('regex')"
+                (blur)="onSettingBlur('regex')"
                 (input)="onTextField('regex', $any($event.target).value)"
               ></textarea>
             </label>
@@ -586,6 +577,8 @@
                 [value]="draft().minValue"
                 [attr.aria-invalid]="errorFor('minValue') ? 'true' : null"
                 [attr.aria-describedby]="errorFor('minValue') ? 'vc-minValue-error' : null"
+                (focus)="onSettingFocus('minValue')"
+                (blur)="onSettingBlur('minValue')"
                 (input)="onTextField('minValue', $any($event.target).value)"
               />
             </label>
@@ -605,6 +598,8 @@
                 [value]="draft().maxValue"
                 [attr.aria-invalid]="errorFor('maxValue') ? 'true' : null"
                 [attr.aria-describedby]="errorFor('maxValue') ? 'vc-maxValue-error' : null"
+                (focus)="onSettingFocus('maxValue')"
+                (blur)="onSettingBlur('maxValue')"
                 (input)="onTextField('maxValue', $any($event.target).value)"
               />
             </label>
@@ -807,9 +802,17 @@
           <dt>{{ 'valueConstraint.metadata.datatype' | translate }}</dt>
           <dd>{{ 'valueConstraint.families.' + draft().family | translate }}</dd>
           <dt>{{ 'valueConstraint.metadata.createdOn' | translate }}</dt>
-          <dd>{{ draft().createdOn || ('valueConstraint.metadata.none' | translate) }}</dd>
+          <dd>
+            @if (draft().createdOn; as createdOn) {
+            <time [attr.datetime]="createdOn" [title]="createdOn">{{ formatTimestamp(createdOn) }}</time>
+            } @else { {{ 'valueConstraint.metadata.none' | translate }} }
+          </dd>
           <dt>{{ 'valueConstraint.metadata.lastUpdatedOn' | translate }}</dt>
-          <dd>{{ draft().lastUpdatedOn || ('valueConstraint.metadata.none' | translate) }}</dd>
+          <dd>
+            @if (draft().lastUpdatedOn; as lastUpdatedOn) {
+            <time [attr.datetime]="lastUpdatedOn" [title]="lastUpdatedOn">{{ formatTimestamp(lastUpdatedOn) }}</time>
+            } @else { {{ 'valueConstraint.metadata.none' | translate }} }
+          </dd>
           @if (locked()) {
           <dt>{{ 'valueConstraint.metadata.identifier' | translate }}</dt>
           <dd>{{ draft().schemaIdentifier || ('valueConstraint.metadata.none' | translate) }}</dd>
@@ -926,7 +929,7 @@
         spellcheck="false"
         [value]="referenceQuery()"
         [placeholder]="'valueConstraint.composition.dialog.searchPlaceholder' | translate"
-        (input)="referenceQuery.set($any($event.target).value)"
+        (input)="onReferenceQueryInput($any($event.target).value)"
         (keydown.enter)="runReferenceSearch(); $event.preventDefault()"
       />
       <button type="button" class="vc-btn" (click)="runReferenceSearch()">

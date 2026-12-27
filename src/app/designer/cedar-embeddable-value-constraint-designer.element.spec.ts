@@ -3020,6 +3020,141 @@ describe('CedarEmbeddableValueConstraintDesignerElementComponent', () => {
         }));
         expect(() => fixture.detectChanges()).not.toThrow();
       });
+
+      it('keeps preview fresh after saving unchanged rules at the same version', async () => {
+        const expand = vi.fn(async () => ({
+          status: 'complete',
+          total: 1,
+          members: [{ iri: 'urn:a', display: 'A' }],
+        }));
+        const fixture = createComponent();
+        const comp = fixture.componentInstance;
+        comp.config = { expandValueConstraint: expand } as never;
+        comp.newArtifact('iri');
+        comp.onNameChange('Unsaved coded');
+        comp.onControlledTermsSelected({
+          constraints: [
+            {
+              sourceType: 'ontology',
+              ontologyId: 'DOID',
+              ontologyName: 'Human Disease Ontology',
+              sourceSystem: 'bioportal',
+            },
+          ],
+          actions: [],
+        });
+        fixture.detectChanges();
+
+        await comp.preview.load(0);
+        expect(comp.preview.stale()).toBe(false);
+
+        const savedDoc = {
+          ...valueConstraintToJson(comp.draft()),
+          '@id': SELF,
+        } as CevcdJsonObject;
+        comp.loadArtifact(savedDoc, { preserveView: true });
+        fixture.detectChanges();
+        expect(comp.preview.stale()).toBe(false);
+      });
+
+      it('surfaces emptyControlledTerms once a new controlled-term draft becomes dirty', () => {
+        const fixture = createComponent();
+        const comp = fixture.componentInstance;
+        comp.newArtifact('iri');
+        fixture.detectChanges();
+        expect(comp.shownErrors()).toEqual([]);
+
+        comp.onNameChange('Named but empty');
+        fixture.detectChanges();
+        expect(comp.shownErrors()).toEqual([expect.objectContaining({ code: 'emptyControlledTerms' })]);
+        expect(comp.controlledTermsError()).toContain('controlled-term source');
+      });
+
+      it('defers inline cross-field errors briefly while typing and reveals them after a pause or blur', async () => {
+        vi.useFakeTimers();
+        try {
+          const fixture = createComponent();
+          const comp = fixture.componentInstance;
+          comp.newArtifact('text');
+          comp.onNameChange('Code');
+          comp.onNumberInput('minLength', '10');
+          comp.onSettingFocus('maxLength');
+          comp.onNumberInput('maxLength', '5');
+          fixture.detectChanges();
+
+          expect(comp.validationReport.valid).toBe(false);
+          expect(comp.errorFor('maxLength')).toBeNull();
+
+          await vi.advanceTimersByTimeAsync(450);
+          fixture.detectChanges();
+          expect(comp.errorFor('maxLength')).toContain('maximum length');
+
+          comp.onNumberInput('maxLength', '2');
+          fixture.detectChanges();
+          expect(comp.errorFor('maxLength')).toBeNull();
+          comp.onSettingBlur('maxLength');
+          fixture.detectChanges();
+          expect(comp.errorFor('maxLength')).toContain('maximum length');
+        } finally {
+          vi.useRealTimers();
+        }
+      });
+
+      it('debounces live reference search on input and cancels pending timers on manual search', async () => {
+        vi.useFakeTimers();
+        try {
+          const queries: string[] = [];
+          const fixture = createComponent();
+          const comp = fixture.componentInstance;
+          comp.config = {
+            searchValueConstraints: (q) => {
+              queries.push(q);
+              return Promise.resolve([]);
+            },
+          };
+          savedDraft(fixture);
+          comp.openReferenceDialog({ scope: 'include', group: null });
+          comp.onReferenceQueryInput('mammal');
+          expect(queries).toEqual([]);
+          await vi.advanceTimersByTimeAsync(200);
+          expect(queries).toEqual(['mammal']);
+
+          comp.onReferenceQueryInput('disease');
+          await comp.runReferenceSearch();
+          await vi.advanceTimersByTimeAsync(300);
+          expect(queries).toEqual(['mammal', 'disease']);
+        } finally {
+          vi.useRealTimers();
+        }
+      });
+
+      it('renders draft version as static text and formats metadata timestamps with exact ISO title', () => {
+        const fixture = createComponent();
+        const comp = fixture.componentInstance;
+        const iso = '2026-12-27T17:20:00-08:00';
+        comp.loadArtifact({
+          ...valueConstraintToJson({
+            ...newValueConstraintDraft('text'),
+            name: 'With dates',
+            createdOn: iso,
+            lastUpdatedOn: iso,
+          }),
+          '@id': SELF,
+        } as CevcdJsonObject);
+        fixture.detectChanges();
+
+        const shadow = root(fixture);
+        expect(shadow.querySelector('#vc-version-input')).toBeNull();
+        expect(text(shadow.querySelector('.vc-version-text'))).toBe('0.0.1');
+
+        comp.selectTab('metadata');
+        fixture.detectChanges();
+        const times = shadow.querySelectorAll('time');
+        expect(times).toHaveLength(2);
+        expect(times[0]!.getAttribute('datetime')).toBe(iso);
+        expect(times[0]!.getAttribute('title')).toBe(iso);
+        expect(times[0]!.textContent?.trim()).not.toBe(iso);
+      });
     });
   });
 });

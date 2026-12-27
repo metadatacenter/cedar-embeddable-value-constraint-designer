@@ -44,8 +44,8 @@
 }
 <cetp-font-registrar />
 
-<ng-template #stepper let-acronym let-system="system">
-  @if (isUnversioned(system)) {
+<ng-template #stepper let-acronym let-system="system" let-rowKey="rowKey">
+  @let historyKey = rowKey ?? acronym; @if (isUnversioned(system)) {
   <span class="version" [title]="'common.currentTerms' | translate">{{ 'common.unversioned' | translate }}</span>
   <span class="of"></span>
   } @else {
@@ -69,15 +69,15 @@
   <button
     type="button"
     class="of"
-    [attr.aria-expanded]="historyFor() === acronym"
+    [attr.aria-expanded]="isHistoryOpen(historyKey)"
     aria-description=""
     [title]="step.showAllReleasesTitle"
-    (click)="openHistory(acronym); $event.stopPropagation()"
+    (click)="openHistory(acronym, historyKey); $event.stopPropagation()"
   >
     {{ step.ofText }}
     <span class="sr-only">{{ step.releasesOfText }}</span
     ><span class="caret"
-      ><cetp-icon size="small" [name]="historyFor() === acronym ? 'chevron-up' : 'chevron-down'"
+      ><cetp-icon size="small" [name]="isHistoryOpen(historyKey) ? 'chevron-up' : 'chevron-down'"
     /></span>
   </button>
   } @else {
@@ -233,6 +233,8 @@
           >
             {{ offerLabel(kind) | translate }}
           </button>
+          } @if (addedLabelFor(subject); as added) {
+          <span class="meta inline" role="status">{{ added }}</span>
           }
         </div>
       </dd>
@@ -321,7 +323,7 @@
           The heading stays put while the list moves under it, which is what says the list moves.
           It also names the hash column: a bare row of hex beside a date explains nothing.
         -->
-    @let provider = authorityOf(hit) || sourceSystemLabel(hit.sourceSystem);
+    @let provider = historySourceLabel(hit);
     <p class="releases-count">{{ localizer.plural('history.count', releases.length) }}</p>
     <p class="releases-head">
       <span class="declared">{{ 'history.release' | translate }}</span>
@@ -414,10 +416,10 @@
           <span class="meta inline" [title]="row.descendantsText">{{ row.descendantsText }}</span>
           }
           <ng-container
-            *ngTemplateOutlet="stepper; context: { $implicit: row.hit.sourceAcronym, system: row.hit.sourceSystem }"
+            *ngTemplateOutlet="stepper; context: { $implicit: row.hit.sourceAcronym, system: row.hit.sourceSystem, rowKey: row.key }"
           />
         </div>
-        @if (historyFor() === row.hit.sourceAcronym) {
+        @if (isHistoryOpen(row.key)) {
         <ng-container *ngTemplateOutlet="history; context: { $implicit: row.hit }" />
         } @if (markedKey() === row.key) {
         <ng-container *ngTemplateOutlet="detail; context: { $implicit: row.hit }" />
@@ -812,7 +814,7 @@
         class="hit"
         [style.--_cetp-grid-rows]="
           1 +
-          (historyFor() === row.hit.sourceAcronym ? 1 : 0) +
+          (isHistoryOpen(row.key) ? 1 : 0) +
           (markedKey() === row.key ? 1 : 0)
         "
       >
@@ -848,10 +850,10 @@
           </button>
           <span class="meta inline">{{ row.countText }}</span>
           <ng-container
-            *ngTemplateOutlet="stepper; context: { $implicit: row.hit.sourceAcronym, system: row.hit.sourceSystem }"
+            *ngTemplateOutlet="stepper; context: { $implicit: row.hit.sourceAcronym, system: row.hit.sourceSystem, rowKey: row.key }"
           />
         </div>
-        @if (historyFor() === row.hit.sourceAcronym) {
+        @if (isHistoryOpen(row.key)) {
         <ng-container *ngTemplateOutlet="history; context: { $implicit: row.hit }" />
         } @if (markedKey() === row.key) {
         <ng-container *ngTemplateOutlet="detail; context: { $implicit: row.hit }" />
@@ -945,7 +947,7 @@
         class="hit"
         [style.--_cetp-grid-rows]="
           1 +
-          (historyFor() === row.hit.sourceAcronym ? 1 : 0) +
+          (isHistoryOpen(row.key) ? 1 : 0) +
           (markedKey() === row.key ? 1 : 0)
         "
       >
@@ -980,10 +982,10 @@
           </button>
           <span class="meta inline">{{ row.valuesText }}</span>
           <ng-container
-            *ngTemplateOutlet="stepper; context: { $implicit: row.hit.sourceAcronym, system: row.hit.sourceSystem }"
+            *ngTemplateOutlet="stepper; context: { $implicit: row.hit.sourceAcronym, system: row.hit.sourceSystem, rowKey: row.key }"
           />
         </div>
-        @if (historyFor() === row.hit.sourceAcronym) {
+        @if (isHistoryOpen(row.key)) {
         <ng-container *ngTemplateOutlet="history; context: { $implicit: row.hit }" />
         } @if (markedKey() === row.key) {
         <ng-container *ngTemplateOutlet="detail; context: { $implicit: row.hit }" />

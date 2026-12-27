@@ -780,7 +780,12 @@ export class CedarEmbeddableTermPicker {
       // A constraint the set repeats is searched and shown once; two pins of one ontology stay two.
       const constraints = [...new Map(searchableConstraints(set).map((c) => [constraintIdentity(c), c])).values()];
       return constraints.length
-        ? { constraints, actions: set.actions, ...(set.includeInactive === true ? { includeInactive: true } : {}) }
+        ? {
+            constraints,
+            actions: set.actions,
+            ...(set.includeInactive === true ? { includeInactive: true } : {}),
+            ...(set.composed?.values?.length ? { composed: set.composed } : {}),
+          }
         : null;
     },
     { equal: sameContent },
@@ -2810,12 +2815,38 @@ export class CedarEmbeddableTermPicker {
       : this.within('history.failed', 'reason', end.failure);
   }
 
+  protected historySourceLabel(hit: Hit): string {
+    const system = sourceSystemLabel(hit.sourceSystem);
+    const authority = this.authorityOf(hit);
+    return authority && authority.toLowerCase() !== system.toLowerCase() ? `${system} (${authority})` : system;
+  }
+
+  protected addedLabelFor(subject: Hit): string | null {
+    if (!this.tableMode() || !this.addedHere().has(this.subjectKey(subject))) return null;
+    const uri = this.termIriOf(subject);
+    const present = this.draft().constraints.some(
+      (c) =>
+        constraintAcronym(c) === subject.sourceAcronym &&
+        (subject.type === 'ontology' ? c.sourceType === 'ontology' : constraintUri(c) === uri),
+    );
+    if (!present) return null;
+    const label =
+      'termLabel' in subject
+        ? subject.termLabel
+        : 'branchRootLabel' in subject
+          ? subject.branchRootLabel
+          : 'valueSetLabel' in subject
+            ? subject.valueSetLabel
+            : (this.sourceOf(subject)?.sourceName ?? subject.sourceAcronym);
+    return this.localizer.t('table.added', { label });
+  }
+
   protected historyOf(acronym: string): readonly VersionInfo[] {
     return this.histories().get(acronym) ?? [];
   }
 
-  protected isHistoryOpen(acronym: string): boolean {
-    return this.historyFor() === acronym;
+  protected isHistoryOpen(rowKey: string): boolean {
+    return this.historyFor() === rowKey;
   }
 
   /**
@@ -2828,18 +2859,18 @@ export class CedarEmbeddableTermPicker {
   protected gridRowsOf(hits: readonly (OntologyHit | ValueSetHit)[]): number {
     const detail = this.tableMode() ? 1 : 2;
     return hits.reduce(
-      (rows, hit) => rows + 1 + (this.isHistoryOpen(hit.sourceAcronym) ? 1 : 0) + (this.isMarked(hit) ? detail : 0),
+      (rows, hit) => rows + 1 + (this.isHistoryOpen(this.keyOf(hit)) ? 1 : 0) + (this.isMarked(hit) ? detail : 0),
       0,
     );
   }
 
   /** Opens the full history under the row, or closes it if this row already has it open. */
-  protected async openHistory(acronym: string): Promise<void> {
-    if (this.historyFor() === acronym) {
+  protected async openHistory(acronym: string, rowKey = acronym): Promise<void> {
+    if (this.historyFor() === rowKey) {
       this.historyFor.set(null);
       return;
     }
-    this.historyFor.set(acronym);
+    this.historyFor.set(rowKey);
     this.historyEnd.set(null);
     let failure: Message | null = null;
     try {
@@ -2848,7 +2879,7 @@ export class CedarEmbeddableTermPicker {
     } catch (error) {
       failure = messageOf(error, phrase('errors.searchFailed'));
     }
-    if (!this.state.active || this.historyFor() !== acronym) return;
+    if (!this.state.active || this.historyFor() !== rowKey) return;
     this.historyEnd.set({ acronym, failure });
     this.announcement.set(this.historyNoteOf(acronym) ?? []);
   }

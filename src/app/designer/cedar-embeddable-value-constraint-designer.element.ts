@@ -331,6 +331,10 @@ export class CedarEmbeddableValueConstraintDesignerElementComponent {
   private readonly hostFindings = signal<CevcdHostFinding[]>([]);
   readonly nameTouched = signal(false);
   readonly controlledTermsTouched = signal(false);
+  /** The text or numeric rule control actively being typed into, whose inline errors wait briefly for typing to pause or blur. */
+  private readonly focusedSetting = signal<string | null>(null);
+  private readonly deferredSetting = signal<string | null>(null);
+  private deferredSettingTimer: ReturnType<typeof setTimeout> | null = null;
   readonly activeTab = signal<VcTab>('rules');
   readonly pendingFamilySwitch = signal<ValueConstraintFamilyId | null>(null);
   readonly durationDrafts = signal<Partial<Record<'minValue' | 'maxValue', string>>>({});
@@ -379,6 +383,7 @@ export class CedarEmbeddableValueConstraintDesignerElementComponent {
   /** The intersection group the author has just added, removed again if they choose no terms for it. */
   private newGroup: number | null = null;
   private referenceSearchRun = 0;
+  private referenceSearchTimer: ReturnType<typeof setTimeout> | null = null;
 
   readonly constraintKind = constraintKind;
   readonly constraintLabel = constraintLabel;
@@ -534,7 +539,7 @@ export class CedarEmbeddableValueConstraintDesignerElementComponent {
         'emptyControlledTerms',
         this.localizer.t('valueConstraint.errors.emptyControlledTerms'),
         'model',
-        this.controlledTermsTouched(),
+        this.controlledTermsTouched() || this.dirty(),
       );
     }
 
@@ -556,8 +561,16 @@ export class CedarEmbeddableValueConstraintDesignerElementComponent {
       );
     }
 
+    const deferred = this.deferredSetting();
     for (const problem of ruleProblems(current)) {
-      add(problem.setting, 'rules', 'invalidRules', this.localizer.t(problem.key), 'model', true);
+      add(
+        problem.setting,
+        'rules',
+        'invalidRules',
+        this.localizer.t(problem.key),
+        'model',
+        deferred !== problem.setting,
+      );
     }
 
     this.regexRevision();
@@ -565,7 +578,14 @@ export class CedarEmbeddableValueConstraintDesignerElementComponent {
       current.family === 'text' && current.regex !== '' ? RegexChecks.inspect(current.regex) : 'valid',
     );
     if (pattern === 'invalid') {
-      add('regex', 'rules', 'invalidRules', this.localizer.t('valueConstraint.errors.regex'), 'model', true);
+      add(
+        'regex',
+        'rules',
+        'invalidRules',
+        this.localizer.t('valueConstraint.errors.regex'),
+        'model',
+        deferred !== 'regex',
+      );
     } else if (pattern !== 'valid' && pattern !== 'match' && pattern !== 'pending') {
       add(
         'regex',
@@ -573,7 +593,7 @@ export class CedarEmbeddableValueConstraintDesignerElementComponent {
         'patternEvaluation',
         this.localizer.t('valueConstraint.errors.patternEvaluation'),
         'model',
-        true,
+        deferred !== 'regex',
       );
     }
 
@@ -751,8 +771,10 @@ export class CedarEmbeddableValueConstraintDesignerElementComponent {
     const current = this.draft();
     const lang = this.localizer.language();
     const unsavedChanges = this.dirty();
+    // Keep the preview fresh across a draft save that preserves the same coded rules and version;
+    // changing the rules, language, version, or expander still marks an open preview stale.
     const key = expander.host
-      ? JSON.stringify([coded.json, lang, expander.key, current.id, current.version, unsavedChanges])
+      ? JSON.stringify([coded.json, lang, expander.key, current.version])
       : JSON.stringify([coded.json, lang, expander.key]);
     return {
       key,
@@ -822,11 +844,14 @@ export class CedarEmbeddableValueConstraintDesignerElementComponent {
   }
 
   readonly loadArtifact = (source: object | string, options?: CevcdLoadOptions): void => {
+    const previousId = this.draft().id;
     const parsed = readValueConstraint(source);
     const keepTab =
       options?.preserveView && this.tabsFor(parsed).includes(this.activeTab()) ? this.activeTab() : 'rules';
-    // A reload that keeps the view keeps the preview, which turns stale if the rules changed.
-    if (!options?.preserveView || parsed.family !== 'iri') this.preview.reset();
+    // A reload that keeps the view keeps the preview for the same artifact, which turns stale if
+    // the rules or version changed. Loading a different persisted artifact always starts fresh.
+    const switchedArtifact = previousId !== null && previousId !== parsed.id;
+    if (!options?.preserveView || parsed.family !== 'iri' || switchedArtifact) this.preview.reset();
     if (!options?.preserveView) this.versionDiff.reset();
     this.draft.set(parsed);
     this.baseline.set(draftFingerprint(parsed));
@@ -835,6 +860,8 @@ export class CedarEmbeddableValueConstraintDesignerElementComponent {
     this.hostFindings.set([]);
     this.nameTouched.set(true);
     this.controlledTermsTouched.set(true);
+    this.clearDeferredSetting();
+    this.focusedSetting.set(null);
     this.pendingFamilySwitch.set(null);
     this.closeCompositionDialogs();
     this.excludeExpanded.set(draftExcludes(parsed));
@@ -852,6 +879,8 @@ export class CedarEmbeddableValueConstraintDesignerElementComponent {
     this.hostFindings.set([]);
     this.nameTouched.set(false);
     this.controlledTermsTouched.set(false);
+    this.clearDeferredSetting();
+    this.focusedSetting.set(null);
     this.pendingFamilySwitch.set(null);
     this.closeCompositionDialogs();
     this.excludeExpanded.set(false);
@@ -883,6 +912,8 @@ export class CedarEmbeddableValueConstraintDesignerElementComponent {
   readonly validate = (): CevcdValidationReport => {
     this.nameTouched.set(true);
     this.controlledTermsTouched.set(true);
+    this.clearDeferredSetting();
+    this.focusedSetting.set(null);
     return this.validationReport;
   };
 
@@ -909,6 +940,8 @@ export class CedarEmbeddableValueConstraintDesignerElementComponent {
     destroyRef.onDestroy(() => this.regex.dispose());
     destroyRef.onDestroy(() => this.preview.dispose());
     destroyRef.onDestroy(() => this.versionDiff.reset());
+    destroyRef.onDestroy(() => this.clearReferenceSearchTimer());
+    destroyRef.onDestroy(() => this.clearDeferredSetting());
     destroyRef.onDestroy(() => this.identityRun++);
     const injector = inject(EnvironmentInjector);
     let lastEmittedArtifact: string | null = null;
@@ -1445,7 +1478,66 @@ export class CedarEmbeddableValueConstraintDesignerElementComponent {
     this.referenceTarget.set(target);
   }
 
+  formatTimestamp(iso: string | null): string | null {
+    if (!iso) return null;
+    const date = new Date(iso);
+    if (Number.isNaN(date.getTime())) return iso;
+    const locale = this.localizer.language() === 'hu' ? 'hu-HU' : 'en-US';
+    return new Intl.DateTimeFormat(locale, {
+      year: 'numeric',
+      month: 'short',
+      day: 'numeric',
+      hour: 'numeric',
+      minute: '2-digit',
+    }).format(date);
+  }
+
+  private clearDeferredSetting(): void {
+    if (this.deferredSettingTimer !== null) {
+      clearTimeout(this.deferredSettingTimer);
+      this.deferredSettingTimer = null;
+    }
+    this.deferredSetting.set(null);
+  }
+
+  private deferSettingError(setting: string): void {
+    if (this.focusedSetting() !== setting) return;
+    if (this.deferredSettingTimer !== null) clearTimeout(this.deferredSettingTimer);
+    this.deferredSetting.set(setting);
+    this.deferredSettingTimer = setTimeout(() => {
+      this.deferredSettingTimer = null;
+      if (this.deferredSetting() === setting) this.deferredSetting.set(null);
+    }, 450);
+  }
+
+  onSettingFocus(setting: string): void {
+    this.focusedSetting.set(setting);
+  }
+
+  onSettingBlur(setting: string): void {
+    if (this.focusedSetting() === setting) this.focusedSetting.set(null);
+    if (this.deferredSetting() === setting) this.clearDeferredSetting();
+  }
+
+  private clearReferenceSearchTimer(): void {
+    if (this.referenceSearchTimer !== null) {
+      clearTimeout(this.referenceSearchTimer);
+      this.referenceSearchTimer = null;
+    }
+  }
+
+  onReferenceQueryInput(value: string): void {
+    this.referenceQuery.set(value);
+    this.clearReferenceSearchTimer();
+    if (!this.searchValueConstraints() || this.referenceTarget() === null) return;
+    this.referenceSearchTimer = setTimeout(() => {
+      this.referenceSearchTimer = null;
+      void this.runReferenceSearch();
+    }, 200);
+  }
+
   closeReferenceDialog(): void {
+    this.clearReferenceSearchTimer();
     this.referenceSearchRun++;
     this.referenceTarget.set(null);
     this.restoreDialogFocus();
@@ -1466,6 +1558,7 @@ export class CedarEmbeddableValueConstraintDesignerElementComponent {
   }
 
   async runReferenceSearch(): Promise<void> {
+    this.clearReferenceSearchTimer();
     const search = this.searchValueConstraints();
     if (!search || this.referenceTarget() === null) return;
     const run = ++this.referenceSearchRun;
@@ -1616,6 +1709,7 @@ export class CedarEmbeddableValueConstraintDesignerElementComponent {
   }
 
   private closeCompositionDialogs(): void {
+    this.clearReferenceSearchTimer();
     this.newGroup = null;
     this.dialogInvoker = null;
     this.referenceSearchRun++;
@@ -1624,6 +1718,7 @@ export class CedarEmbeddableValueConstraintDesignerElementComponent {
   }
 
   onNumberInput(field: 'minLength' | 'maxLength' | 'decimalPlaces', source: HTMLInputElement | string): void {
+    this.deferSettingError(field);
     if (typeof source !== 'string' && source.validity?.badInput) {
       this.patchDraft({ [field]: Number.NaN });
       return;
@@ -1642,6 +1737,7 @@ export class CedarEmbeddableValueConstraintDesignerElementComponent {
     field: 'regex' | 'minValue' | 'maxValue' | 'unit' | 'schemaIdentifier' | 'language',
     value: string,
   ): void {
+    this.deferSettingError(field);
     this.patchDraft({ [field]: value });
   }
 
