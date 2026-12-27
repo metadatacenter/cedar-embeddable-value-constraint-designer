@@ -60,6 +60,7 @@ import { validateConstraints } from '../search/constraint-validation';
 import { plainCopy } from '../search/plain-copy';
 import type { SearchKind, VersionInfo } from '../search/search-types';
 import { serverBase } from '../search/server-base';
+import { DiscardQuestionComponent } from './controls/discard-question.component';
 import { DurationInputComponent, durationUnits } from './controls/duration-input.component';
 import { TemporalRulesComponent } from './controls/temporal-rules.component';
 import { WholeNumberInputDirective } from './controls/whole-number-input.directive';
@@ -294,6 +295,7 @@ function callbackIdentity(fn: (...args: never[]) => unknown): number {
     Icon,
     CedarEmbeddableTermPicker,
     ConstraintTableComponent,
+    DiscardQuestionComponent,
     DurationInputComponent,
     TemporalRulesComponent,
     WholeNumberInputDirective,
@@ -405,6 +407,9 @@ export class CedarEmbeddableValueConstraintDesignerElementComponent {
   private readonly switchDialog = viewChild<ElementRef<HTMLDialogElement>>('switchDialog');
   private readonly referenceDialog = viewChild<ElementRef<HTMLDialogElement>>('referenceDialog');
   private readonly termDialog = viewChild<ElementRef<HTMLDialogElement>>('termDialog');
+  private readonly termDialogPicker = viewChild<CedarEmbeddableTermPicker>('termDialogPicker');
+  /** Whether the term dialog is asking if the edits that have not been applied may go. */
+  readonly discardingTerms = signal(false);
 
   readonly locked = computed(() => this.hostReadOnly() || this.draft().status === 'bibo:published');
 
@@ -968,7 +973,12 @@ export class CedarEmbeddableValueConstraintDesignerElementComponent {
       () => this.readReferenceIdentities(this.draft(), this.loadValueConstraint()),
       () => this.syncDialog(this.switchDialog(), this.pendingFamilySwitch() !== null),
       () => this.syncDialog(this.referenceDialog(), this.referenceTarget() !== null),
-      () => this.syncDialog(this.termDialog(), this.termTarget() !== null),
+      () => {
+        this.syncDialog(this.termDialog(), this.termTarget() !== null);
+        // The author came to search. The close button stands first and would take the focus.
+        const picker = this.termDialogPicker();
+        untracked(() => picker?.focusSearch());
+      },
       // Opening the Preview tab loads it, unless the page it shows is for these rules already.
       () => {
         if (this.activeTab() === 'preview') untracked(() => this.preview.activate());
@@ -1649,18 +1659,41 @@ export class CedarEmbeddableValueConstraintDesignerElementComponent {
     this.termTarget.set(target);
   }
 
-  /** A native cancel can come from outside the picker, including when the dialog itself has focus. */
+  /** The browser's own request to close, such as Escape on the close button. */
   onTermDialogCancel(event: Event): void {
     if (event.defaultPrevented) return;
     event.preventDefault();
-    if (!this.termDialog()?.nativeElement.querySelector('cetp-term-picker[cetp-pending]')) {
-      this.closeTermDialog();
-    }
+    this.requestTermDialogClose();
+  }
+
+  /** The close button and Escape. Edits that have not been applied are asked about first. */
+  requestTermDialogClose(): void {
+    if (this.termDialogPending()) this.discardingTerms.set(true);
+    else this.closeTermDialog();
+  }
+
+  /**
+   * A browser can close the dialog without letting `cancel` prevent it, when the author has not
+   * interacted since the last request. The dialog reopens around unapplied edits and asks about
+   * them, and otherwise finishes closing.
+   */
+  onTermDialogClose(event: Event): void {
+    const dialog = this.termDialog()?.nativeElement;
+    if (!dialog || event.target !== dialog || dialog.open || this.termTarget() === null) return;
+    if (this.termDialogPending()) {
+      dialog.showModal();
+      this.discardingTerms.set(true);
+    } else this.closeTermDialog();
+  }
+
+  private termDialogPending(): boolean {
+    return !!this.termDialog()?.nativeElement.querySelector('cetp-term-picker[cetp-pending]');
   }
 
   /** Closes the term dialog without creating an empty intersection group. */
   closeTermDialog(): void {
     this.newGroup = null;
+    this.discardingTerms.set(false);
     this.termTarget.set(null);
     this.restoreDialogFocus();
   }
@@ -1714,6 +1747,7 @@ export class CedarEmbeddableValueConstraintDesignerElementComponent {
     this.dialogInvoker = null;
     this.referenceSearchRun++;
     this.referenceTarget.set(null);
+    this.discardingTerms.set(false);
     this.termTarget.set(null);
   }
 

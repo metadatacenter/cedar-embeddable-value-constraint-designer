@@ -326,6 +326,85 @@ test('composes a reference, an intersection group and exclusions, and shows them
   await expect(host.locator('cetp-term-picker')).toHaveCount(0);
 });
 
+test('the excluded-terms dialog keeps its buttons in view, closes from its corner and asks before terms are lost', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1100, height: 600 });
+  const names = ['melanoma', ...Array.from({ length: 30 }, (_, index) => `melanoma ${index}`)];
+  await stubSearch(page, () => ({
+    sources: [source('DOID', { name: 'Human Disease Ontology' })],
+    results: { class: results(names.map((name) => classHit('DOID', name))) },
+  }));
+  await stubHierarchy(page, () => null);
+  await page.goto('/');
+  await page.evaluate(async () => {
+    await customElements.whenDefined('cedar-embeddable-value-constraint-designer');
+    document.body.innerHTML = '';
+    const el = document.createElement('cedar-embeddable-value-constraint-designer') as HTMLElement & {
+      config: { terminologyBaseUrl: string };
+      newArtifact: (family?: string) => void;
+    };
+    el.config = { terminologyBaseUrl: '/' };
+    document.body.appendChild(el);
+    el.newArtifact('iri');
+  });
+  const host = page.locator('cedar-embeddable-value-constraint-designer');
+  const exclude = host.locator('details.vc-exclude');
+  await exclude.locator('summary').click();
+  const trigger = exclude.getByRole('button', { name: 'Choose excluded terms…', exact: true });
+  const dialog = host.locator('dialog.vc-term-dialog[open]');
+  const search = dialog.locator('input[type=search]');
+  const close = dialog.getByRole('button', { name: 'Close', exact: true });
+  const question = page.getByRole('alertdialog', { name: 'Discard your changes?', exact: true });
+
+  // A dialog with nothing to lose closes at once, from its button and from Escape.
+  await trigger.click();
+  await expect(search).toBeFocused();
+  await close.click();
+  await expect(dialog).toHaveCount(0);
+  await expect(trigger).toBeFocused();
+  await trigger.click();
+  await expect(search).toBeFocused();
+  await page.keyboard.press('Escape');
+  await expect(dialog).toHaveCount(0);
+
+  await trigger.click();
+  await search.fill('melanoma');
+  await dialog.locator('.rowhead').first().click();
+  await dialog.locator('.child.pick').first().click();
+  await dialog.getByRole('button', { name: 'Select term', exact: true }).click();
+  await expect(dialog.locator('.constraint-label')).toHaveText(['melanoma']);
+
+  // The title and the two buttons stay, and the results scroll between them.
+  const box = (await dialog.boundingBox())!;
+  const footer = (await dialog.locator('footer.actions').boundingBox())!;
+  expect(footer.y + footer.height).toBeGreaterThan(box.y + box.height - 3);
+  expect(await dialog.evaluate((element) => element.scrollHeight - element.clientHeight)).toBeLessThanOrEqual(1);
+  await expect(dialog.getByRole('button', { name: 'Done', exact: true })).toBeInViewport({ ratio: 1 });
+  await expect(close).toBeInViewport({ ratio: 1 });
+
+  // Escape inside the picker asks, and a second Escape keeps the terms.
+  await search.focus();
+  await page.keyboard.press('Escape');
+  await expect(question).toContainText('The excluded terms you changed have not been applied.');
+  await expect(question.getByRole('button', { name: 'Keep editing', exact: true })).toBeFocused();
+  await page.keyboard.press('Escape');
+  await expect(question).toHaveCount(0);
+  await expect(search).toBeFocused();
+
+  // A browser that refuses a second prevention closes the dialog itself. It comes back and asks.
+  await dialog.evaluate((element) => (element as HTMLDialogElement).close());
+  await expect(question).toBeVisible();
+  await question.getByRole('button', { name: 'Keep editing', exact: true }).click();
+  await expect(dialog.locator('.constraint-label')).toHaveText(['melanoma']);
+
+  await close.click();
+  await question.getByRole('button', { name: 'Discard changes', exact: true }).click();
+  await expect(dialog).toHaveCount(0);
+  await expect(trigger).toBeFocused();
+  await expect(exclude).toContainText('Nothing is excluded.');
+});
+
 const MELANOMA_IRI = 'http://purl.obolibrary.org/obo/DOID_1909';
 const DOID_IRI = 'http://purl.obolibrary.org/obo/doid.owl';
 const HASH_A = 'a'.repeat(64);

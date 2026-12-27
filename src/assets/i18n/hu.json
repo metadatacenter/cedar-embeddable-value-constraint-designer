@@ -7,6 +7,7 @@
     "latest": "legújabb",
     "definedInList": "Ebben a listában meghatározva",
     "select": "Kiválasztás",
+    "close": "Bezárás",
     "reading": "beolvasás…",
     "pinned": "rögzített",
     "publicationStatus": "Közzétételi állapot",
@@ -388,6 +389,11 @@
     "valueRequired": "Az annotáció értékének megadása kötelező.",
     "valueIri": "Az annotáció értékének érvényes IRI-nek kell lennie."
   },
+  "discardQuestion": {
+    "title": "Elveti a módosításokat?",
+    "discard": "Módosítások elvetése",
+    "keep": "Szerkesztés folytatása"
+  },
   "valueConstraint": {
     "label": "Értékmegkötés-tervező",
     "typeLabel": "Értékmegkötés",
@@ -543,7 +549,9 @@
         "version": "Verzió",
         "versionPlaceholder": "pl. 1.0.0",
         "add": "Hivatkozás hozzáadása",
-        "cancel": "Mégse"
+        "cancel": "Mégse",
+        "discardExcludedTerms": "A módosított kizárt fogalmak még nem léptek érvénybe.",
+        "discardGroupTerms": "A metszetcsoport módosított fogalmai még nem léptek érvénybe."
       },
       "errors": {
         "intersectionOperands": "Egy metszetcsoportnak legalább két operandusra van szüksége.",

@@ -1015,12 +1015,24 @@
     class="vc-confirm-dialog vc-term-dialog"
     aria-labelledby="vc-term-dialog-title"
     (cancel)="onTermDialogCancel($event)"
+    (close)="onTermDialogClose($event)"
   >
-    <h3 id="vc-term-dialog-title">
-      {{ (target.group !== null ? 'valueConstraint.composition.dialog.groupTermsTitle' :
-      'valueConstraint.composition.dialog.excludeTermsTitle') | translate }}
-    </h3>
+    <div class="vc-term-dialog-heading">
+      <h3 id="vc-term-dialog-title">
+        {{ (target.group !== null ? 'valueConstraint.composition.dialog.groupTermsTitle' :
+        'valueConstraint.composition.dialog.excludeTermsTitle') | translate }}
+      </h3>
+      <button
+        type="button"
+        class="vc-term-dialog-close"
+        [attr.aria-label]="'common.close' | translate"
+        (click)="requestTermDialogClose()"
+      >
+        <cetp-icon name="close" />
+      </button>
+    </div>
     <cetp-term-picker
+      #termDialogPicker
       class="vc-term-picker"
       [language]="language"
       [terminologyBaseUrl]="terminologyBaseUrl()"
@@ -1029,8 +1041,17 @@
       [inactivePolicy]="false"
       [constraintSet]="termDialogSet()"
       (constraintsSelected)="onTermDialogSelected($event)"
+      (discardRequested)="requestTermDialogClose()"
       (cancelled)="closeTermDialog()"
     />
+    @if (discardingTerms()) {
+    <cevcd-discard-question
+      [message]="(target.group !== null ? 'valueConstraint.composition.dialog.discardGroupTerms' :
+        'valueConstraint.composition.dialog.discardExcludedTerms') | translate"
+      (kept)="discardingTerms.set(false)"
+      (discarded)="closeTermDialog()"
+    />
+    }
   </dialog>
   }
 </div>

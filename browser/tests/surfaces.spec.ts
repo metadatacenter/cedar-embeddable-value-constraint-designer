@@ -331,6 +331,12 @@ const scenarios: Record<string, (page: Page) => Promise<void>> = {
     await host.getByRole('button', { name: /Choose excluded terms/i }).click();
     await host.locator('dialog.vc-term-dialog[open]').waitFor();
   },
+  'vc-discard-question': async (page) => {
+    await scenarios['vc-term-dialog'](page);
+    const dialog = page.locator('cedar-embeddable-value-constraint-designer dialog.vc-term-dialog');
+    await dialog.locator('cetp-term-picker').evaluate((picker) => picker.setAttribute('cetp-pending', ''));
+    await dialog.getByRole('button', { name: 'Close', exact: true }).click();
+  },
 };
 
 test('host-derived tints preserve colors and keep selection, matches, hover and panels independent', async ({

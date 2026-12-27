@@ -1507,11 +1507,54 @@ describe('CedarEmbeddableValueConstraintDesignerElementComponent', () => {
       const picker = dialog.querySelector('cetp-term-picker')!;
       picker.setAttribute('cetp-pending', '');
       expect(dialog.dispatchEvent(new Event('cancel', { cancelable: true }))).toBe(false);
+      fixture.detectChanges();
       expect(comp.termTarget()).toEqual({ scope: 'include', group: 0 });
+      expect(text(dialog.querySelector('[role=alertdialog] p'))).toBe(
+        'The terms you changed for the intersection group have not been applied.',
+      );
+      dialog.querySelector<HTMLElement>('[role=alertdialog] .keep')!.click();
+      fixture.detectChanges();
+      expect(dialog.querySelector('[role=alertdialog]')).toBeNull();
       picker.removeAttribute('cetp-pending');
       dialog.dispatchEvent(new Event('cancel', { cancelable: true }));
       expect(comp.termTarget()).toBeNull();
       expect(comp.draft().intersections).toEqual([]);
+    });
+
+    it('closes the term dialog from its close button, and asks first when terms have not been applied', () => {
+      const fixture = createComponent();
+      const comp = fixture.componentInstance;
+      savedDraft(fixture);
+      comp.openTermDialog({ scope: 'exclude', group: null });
+      comp.onTermDialogSelected({ constraints: [melanoma], actions: [] });
+      const dialog = () => root(fixture).querySelector('dialog.vc-term-dialog');
+      const press = (selector: string) => {
+        dialog()!.querySelector<HTMLElement>(selector)!.click();
+        fixture.detectChanges();
+      };
+
+      comp.openTermDialog({ scope: 'exclude', group: null });
+      fixture.detectChanges();
+      expect(dialog()!.querySelector('.vc-term-dialog-close')!.getAttribute('aria-label')).toBe('Close');
+      press('.vc-term-dialog-close');
+      expect(dialog()).toBeNull();
+
+      comp.openTermDialog({ scope: 'exclude', group: null });
+      fixture.detectChanges();
+      dialog()!.querySelector('cetp-term-picker')!.setAttribute('cetp-pending', '');
+      press('.vc-term-dialog-close');
+      expect(text(dialog()!.querySelector('[role=alertdialog] h4'))).toBe('Discard your changes?');
+      expect(text(dialog()!.querySelector('[role=alertdialog] p'))).toBe(
+        'The excluded terms you changed have not been applied.',
+      );
+      press('[role=alertdialog] .discard');
+      expect(dialog()).toBeNull();
+      expect(comp.draft().exclude.terms).toEqual([melanoma]);
+
+      // The question does not wait for the next dialog.
+      comp.openTermDialog({ scope: 'exclude', group: null });
+      fixture.detectChanges();
+      expect(dialog()!.querySelector('[role=alertdialog]')).toBeNull();
     });
 
     it('adds an intersection group, requires two operands, and removes operands and groups', () => {

@@ -7,6 +7,7 @@
     "latest": "latest",
     "definedInList": "Defined in this list",
     "select": "Select",
+    "close": "Close",
     "reading": "reading…",
     "pinned": "pinned",
     "publicationStatus": "Publication status",
@@ -388,6 +389,11 @@
     "valueRequired": "An annotation value is required.",
     "valueIri": "Annotation value must be a valid IRI."
   },
+  "discardQuestion": {
+    "title": "Discard your changes?",
+    "discard": "Discard changes",
+    "keep": "Keep editing"
+  },
   "valueConstraint": {
     "label": "Value constraint designer",
     "typeLabel": "Value Constraint",
@@ -543,7 +549,9 @@
         "version": "Version",
         "versionPlaceholder": "e.g. 1.0.0",
         "add": "Add reference",
-        "cancel": "Cancel"
+        "cancel": "Cancel",
+        "discardExcludedTerms": "The excluded terms you changed have not been applied.",
+        "discardGroupTerms": "The terms you changed for the intersection group have not been applied."
       },
       "errors": {
         "intersectionOperands": "An intersection group needs at least two operands.",

@@ -8,6 +8,7 @@
 - Enter in the term picker's search box repeats a search that failed. So does **Try again**, which stands beside the failure.
 - The term picker emits `discardRequested` when Escape is pressed on edits that have not been applied. The host asks the author whether the edits may go, and removes the picker if they may.
 - `subject` tells the term picker what its rows are: `constraints`, `properties` or `types`. The table, the search box and the messages use that word. A picker that offers properties alone uses `properties` without being told.
+- The dialogs that choose excluded terms and the terms of an intersection group have a close button. It and Escape ask before they discard changes. Cancel still discards them at once.
 - A term is excluded from an ontology by typing its name. The list offers terms of that ontology at the constraint's release. A web address still works, and terms already excluded are listed by name.
 
 ### Changed
@@ -27,6 +28,7 @@
 ### Fixed
 
 - The arrow beside a property's release shows. It was white on white.
+- The dialogs that choose excluded terms and the terms of an intersection group keep Cancel and Done at the bottom. Results scrolled past below them.
 - A constraint's name stays beside its kind in a narrow table and wraps there. It takes the line below only when one of its words needs the room.
 - The focus outline of **Include retired / obsolete terms** fits the box. It was almost three times as tall.
 - Selecting a property that is already in the table says so. The message asked the author to remove it first.

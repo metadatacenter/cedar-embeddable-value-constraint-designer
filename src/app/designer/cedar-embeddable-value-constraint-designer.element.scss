@@ -877,9 +877,63 @@ textarea[cevcdWrappingName] {
   margin-bottom: var(--cedar-space-4);
 }
 
+// The template designer's term dialogs: the title and the close button over a rule, then the picker
+// to the edges. The picker gives way in a short window, so its results scroll above its own buttons.
 .vc-term-dialog {
-  width: min(960px, calc(100vw - var(--cedar-space-6)));
+  box-sizing: border-box;
+  width: min(1008px, calc(100vw - 2 * var(--cedar-space-4)));
   max-width: none;
+  padding: 0;
+  overflow: hidden;
+  &[open] {
+    display: flex;
+    flex-direction: column;
+  }
+  > .vc-term-picker {
+    display: flex;
+    flex: 0 1 auto;
+    min-height: 0;
+  }
+}
+.vc-term-dialog-heading {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--cedar-space-3);
+  padding: var(--cedar-space-3);
+  border-bottom: 1px solid var(--cedar-border-rule);
+  h3 {
+    flex: 1;
+    min-width: 0;
+    margin: 0;
+  }
+}
+// A full square hit target whose glyph still lines up with the content edge.
+.vc-term-dialog-close {
+  @include patterns.icon-button(default);
+  @include spacing.apply(margin-inline-end, dialog-close-alignment);
+  border: 0;
+  border-radius: var(--cedar-radius);
+  background: transparent;
+  color: var(--cedar-color-primary);
+  cursor: pointer;
+  @include controls.action-states;
+}
+
+// The question over a dialog stands in the middle, over the edits it is about, rather than at the
+// top where the dialog itself hangs.
+.vc-discard-question {
+  box-sizing: border-box;
+  width: min(420px, calc(100vw - 2 * var(--cedar-space-4)));
+  margin: auto;
+  h4 {
+    @include patterns.section-heading;
+    margin: 0 0 var(--cedar-space-2);
+  }
+  .vc-dialog-actions {
+    flex-wrap: wrap;
+  }
 }
 
 // A notice inside a tab: the shared boxed notice, in the tone of what it says.

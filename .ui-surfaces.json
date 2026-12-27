@@ -270,6 +270,22 @@
       "test": "browser/tests/surfaces.spec.ts"
     },
     {
+      "id": "cevcd.vc-discard-question",
+      "name": "Discard Changed Terms",
+      "section": "Value Constraint Designer",
+      "contract": "dialog",
+      "scenario": "vc-discard-question",
+      "selector": "cedar-embeddable-value-constraint-designer dialog.vc-discard-question[open]",
+      "states": ["open"],
+      "source": [
+        {
+          "file": "src/app/designer/controls/discard-question.component.ts",
+          "anchor": "aria-labelledby=\"vc-discard-title\""
+        }
+      ],
+      "test": "browser/tests/surfaces.spec.ts"
+    },
+    {
       "id": "cevcd.vc-validation-summary",
       "name": "Value Constraint Validation Summary",
       "section": "Confirmation / Warning / Error",
