@@ -377,7 +377,9 @@
   },
   "annotations": {
     "nameRequired": "Minden annotációnak nevet kell adni.",
+    "nameIri": "Az annotáció tulajdonságának abszolút IRI-nek kell lennie.",
     "nameUnique": "Az annotációk nevének egyedinek kell lennie.",
+    "contextNest": "Ha vannak annotációk, a @context elemben az _annotations értékének @nest kell lennie.",
     "valueRequired": "Az annotáció értékének megadása kötelező.",
     "valueIri": "Az annotáció értékének érvényes IRI-nek kell lennie."
   },
@@ -426,8 +428,8 @@
     "annotations": {
       "rowKey": "{{number}}. annotáció tulajdonsága",
       "rowValue": "{{number}}. annotáció értéke",
-      "key": "Annotációs tulajdonság",
-      "keyPlaceholder": "Tulajdonság IRI vagy CURIE",
+      "key": "Tulajdonság IRI",
+      "keyPlaceholder": "https://example.org/property",
       "kind": "Annotációs érték típusa",
       "literal": "Szöveges érték",
       "iri": "IRI-hivatkozás",

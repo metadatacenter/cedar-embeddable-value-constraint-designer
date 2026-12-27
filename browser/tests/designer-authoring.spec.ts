@@ -244,7 +244,7 @@ for (const width of [375, 320]) {
       expect(box.x + box.width).toBeLessThanOrEqual(hostBox.x + hostBox.width + 0.5);
     }
     // The value takes a line of its own beneath the property and its kind.
-    const property = (await row.getByLabel('Annotation property', { exact: true }).boundingBox())!;
+    const property = (await row.getByLabel('Property IRI', { exact: true }).boundingBox())!;
     const value = (await row.getByLabel('Annotation value', { exact: true }).boundingBox())!;
     expect(value.y).toBeGreaterThan(property.y + property.height - 1);
   });
@@ -255,7 +255,12 @@ test('an imported blank annotation can be located and repaired from the host ver
   await host.getByLabel('Name', { exact: true }).fill('Code');
   const finding = await host.evaluate((node) => {
     const el = node as Designer;
-    const artifact = { ...el.currentArtifact, _annotations: { 'https://example.org/a~b': { '@value': '' } } };
+    const current = el.currentArtifact!;
+    const artifact = {
+      ...current,
+      '@context': { ...(current['@context'] as object), _annotations: '@nest' },
+      _annotations: { 'https://example.org/a~b': { '@value': '' } },
+    };
     const verdict = el.validateArtifact(artifact);
     el.loadArtifact(artifact);
     if (verdict.canSave || el.canSave || !verdict.findings[0]) throw new Error('Expected an incomplete annotation');
@@ -297,7 +302,7 @@ test('an error is said at its control and its tab, and the summary and the host 
   await host.getByLabel('Name', { exact: true }).fill('Code');
   await host.getByRole('tab', { name: 'Annotations', exact: true }).click();
   await host.getByRole('button', { name: 'Add annotation', exact: true }).click();
-  await host.getByLabel('Annotation property', { exact: true }).fill('rdfs:seeAlso');
+  await host.getByLabel('Property IRI', { exact: true }).fill('http://www.w3.org/2000/01/rdf-schema#seeAlso');
   await host.getByLabel('Annotation value kind', { exact: true }).selectOption('iri');
   await host.getByLabel('Annotation value', { exact: true }).fill('not an iri');
   await host.getByRole('tab', { name: 'Version', exact: true }).click();

@@ -219,11 +219,26 @@ describe('CedarEmbeddableValueConstraintDesignerElementComponent', () => {
     comp.newArtifact('boolean');
     comp.onNameChange('Flag');
     comp.addAnnotation();
-    comp.updateAnnotation(0, { name: 'rdfs:comment', kind: 'literal', value: 'Yes or no' });
+    comp.updateAnnotation(0, {
+      name: 'http://www.w3.org/2000/01/rdf-schema#comment',
+      kind: 'literal',
+      value: 'Yes or no',
+    });
+    comp.addAnnotation();
+    comp.updateAnnotation(1, { name: 'https://datacite.com/doi', kind: 'iri', value: 'https://doi.org/10.1234/abcd' });
     expect(comp.canSave).toBe(true);
     expect(comp.isDirty).toBe(true);
     expect(comp.draft().name).toBe('Flag');
-    expect(comp.draft().annotations).toHaveLength(1);
+    expect(comp.draft().annotations).toHaveLength(2);
+    const annotated = comp.currentArtifact!;
+    expect(annotated).toMatchObject({
+      '@context': { _annotations: '@nest' },
+      _annotations: {
+        'http://www.w3.org/2000/01/rdf-schema#comment': { '@value': 'Yes or no' },
+        'https://datacite.com/doi': { '@id': 'https://doi.org/10.1234/abcd' },
+      },
+    });
+    expect(comp.validateArtifact(annotated).canSave).toBe(true);
 
     const sourceYaml = valueConstraintToYaml({
       ...newValueConstraintDraft('text'),
@@ -1872,9 +1887,13 @@ describe('CedarEmbeddableValueConstraintDesignerElementComponent', () => {
       comp.newArtifact('boolean');
       comp.onNameChange('Flag');
       comp.addAnnotation();
-      comp.updateAnnotation(0, { name: 'rdfs:comment', value: 'Yes' });
+      comp.updateAnnotation(0, { name: 'http://www.w3.org/2000/01/rdf-schema#comment', value: 'Yes' });
       comp.addAnnotation();
-      comp.updateAnnotation(1, { name: 'rdfs:seeAlso', kind: 'iri', value: 'not an iri' });
+      comp.updateAnnotation(1, {
+        name: 'http://www.w3.org/2000/01/rdf-schema#seeAlso',
+        kind: 'iri',
+        value: 'not an iri',
+      });
       fixture.detectChanges();
       const shadow = shadowOf(fixture);
 
@@ -1897,6 +1916,87 @@ describe('CedarEmbeddableValueConstraintDesignerElementComponent', () => {
       const message = shadow.querySelector(`#${value.getAttribute('aria-describedby')}`);
       expect(words(message)).toBe('Annotation value must be a valid IRI.');
       expect(shadow.querySelector('#vc-annotation-0-value')!.hasAttribute('aria-invalid')).toBe(false);
+    });
+
+    it.each([
+      ['rdfs:comment', 'Annotation property must be an absolute IRI.', 'nameIri'],
+      ['ex:note', 'Annotation property must be an absolute IRI.', 'nameIri'],
+      ['note', 'Annotation property must be an absolute IRI.', 'nameIri'],
+      ['relative/path', 'Annotation property must be an absolute IRI.', 'nameIri'],
+      ['_:b0', 'Annotation property must be an absolute IRI.', 'nameIri'],
+      ['  ', 'Each annotation needs a name.', 'nameRequired'],
+    ])('refuses the annotation property %j at its input until it is an absolute IRI', async (name, message, code) => {
+      const fixture = createComponent();
+      const comp = fixture.componentInstance;
+      comp.newArtifact('boolean');
+      comp.onNameChange('Flag');
+      comp.selectTab('annotations');
+      comp.addAnnotation();
+      comp.updateAnnotation(0, { name: 'https://example.org/note', value: 'Yes' });
+      await settle(fixture);
+      const shadow = shadowOf(fixture);
+      const property = shadow.querySelector<HTMLInputElement>('#vc-annotation-0-name')!;
+      expect(property.hasAttribute('aria-invalid')).toBe(false);
+      expect(shadow.querySelector('#vc-annotation-0-name-error')).toBeNull();
+      expect(comp.canSave).toBe(true);
+
+      const type = (value: string) => {
+        property.value = value;
+        property.dispatchEvent(new Event('input'));
+        fixture.detectChanges();
+      };
+      type(name);
+      expect(comp.validationReport.issues).toEqual([
+        expect.objectContaining({
+          setting: 'annotation-0-name',
+          tab: 'annotations',
+          label: 'Annotation 1 property',
+          code,
+          message,
+        }),
+      ]);
+      expect(comp.canSave).toBe(false);
+      expect(comp.currentArtifact).toBeNull();
+      expect(property.getAttribute('aria-invalid')).toBe('true');
+      expect(property.getAttribute('aria-describedby')).toBe('vc-annotation-0-name-error');
+      expect(words(shadow.querySelector('#vc-annotation-0-name-error'))).toBe(message);
+      expect(shadow.querySelector('#vc-annotation-0-value')!.hasAttribute('aria-invalid')).toBe(false);
+
+      comp.selectTab('version');
+      fixture.detectChanges();
+      shadow.querySelector<HTMLButtonElement>('details.validation-summary li button')!.click();
+      await settle(fixture);
+      expect(comp.activeTab()).toBe('annotations');
+      expect(focused(fixture)).toBe(shadow.querySelector('#vc-annotation-0-name'));
+
+      comp.updateAnnotation(0, { name: 'https://example.org/note' });
+      fixture.detectChanges();
+      expect(comp.validationReport.issues).toEqual([]);
+      expect(comp.canSave).toBe(true);
+      expect(shadow.querySelector('#vc-annotation-0-name-error')).toBeNull();
+    });
+
+    it('asks for an absolute property IRI in both languages, in the row it has always had', () => {
+      const fixture = createComponent();
+      const comp = fixture.componentInstance;
+      comp.newArtifact('boolean');
+      comp.addAnnotation();
+      comp.updateAnnotation(0, { name: 'note', value: 'Yes' });
+      comp.selectTab('annotations');
+      const shadow = shadowOf(fixture);
+      for (const [language, label, error] of [
+        ['en', 'Property IRI', 'Annotation property must be an absolute IRI.'],
+        ['hu', 'Tulajdonság IRI', 'Az annotáció tulajdonságának abszolút IRI-nek kell lennie.'],
+      ] as const) {
+        comp.language = language;
+        fixture.detectChanges();
+        const row = shadow.querySelector('.vc-annotation-row')!;
+        expect([...row.children].map((control) => control.tagName)).toEqual(['INPUT', 'SELECT', 'INPUT', 'BUTTON']);
+        const property = row.querySelector('input')!;
+        expect(property.getAttribute('aria-label')).toBe(label);
+        expect(property.placeholder).toBe('https://example.org/property');
+        expect(words(shadow.querySelector('#vc-annotation-0-name-error'))).toBe(error);
+      }
     });
 
     it('states rule problems at their control in the active language, never as the model exception', () => {
@@ -1972,6 +2072,12 @@ describe('CedarEmbeddableValueConstraintDesignerElementComponent', () => {
       await settle(fixture);
       expect(comp.activeTab()).toBe('annotations');
       expect(focused(fixture)).toBe(shadow.querySelector('#vc-annotation-0-value'));
+
+      comp.selectTab('rules');
+      expect(comp.revealValidationFinding('/@context/_annotations')).toBe(true);
+      await settle(fixture);
+      expect(comp.activeTab()).toBe('annotations');
+      expect(focused(fixture)).toBe(shadow.querySelector('#vc-annotation-0-name'));
 
       expect(comp.revealValidationFinding('/_valueConstraints/minValue')).toBe(true);
       await settle(fixture);

@@ -62,10 +62,15 @@ import { BUNDLES, HOST_FONTS_OUT, OUT, readManifest, sha256 } from './make-bundl
 // 1,206,286 raw bytes (376,650 to 379,813 gzip-9) and the host-font bundle from 1,065,781 to 1,083,646
 // (284,840 to 286,162 gzip-9). The added text is stylesheet declarations that differ in a name and a
 // value, so it compresses to about 3,000 bytes. Both raw limits rise by 18,000 bytes.
-const RAW_LIMIT = 1_211_000;
+//
+// 2026-12-26: strict IRI annotation keys and `@context._annotations = "@nest"` validation and emission
+// across the model library and CEVCD (including `validateValueConstraintArtifact` and EN/HU messages).
+// Measured: 1,212,174 raw (380,549 gzip-9) standalone; 1,089,534 raw (288,709 gzip-9) host-fonts.
+// Both gzip figures stay >5,000 bytes under ceiling; both raw limits rise by 6,000 bytes.
+const RAW_LIMIT = 1_217_000;
 const GZIP_LIMIT = 387_000;
 
-const HOST_FONTS_RAW_LIMIT = 1_089_000;
+const HOST_FONTS_RAW_LIMIT = 1_095_000;
 const HOST_FONTS_GZIP_LIMIT = 294_000;
 
 const LIMITS = {

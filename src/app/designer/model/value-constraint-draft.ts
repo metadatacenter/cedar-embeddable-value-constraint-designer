@@ -36,7 +36,7 @@ import {
   YamlValueConstraintReader,
 } from 'cedar-model-typescript-library';
 import en from '../../../assets/i18n/en.json';
-import type { CevcdArtifactVerdict, CevcdJsonObject } from '../../cevcd-public-api';
+import type { CevcdArtifactFinding, CevcdArtifactVerdict, CevcdJsonObject } from '../../cevcd-public-api';
 import { constraintIdentity } from '../../search/constraint-presentation';
 import type { ClassConstraint, ControlledTermConfig, ControlledTermSet } from '../../search/constraint-set';
 
@@ -143,12 +143,17 @@ export interface AnnotationProblem {
   readonly key: string;
 }
 
-/** Every problem with the annotation rows, each at the row and control that holds it. */
+/**
+ * Every problem with the annotation rows, each at the row and control that holds it. A row's name is
+ * the predicate it states, so a compact name is ambiguous even if it passes the ordinary IRI check.
+ */
 export function annotationProblems(rows: readonly ValueConstraintAnnotation[]): AnnotationProblem[] {
   const problems: AnnotationProblem[] = [];
   const names = new Set<string>();
   rows.forEach((row, index) => {
     if (TextPolicy.isBlank(row.name)) problems.push({ index, control: 'name', key: 'annotations.nameRequired' });
+    else if (!IdentifierPolicy.isValidAnnotationKey(row.name) || !IdentifierPolicy.isValidAuthoringIri(row.name))
+      problems.push({ index, control: 'name', key: 'annotations.nameIri' });
     else if (names.has(row.name)) problems.push({ index, control: 'name', key: 'annotations.nameUnique' });
     names.add(row.name);
     if (TextPolicy.isBlank(row.value)) problems.push({ index, control: 'value', key: 'annotations.valueRequired' });
@@ -391,7 +396,7 @@ function locateCodedSlot(slot: WireSlot, rest: readonly string[], scope: 'values
 
 /**
  * The control a host's finding concerns, from the JSON Pointer it gives into the artifact, such as
- * `/schema:identifier`, `/_annotations/<name>` or `/_valueConstraints/minValue`. Null for a
+ * `/schema:identifier`, `/_annotations/<property IRI>` or `/_valueConstraints/minValue`. Null for a
  * location the draft has no control for, which a host's finding is then shown without.
  */
 export function locateFinding(location: string, draft: ValueConstraintDraft): FindingTarget | null {
@@ -409,7 +414,10 @@ export function locateFinding(location: string, draft: ValueConstraintDraft): Fi
     case 'schema:identifier':
       return path.length === 1 ? { setting: 'schemaIdentifier', tab: 'metadata' } : null;
     case '@context':
-      return next === '@language' && path.length === 2 ? { setting: 'language', tab: 'metadata' } : null;
+      if (path.length !== 2) return null;
+      if (next === '@language') return { setting: 'language', tab: 'metadata' };
+      // The term that nests the annotations is written from them, so the list as a whole answers for it.
+      return next === '_annotations' ? { setting: 'annotations', tab: 'annotations' } : null;
     case '_annotations': {
       if (next === undefined) return { setting: 'annotations', tab: 'annotations' };
       const index = draft.annotations.findIndex((row) => row.name === next);
@@ -1159,7 +1167,51 @@ function selfReferencePaths(entries: ReadonlyArray<ValueConstraintCodedEntry>, s
   return paths;
 }
 
+const isJsonObject = (value: unknown): value is Record<string, unknown> =>
+  value !== null && typeof value === 'object' && !Array.isArray(value);
+
+/** The JSON Pointer of one annotation in an artifact. */
+const annotationPointer = (name: string): string => `/_annotations/${name.replace(/~/g, '~0').replace(/\//g, '~1')}`;
+
+/** A finding about an artifact's annotations, stated by the message its translation key identifies. */
+function annotationFinding(
+  key: string,
+  category: CevcdArtifactFinding['category'],
+  path: string,
+): CevcdArtifactFinding {
+  const code = key.slice('annotations.'.length) as keyof typeof en.annotations;
+  return { code, category, path, message: en.annotations[code] };
+}
+
 export function validateValueConstraintArtifact(artifact: CevcdJsonObject): CevcdArtifactVerdict {
+  const stored: unknown = isJsonObject(artifact) ? artifact['_annotations'] : undefined;
+  const names = isJsonObject(stored) ? Object.keys(stored) : [];
+  // Keep the pointer even for malformed annotations that the reader cannot represent.
+  const malformed: CevcdArtifactFinding[] = [];
+  if (stored !== undefined) {
+    // The model reports a bad key before any problems with that key's value.
+    const reportedKeys = new Set<string>();
+    for (const [[name, member], message] of Annotations.jsonErrors(stored)) {
+      const path = name === undefined ? '/_annotations' : annotationPointer(name) + (member ? '/' + member : '');
+      if (name !== undefined && !reportedKeys.has(name) && !IdentifierPolicy.isValidAnnotationKey(name)) {
+        reportedKeys.add(name);
+        malformed.push(
+          annotationFinding(
+            TextPolicy.isBlank(name) ? 'annotations.nameRequired' : 'annotations.nameIri',
+            'structural',
+            path,
+          ),
+        );
+      } else {
+        malformed.push({ code: 'invalidAnnotation', category: 'structural', path, message });
+      }
+    }
+  }
+  const context: unknown = artifact['@context'];
+  if (names.length && (!isJsonObject(context) || context['_annotations'] !== '@nest'))
+    malformed.push(annotationFinding('annotations.contextNest', 'structural', '/@context/_annotations'));
+  if (malformed.length)
+    return { findings: malformed, structurallyValid: false, canSave: false, valid: false, isValid: false };
   try {
     const vc = JsonValueConstraintReader.getStrict().readFromObject(artifact as JsonNode).valueConstraint;
     ValueConstraintRules.assertValid(vc.rules);
@@ -1189,15 +1241,11 @@ export function validateValueConstraintArtifact(artifact: CevcdJsonObject): Cevc
     const annotations = annotationsOf(vc);
     for (const problem of annotationProblems(annotations)) {
       const row = annotations[problem.index]!;
-      const name = row.name.replace(/~/g, '~0').replace(/\//g, '~1');
       const suffix = problem.control === 'name' ? '' : row.kind === 'iri' ? '/@id' : '/@value';
-      const code = problem.key.slice('annotations.'.length) as keyof typeof en.annotations;
-      findings.push({
-        code,
-        category: code === 'valueIri' ? 'constraint' : 'completeness',
-        path: `/_annotations/${name}${suffix}`,
-        message: en.annotations[code],
-      });
+      const malformed = problem.key === 'annotations.nameIri' || problem.key === 'annotations.valueIri';
+      findings.push(
+        annotationFinding(problem.key, malformed ? 'constraint' : 'completeness', annotationPointer(row.name) + suffix),
+      );
     }
     if (findings.length) return { findings, structurallyValid: true, canSave: false, valid: false, isValid: false };
     return {

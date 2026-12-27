@@ -377,7 +377,9 @@
   },
   "annotations": {
     "nameRequired": "Each annotation needs a name.",
+    "nameIri": "Annotation property must be an absolute IRI.",
     "nameUnique": "Annotation names must be unique.",
+    "contextNest": "The @context must map _annotations to @nest when annotations are present.",
     "valueRequired": "An annotation value is required.",
     "valueIri": "Annotation value must be a valid IRI."
   },
@@ -426,8 +428,8 @@
     "annotations": {
       "rowKey": "Annotation {{number}} property",
       "rowValue": "Annotation {{number}} value",
-      "key": "Annotation property",
-      "keyPlaceholder": "Property IRI or CURIE",
+      "key": "Property IRI",
+      "keyPlaceholder": "https://example.org/property",
       "kind": "Annotation value kind",
       "literal": "Literal text",
       "iri": "IRI reference",

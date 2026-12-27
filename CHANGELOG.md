@@ -2,6 +2,11 @@
 
 ## [Unreleased]
 
+### Changed
+
+- An annotation's property must be an absolute IRI, such as `https://example.org/property`. The designer reports any other property at its input and does not save it, and it does not open an artifact that holds one.
+- A value constraint with annotations states `"_annotations": "@nest"` in its `@context`. `validateArtifact` refuses an annotated artifact without that term. It reports the problem at `/@context/_annotations`, which `revealValidationFinding` opens on the Annotations tab.
+
 ### Fixed
 
 - An answer that a list defines itself no longer reads as `LOCAL · BioPortal · latest`. The constraint table, the excluded terms, the term picker and the preview show `caDSR` for a caDSR permissible value and `Defined in this list` for any other such answer.
