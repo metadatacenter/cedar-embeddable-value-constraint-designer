@@ -383,6 +383,11 @@
   border-radius: var(--cedar-radius);
   font-size: var(--_cetp-font-size-small);
   @include spacing.apply(padding, compact-cell);
+
+  // A branch limited in both kinds and depth keeps its two badges together.
+  & + & {
+    margin-inline-start: 0;
+  }
 }
 
 // Whether the set admits obsolete and retired terms, under the rows it applies to.

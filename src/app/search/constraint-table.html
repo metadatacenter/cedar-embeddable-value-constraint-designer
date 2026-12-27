@@ -46,6 +46,8 @@
             <span class="constraint-label">{{ constraintLabel(c) }}</span>
             @if (operatorBadge(c); as badge) {
             <span class="constraint-scope">{{ badge }}</span>
+            } @if (depthBadge(c); as badge) {
+            <span class="constraint-scope">{{ badge }}</span>
             }
           </button>
         </td>
@@ -110,6 +112,7 @@
             } @else {
             <dl
               [cetpMetadata]="c.sourceType === 'ontology-term' || c.sourceType === 'ontology-branch' ? constraintUri(c) : ''"
+              [releaseWanted]="releaseWanted(c, i)"
               [acronym]="constraintAcronym(c)"
               [system]="c.sourceSystem"
               [releaseId]="c.version?.id || versions()[i]?.id"
@@ -225,18 +228,16 @@
                 } @if (!readOnly()) {
                 <div class="exclusion-add">
                   <input
-                    #exclusionInput
                     type="url"
                     autocomplete="off"
                     spellcheck="false"
                     [attr.aria-label]="localizer.t('table.exclusionInputLabel')"
                     [placeholder]="localizer.t('table.exclusionPlaceholder')"
-                    (input)="clearExclusionError(key)"
-                    (keydown.enter)="addExclusion(i, key, exclusionInput); $event.preventDefault()"
+                    [value]="typedExclusion(key)"
+                    (input)="typeExclusion(key, $event)"
+                    (keydown.enter)="addExclusion(i, key); $event.preventDefault()"
                   />
-                  <button type="button" (click)="addExclusion(i, key, exclusionInput)">
-                    {{ localizer.t('table.addExclusion') }}
-                  </button>
+                  <button type="button" (click)="addExclusion(i, key)">{{ localizer.t('table.addExclusion') }}</button>
                 </div>
                 @if (exclusionErrorKey().get(key); as errKey) {
                 <p class="exclusion-error" role="alert">{{ localizer.t(errKey) }}</p>

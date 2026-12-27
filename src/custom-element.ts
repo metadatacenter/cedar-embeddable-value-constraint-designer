@@ -99,6 +99,17 @@ export function createValueConstraintDesignerCustomElement<T>(base: NgElementCon
 
 export function createTermPickerCustomElement<T>(base: NgElementConstructor<T>): CustomElementConstructor {
   class TermPickerElement extends (base as unknown as typeof HTMLElement) {}
+  // Focusing the element focuses its search box, which is where an author who opens the picker starts.
+  Object.defineProperty(TermPickerElement.prototype, 'focus', {
+    value(this: NgElement, options?: FocusOptions): void {
+      const focusSearch: unknown = this.ngElementStrategy.getInputValue('focusSearch');
+      if (typeof focusSearch === 'function') focusSearch(options);
+      else HTMLElement.prototype.focus.call(this, options);
+    },
+    configurable: true,
+    enumerable: false,
+    writable: true,
+  });
   Object.defineProperty(TermPickerElement.prototype, 'validationReport', {
     get(this: NgElement): CetpValidationReport {
       const report = this.ngElementStrategy.getInputValue('currentValidationReport') as

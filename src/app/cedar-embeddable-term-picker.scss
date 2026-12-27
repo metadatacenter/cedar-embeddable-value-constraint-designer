@@ -1143,6 +1143,7 @@ mark {
   // the term and the annotation, so this one carries the least padding that still keeps its text
   // off the edge.
   &.attached {
+    margin-inline-start: var(--cedar-space-1);
     padding-left: var(--cedar-space-1);
     padding-right: var(--cedar-space-1);
   }

@@ -254,7 +254,7 @@ test('an ontology row shows what the query matched, or nothing but its count', a
   // here because its terms matched, and its count is the whole of the reason.
   const rows = page.locator('cedar-embeddable-term-picker .row.oneline');
   await expect(rows.filter({ hasText: 'MELO' }).locator('mark')).toHaveText('Melanoma');
-  await expect(rows.filter({ hasText: 'NCIT' })).toContainText('950 terms');
+  await expect(rows.filter({ hasText: 'NCIT' })).toContainText('950 matching terms');
   await expect(rows.filter({ hasText: 'NCIT' }).locator('mark')).toHaveCount(0);
 });
 
@@ -271,7 +271,7 @@ test('an ontology row states its count as plain muted text, not as a warning', a
     .locator('cedar-embeddable-term-picker .row.oneline')
     .filter({ hasText: 'NCIT' })
     .locator(':scope > .meta.inline');
-  await expect(count).toContainText('950 terms');
+  await expect(count).toContainText('950 matching terms');
   const drawn = await count.evaluate((element) => {
     const role = (property: string) => {
       const probe = document.createElement('span');
@@ -2280,6 +2280,47 @@ test("the table keeps its layout when a host replaces the element's classes", as
   await expect(picker).toHaveCSS('flex-direction', 'column');
 });
 
+test('the narrowing panel keeps inside a dialog, clear of Cancel and Done', async ({ page }) => {
+  const many = Array.from({ length: 30 }, (_, i) => `ONT${i}`);
+  await stubSearch(page, (body) =>
+    body.ontologyOrder === 'matches'
+      ? {
+          sources: many.map((acronym) => source(acronym, { name: `Ontology ${acronym}` })),
+          results: { ontology: results(many.map((acronym, i) => ontologyHit(acronym, 900 - i, false))) },
+        }
+      : MELANOMA,
+  );
+  await page.goto('/?mode=constraints');
+  const picker = page.locator('cedar-embeddable-term-picker');
+  await picker.locator('.picker').waitFor();
+  // The box a host puts the picker in: shorter and narrower than the window.
+  await picker.evaluate((element) => {
+    const dialog = document.createElement('div');
+    dialog.className = 'host-dialog';
+    dialog.style.cssText = 'position:fixed;inset:60px 200px;overflow:auto;display:flex;flex-direction:column';
+    element.before(dialog);
+    dialog.append(element);
+    element.style.flex = '1 1 auto';
+    element.style.minHeight = '0';
+  });
+  await search(page, 'melanoma');
+  await picker.locator('.filter-chip button').first().click();
+  const panel = picker.locator('.filter-popover');
+  await expect(panel.locator('.candidate').first()).toBeVisible();
+  const [dialog, footer, box] = [
+    (await page.locator('.host-dialog').boundingBox())!,
+    (await picker.locator('footer.actions').boundingBox())!,
+    (await panel.boundingBox())!,
+  ];
+  expect(footer.y + footer.height).toBeLessThanOrEqual(dialog.y + dialog.height + 1);
+  expect(box.y).toBeGreaterThanOrEqual(dialog.y);
+  expect(box.y + box.height).toBeLessThanOrEqual(footer.y);
+  expect(box.x).toBeGreaterThanOrEqual(dialog.x);
+  expect(box.x + box.width).toBeLessThanOrEqual(dialog.x + dialog.width);
+  // Its own buttons are in view, with the list scrolling above them.
+  await expect(panel.locator('footer .primary')).toBeInViewport({ ratio: 1 });
+});
+
 test('the narrowing panel opens on the side of its chip that has more room, and is given that room', async ({
   page,
 }) => {
@@ -2312,7 +2353,9 @@ test('the narrowing panel opens on the side of its chip that has more room, and 
         panel: { top: box.top, bottom: box.bottom },
         given: parseFloat(panel.style.getPropertyValue('--_cetp-popover-available')),
         above: chip.top - 2 * gap,
+        // The panel ends above Cancel and Done where they are in the window's lower part.
         below: innerHeight - chip.bottom - 2 * gap,
+        clear: host.shadowRoot!.querySelector('footer.actions')!.getBoundingClientRect().top - chip.bottom - 2 * gap,
         gap,
       };
     });
@@ -2323,7 +2366,7 @@ test('the narrowing panel opens on the side of its chip that has more room, and 
   const under = await placed();
   expect(under.below).toBeGreaterThan(under.above);
   expect(under.panel.top).toBeCloseTo(under.chip.bottom + under.gap, 1);
-  expect(under.given).toBeCloseTo(under.below, 1);
+  expect(under.given).toBeCloseTo(Math.min(under.below, under.clear), 1);
   await page.keyboard.press('Escape');
   await expect(panel).toHaveCount(0);
 

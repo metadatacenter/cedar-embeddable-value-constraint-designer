@@ -154,9 +154,9 @@
         "many": "{{branches}} ág {{count}} ontológiában"
       }
     },
-    "terms": {
-      "one": "{{count}} fogalom",
-      "many": "{{count}} fogalom"
+    "matchingTerms": {
+      "one": "{{count}} egyező fogalom",
+      "many": "{{count}} egyező fogalom"
     },
     "values": {
       "one": "{{count}} érték",
@@ -195,12 +195,13 @@
       "many": "Legfeljebb {{maximum}} fogalmat választhat ki. Újabb kiválasztásához távolítson el egy bejegyzést a táblázatból."
     },
     "corpusQueryTooShort": {
-      "one": "A teljes gyűjteményben való kereséshez legalább {{count}} karakter szükséges. Rövidebb kereséshez szűkítsen egy ontológiára.",
-      "many": "A teljes gyűjteményben való kereséshez legalább {{count}} karakter szükséges. Rövidebb kereséshez szűkítsen egy ontológiára."
+      "one": "Az összes ontológiában való kereséshez írjon be legalább {{count}} karaktert, vagy válasszon egy ontológiát a rövidebb kereséshez.",
+      "many": "Az összes ontológiában való kereséshez írjon be legalább {{count}} karaktert, vagy válasszon egy ontológiát a rövidebb kereséshez."
     },
     "searchFailed": "A keresés sikertelen.",
     "typeNotEnabled": "Ez a fogalomtípus nincs engedélyezve.",
     "outsideFieldVocabulary": "A mező szótárából válasszon fogalmat.",
+    "unusableAddress": "Ez a fogalom nem adható hozzá, mert az ontológiája érvénytelen webes azonosítót ad meg hozzá.",
     "alreadyInTable": "Ez a kiválasztás már szerepel a táblázatban.",
     "serverAnswered": "A terminológiai szerver {{status}} állapotkóddal válaszolt.",
     "propertySearchFailed": "A tulajdonságkeresés sikertelen.",
@@ -273,6 +274,10 @@
       "isA": "A gyökér és a leszármazottak",
       "descendantOf": "Csak a leszármazottak (a gyökér nélkül)",
       "descendantLeaf": "Csak a levélfogalmak"
+    },
+    "branchDepthBadge": {
+      "one": "{{count}} szint",
+      "many": "{{count}} szint"
     },
     "branchScopeBadge": {
       "descendantOf": "Csak leszármazottak",

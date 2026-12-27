@@ -43,14 +43,20 @@ const links = (value: unknown): boolean => {
     return false;
   }
 };
-const refs = (value: unknown, checkIri: (iri: unknown) => boolean): boolean => {
+/**
+ * The terms around another term: its ancestors, parents, children and examples. An address here only
+ * has to be text. Vocabularies publish some that are no identifier, such as
+ * ".../template-vocabulary/Respiratory System", and one of them in the path of one term refused the
+ * whole answer to "asthma". The picker shows such a term and refuses to record it.
+ */
+const refs = (value: unknown): boolean => {
   if (value === undefined) return true;
   if (!Array.isArray(value)) return false;
   for (let i = 0; i < value.length; i++) {
     const ref = value[i];
     if (
       !object(ref) ||
-      !checkIri(ref['termIri']) ||
+      !text(ref['termIri']) ||
       (ref['termLabel'] !== undefined && !text(ref['termLabel'])) ||
       !links(ref['links'])
     )
@@ -76,7 +82,8 @@ function iriChecker(): (value: unknown) => boolean {
  *
  * A result kind the picker does not know is left out rather than refused. A server that adds a kind
  * still answers the kinds the picker shows, and refusing the whole answer would turn every search
- * into an error. A known kind that is malformed still refuses the answer.
+ * into an error. A known kind that is malformed still refuses the answer. A term whose own address
+ * is text but no identifier is left out, since it cannot be recorded and the others can.
  */
 export function readSearchResponse(value: unknown): SearchResponse | null {
   if (!object(value) || !object(value['results'])) return null;
@@ -84,11 +91,23 @@ export function readSearchResponse(value: unknown): SearchResponse | null {
   const results: RecordValue = {};
   for (const kind of TAB_ORDER) {
     if (Object.hasOwn(rawResults, kind)) {
-      results[kind] = withPage(rawResults[kind]);
+      results[kind] = withPage(withRecordableTerms(rawResults[kind], kind));
     }
   }
   const response = { ...value, results };
   return validSearchResponse(response) ? response : null;
+}
+
+/**
+ * A kind's block without the terms no constraint could name, saying how many it was sent. The
+ * picker reads a page shorter than its size as the last one, so it needs the number received.
+ */
+function withRecordableTerms(block: unknown, kind: SearchKind): unknown {
+  if (kind === 'ontology' || !object(block) || !Array.isArray(block['collection'])) return block;
+  const address = kind === 'class' || kind === 'property' ? 'termIri' : 'termBaseIri';
+  const received = block['collection'];
+  const collection = received.filter((hit) => !object(hit) || !text(hit[address]) || validIri(hit[address]));
+  return collection.length === received.length ? block : { ...block, collection, receivedCount: received.length };
 }
 
 /**
@@ -160,10 +179,10 @@ export function validSearchResponse(value: unknown): value is SearchResponse {
       )
         return false;
       if (
-        !refs(hit['path'], checkIri) ||
-        !refs(hit['parents'], checkIri) ||
-        !refs(hit['examples'], checkIri) ||
-        !refs(hit['matchedTerms'], checkIri) ||
+        !refs(hit['path']) ||
+        !refs(hit['parents']) ||
+        !refs(hit['examples']) ||
+        !refs(hit['matchedTerms']) ||
         !absentOr(hit['imported'], 'boolean')
       )
         return false;
@@ -205,7 +224,6 @@ export function validSearchResponse(value: unknown): value is SearchResponse {
 }
 
 export function validHierarchy(value: unknown, acronym: string, iri: string): value is Hierarchy {
-  const checkIri = iriChecker();
   return (
     object(value) &&
     value['sourceAcronym'] === acronym &&
@@ -213,8 +231,8 @@ export function validHierarchy(value: unknown, acronym: string, iri: string): va
     text(value['termLabel']) &&
     count(value['totalCount']) &&
     links(value['links']) &&
-    refs(value['path'], checkIri) &&
-    refs(value['children'], checkIri)
+    refs(value['path']) &&
+    refs(value['children'])
   );
 }
 
@@ -238,7 +256,7 @@ const propertyKind = (value: unknown) => value === 'object' || value === 'dataty
 const textOrNull = (value: unknown) => value === undefined || value === null || text(value);
 const property = (value: unknown): value is RecordValue =>
   object(value) &&
-  validIri(value['iri']) &&
+  text(value['iri']) &&
   propertyKind(value['kind']) &&
   text(value['label']) &&
   typeof value['obsolete'] === 'boolean';

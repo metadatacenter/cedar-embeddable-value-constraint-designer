@@ -12,8 +12,8 @@ import {
  * What the picker accepts from `POST /search` and `GET /search/hierarchy`.
  *
  * Each kind of hit is held to the fields a row and a constraint read from it. An answer with one
- * malformed hit of a kind the picker shows is refused whole, and a kind the picker does not know is
- * left out.
+ * malformed hit of a kind the picker shows is refused whole. A kind the picker does not know, and a
+ * term whose address is no identifier, are left out.
  */
 const base = { sourceSystem: 'bioportal', sourceAcronym: 'DOID' };
 const hits = {
@@ -62,12 +62,34 @@ describe('a search answer', () => {
     expect(validSearchResponse(envelope('ontology', { ...hits.ontology, termIri: 'not read' }))).toBe(true);
   });
 
-  it.each(['path', 'examples', 'matchedTerms'])('holds every reference in %s to a term IRI and a text label', (key) => {
+  it.each([
+    ['class', 'termIri'],
+    ['property', 'termIri'],
+    ['branch', 'termBaseIri'],
+    ['valueSet', 'termBaseIri'],
+  ] as const)('leaves out a %s whose %s is no identifier, and says how many were sent', (kind, address) => {
+    const unusable = { ...hits[kind], [address]: 'http://example.org/Respiratory System' };
+    const answer = envelope(kind, hits[kind]);
+    const read = (collection: unknown[]) =>
+      readSearchResponse({ ...answer, results: { [kind]: { totalCount: 2, countCapped: false, collection } } });
+    expect(read([unusable, hits[kind]])?.results[kind]).toMatchObject({
+      totalCount: 2,
+      collection: [hits[kind]],
+      receivedCount: 2,
+    });
+    expect(read([hits[kind]])?.results[kind]).not.toHaveProperty('receivedCount');
+    // An address that is not text at all is a malformed answer.
+    expect(read([{ ...hits[kind], [address]: 7 }, hits[kind]])).toBeNull();
+  });
+
+  it.each(['path', 'examples', 'matchedTerms'])('holds every reference in %s to a text address and label', (key) => {
     const valid = (refs: unknown) => validSearchResponse(envelope('class', { ...hits.class, [key]: refs }));
     expect(valid([{ termIri: 'urn:a' }, { termIri: 'urn:b', termLabel: 'b' }])).toBe(true);
     expect(valid([])).toBe(true);
     expect(valid({ termIri: 'urn:a' })).toBe(false);
-    expect(valid([{ termIri: 'bare' }])).toBe(false);
+    // An ancestor's address is shown, never recorded, so one that is no identifier refuses nothing.
+    expect(valid([{ termIri: 'http://example.org/Respiratory System', termLabel: 'Respiratory System' }])).toBe(true);
+    expect(valid([{ termLabel: 'a' }])).toBe(false);
     expect(valid([{ termIri: 'urn:a', termLabel: 1 }])).toBe(false);
     expect(valid(['urn:a'])).toBe(false);
   });
@@ -270,7 +292,7 @@ describe('a property answer', () => {
 
   it('holds each property to the fields its row shows, and to the source it came from', () => {
     for (const change of [
-      { iri: 'bare' },
+      { iri: 7 },
       { label: undefined },
       { obsolete: 'no' },
       { obsolete: undefined },
@@ -339,7 +361,8 @@ describe('a hierarchy answer', () => {
     expect(valid({ ...tree, termLabel: undefined })).toBe(false);
     expect(valid({ ...tree, totalCount: -1 })).toBe(false);
     expect(valid({ ...tree, totalCount: undefined })).toBe(false);
-    expect(valid({ ...tree, path: [{ termIri: 'bare' }] })).toBe(false);
+    expect(valid({ ...tree, path: [{ termIri: 'http://example.org/Respiratory System' }] })).toBe(true);
+    expect(valid({ ...tree, path: [{ termIri: 7 }] })).toBe(false);
     expect(valid({ ...tree, children: [{ termIri: 'urn:child', termLabel: false }] })).toBe(false);
   });
 });

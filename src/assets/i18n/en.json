@@ -154,9 +154,9 @@
         "many": "{{branches}} branches in {{count}} ontologies"
       }
     },
-    "terms": {
-      "one": "{{count}} term",
-      "many": "{{count}} terms"
+    "matchingTerms": {
+      "one": "{{count}} matching term",
+      "many": "{{count}} matching terms"
     },
     "values": {
       "one": "{{count}} value",
@@ -195,12 +195,13 @@
       "many": "You can select at most {{maximum}} terms. Remove an entry from the table to select another."
     },
     "corpusQueryTooShort": {
-      "one": "A corpus-wide search needs at least {{count}} character. Narrow to an ontology to search it with fewer.",
-      "many": "A corpus-wide search needs at least {{count}} characters. Narrow to an ontology to search it with fewer."
+      "one": "Type at least {{count}} character to search all ontologies, or choose an ontology to search it with fewer.",
+      "many": "Type at least {{count}} characters to search all ontologies, or choose an ontology to search it with fewer."
     },
     "searchFailed": "The search failed.",
     "typeNotEnabled": "This term type is not enabled.",
     "outsideFieldVocabulary": "Choose a term from the field vocabulary.",
+    "unusableAddress": "This term cannot be added, because its ontology gives it an address that is not a valid web identifier.",
     "alreadyInTable": "This selection is already in the table.",
     "serverAnswered": "The terminology server answered {{status}}.",
     "propertySearchFailed": "Property search failed.",
@@ -273,6 +274,10 @@
       "isA": "Include root and descendants",
       "descendantOf": "Descendants only (exclude root)",
       "descendantLeaf": "Leaf terms only"
+    },
+    "branchDepthBadge": {
+      "one": "{{count}} level",
+      "many": "{{count}} levels"
     },
     "branchScopeBadge": {
       "descendantOf": "Descendants only",

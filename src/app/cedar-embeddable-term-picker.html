@@ -389,6 +389,7 @@
         >{{ (tableMode() ? 'bar.findConstraints' : 'bar.findTerms') | translate }}</span
       >
       <input
+        #searchBox
         spellcheck="false"
         autocomplete="off"
         autocorrect="off"
@@ -398,6 +399,7 @@
         [placeholder]="(tableMode() ? 'bar.placeholderConstraints' : selectionMode() === 'term' ? 'bar.placeholderDefaultTerm' : 'bar.placeholderTerms') | translate"
         [value]="text()"
         (input)="onInput($event)"
+        (keydown.enter)="askAgain($event)"
       />
     </label>
     @if (tableMode()) {

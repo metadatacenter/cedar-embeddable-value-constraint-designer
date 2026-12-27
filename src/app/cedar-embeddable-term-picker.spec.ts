@@ -690,7 +690,7 @@ describe('CedarEmbeddableTermPicker', () => {
     await fixture.whenStable();
     const rows = fixture.componentInstance['ontologyRows']();
     expect(rows.map((r) => [r.hit.sourceAcronym, r.countText])).toEqual([
-      ['DOID', '1,579 terms'],
+      ['DOID', '1,579 matching terms'],
       ['EMPTY', 'no terms match'],
       ['PINNED', ''],
     ]);
@@ -1580,7 +1580,7 @@ describe('CedarEmbeddableTermPicker', () => {
     picker['choose'](term);
     expect(picker['draft']().constraints).toHaveLength(2);
     expect(picker['draft']().constraints[1]).toMatchObject({ ontologyId: 'BERO' });
-    picker['pinned'].set(new Map([['NCIT', { id: 'another-release' }]]));
+    picker['setPins'](new Map([['NCIT', { id: 'another-release' }]]));
     // A pinned term must first be verified in that release.
     picker['hierarchies'].set(
       new Map([
@@ -2097,14 +2097,19 @@ describe('CedarEmbeddableTermPicker', () => {
     const input = table.querySelector('.exclusion-add input') as HTMLInputElement;
     const addBtn = table.querySelector('.exclusion-add button') as HTMLButtonElement;
 
-    input.value = 'not-an-iri';
+    const type = (value: string) => {
+      input.value = value;
+      input.dispatchEvent(new Event('input'));
+    };
+    type('not-an-iri');
     addBtn.click();
     fixture.detectChanges();
     expect(table.querySelector('.exclusion-error')?.textContent).toContain('valid absolute');
 
-    input.value = 'https://example.org/term/excluded';
+    type('https://example.org/term/excluded');
     addBtn.click();
     fixture.detectChanges();
+    expect(input.value).toBe('');
     expect(table.querySelector('.exclusion-error')).toBeNull();
     expect(table.querySelectorAll('.exclusion-chip')).toHaveLength(1);
     expect(fixture.componentInstance['draft']().constraints[0]).toMatchObject({
@@ -2117,6 +2122,77 @@ describe('CedarEmbeddableTermPicker', () => {
     expect(
       (fixture.componentInstance['draft']().constraints[0] as { exclusions?: string[] }).exclusions,
     ).toBeUndefined();
+  });
+
+  describe('an exclusion typed and not added', () => {
+    const open = () => {
+      const fixture = createPicker();
+      const done = vi.fn();
+      fixture.componentInstance.constraintsSelected.subscribe(done);
+      fixture.componentRef.setInput('constraintSet', {
+        constraints: [
+          {
+            sourceType: 'ontology',
+            ontologyId: 'DOID',
+            ontologyName: 'Human Disease Ontology',
+            sourceSystem: 'bioportal',
+            exclusions: ['https://example.org/term/first'],
+          },
+        ],
+        actions: [],
+      });
+      fixture.detectChanges();
+      const root = fixture.nativeElement.shadowRoot as ShadowRoot;
+      const toggle = () => {
+        root.querySelector<HTMLButtonElement>('cetp-constraint-table button.constraint-toggle')!.click();
+        fixture.detectChanges();
+      };
+      const box = () => root.querySelector<HTMLInputElement>('.exclusion-add input');
+      const type = (value: string) => {
+        box()!.value = value;
+        box()!.dispatchEvent(new Event('input'));
+        fixture.detectChanges();
+      };
+      const finish = () => {
+        fixture.componentInstance['applyConstraints']();
+        fixture.detectChanges();
+      };
+      toggle();
+      return { fixture, root, done, toggle, box, type, finish };
+    };
+
+    it('is added when the author finishes, even with its row closed', () => {
+      const { fixture, done, toggle, box, type, finish } = open();
+      expect(fixture.componentInstance['hasUnappliedEdits']()).toBe(false);
+      type('https://example.org/term/second');
+      expect(fixture.componentInstance['hasUnappliedEdits']()).toBe(true);
+      toggle();
+      expect(box()).toBeNull();
+      finish();
+      expect(done).toHaveBeenCalledTimes(1);
+      expect(done.mock.calls[0]![0].constraints[0].exclusions).toEqual([
+        'https://example.org/term/first',
+        'https://example.org/term/second',
+      ]);
+    });
+
+    it('opens its row on the reason when it cannot be added, and nothing is sent', () => {
+      const { root, done, toggle, box, type, finish } = open();
+      type('asthma');
+      toggle();
+      finish();
+      expect(done).not.toHaveBeenCalled();
+      expect(box()?.value).toBe('asthma');
+      expect(root.querySelector('.exclusion-error')?.textContent).toContain('valid absolute');
+    });
+
+    it('is let go when the row excludes it already', () => {
+      const { done, box, type, finish } = open();
+      type('https://example.org/term/first');
+      finish();
+      expect(done.mock.calls[0]![0].constraints[0].exclusions).toEqual(['https://example.org/term/first']);
+      expect(box()?.value).toBe('');
+    });
   });
 
   it('suppresses searches, closes narrowing, and leaves Escape uncancelled in read-only mode', async () => {
@@ -2219,14 +2295,14 @@ describe('CedarEmbeddableTermPicker', () => {
       position: 1,
       setSize: 1,
     };
-    picker['pinned'].set(new Map([['DOID', { id: 'rev-1' }]]));
+    picker['setPins'](new Map([['DOID', { id: 'rev-1' }]]));
     vi.spyOn(picker as unknown as { readHierarchy(h: unknown): Promise<void> }, 'readHierarchy').mockImplementation(
       () => new Promise<void>((resolve) => (finishHierarchy = resolve)),
     );
 
     picker['chooseNode'](hit, row);
     // Unpin while the pinned-release verification is in flight.
-    picker['pinned'].set(new Map());
+    picker['setPins'](new Map());
     finishHierarchy();
     await Promise.resolve();
     await Promise.resolve();
@@ -2355,6 +2431,104 @@ describe('CedarEmbeddableTermPicker', () => {
     const iriCell = (fixture.nativeElement.shadowRoot as ShadowRoot).querySelector('.selection-detail dd.iri');
     expect(iriCell?.textContent?.trim()).toBe('http://purl.obolibrary.org/obo/doid.owl');
     expect(iriCell?.getAttribute('title')).toBe('http://purl.obolibrary.org/obo/doid.owl');
+  });
+
+  describe('asking a failed search again', () => {
+    const failing = async (query: string) => {
+      const fixture = createPicker();
+      const search = vi.spyOn(client, 'search').mockRejectedValue(new Error('refused'));
+      fixture.componentRef.setInput('query', query);
+      await fixture.whenStable();
+      await settle();
+      await fixture.whenStable();
+      search.mockRestore();
+      const box = shadow(fixture).querySelector<HTMLInputElement>('.search input[type=search]')!;
+      const enter = (init: KeyboardEventInit = {}) => {
+        box.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true, ...init }));
+        return fixture.whenStable();
+      };
+      const notice = () => shadow(fixture).querySelector('.notice')?.textContent ?? '';
+      return { fixture, enter, notice };
+    };
+
+    it('happens on Enter in the search box, with the text as it is', async () => {
+      const { enter, notice } = await failing('melanoma');
+      expect(notice()).toContain('refused');
+      client.lastQuery = null;
+      await enter({ isComposing: true });
+      expect(client.lastQuery).toBeNull();
+      await enter();
+      await settle();
+      expect((client.lastQuery as SearchQuery | null)?.query).toBe('melanoma');
+      expect(notice()).not.toContain('refused');
+      // An answer on screen is not asked for again.
+      client.lastQuery = null;
+      await enter();
+      expect(client.lastQuery).toBeNull();
+    });
+
+    it('does not send a text too short to search every ontology', async () => {
+      const { enter, notice } = await failing('me');
+      await vi.waitFor(() => expect(notice()).not.toBe(''), { timeout: 3000 });
+      expect(notice()).toContain('Type at least 3 characters to search all ontologies');
+      client.lastQuery = null;
+      await enter();
+      expect(client.lastQuery).toBeNull();
+      expect(notice()).toContain('Type at least 3 characters');
+    });
+  });
+
+  describe('an obsolete term added at an older release', () => {
+    const release = 'rev-1';
+    const add = async (record: Partial<ClassHit> | null) => {
+      const fixture = createPicker();
+      const picker = fixture.componentInstance;
+      fixture.componentRef.setInput('selectionMode', 'constraints');
+      await picker['run']('melanoma');
+      const hit = { ...(at(client.response.results.class!.collection, 1) as ClassHit), obsolete: true };
+      const search = vi.spyOn(client, 'search').mockImplementation((query) =>
+        record === null
+          ? Promise.reject(new Error('refused'))
+          : Promise.resolve({
+              query: query.query,
+              sources: [{ ...at(client.response.sources, 1), version: { id: release } }],
+              results: { class: { ...client.response.results.class!, collection: [{ ...hit, ...record }] } },
+            }),
+      );
+      picker['setPins'](new Map([['DOID', { id: release }]]));
+      // The release holds the term, which is what the tree read before a pinned term can be added says.
+      vi.spyOn(picker as unknown as { unrecordable(): null }, 'unrecordable').mockReturnValue(null);
+      picker['choose'](hit);
+      await new Promise((resolve) => setTimeout(resolve));
+      fixture.detectChanges();
+      return { search, hit, warning: () => shadow(fixture).querySelector('.obsolete-warning')?.textContent ?? null };
+    };
+
+    it('is warned about where that release calls it obsolete too', async () => {
+      const { search, hit, warning } = await add({ obsolete: true });
+      expect(at(search.mock.calls, 0)[0]).toMatchObject({
+        query: hit.termIri,
+        sources: [{ sourceAcronym: 'DOID', version: { id: release } }],
+      });
+      expect(warning()).toContain('melanoma');
+    });
+
+    it.each([
+      ['was live there', { obsolete: false }],
+      ['cannot be read there', null],
+    ])('is not warned about when it %s', async (_when, record) => {
+      expect((await add(record)).warning()).toBeNull();
+    });
+  });
+
+  it('says why a term whose address is not a web identifier cannot be added', () => {
+    const picker = createPicker().componentInstance;
+    const hit = at(client.response.results.class!.collection, 0) as ClassHit;
+    expect(picker['unrecordable'](hit)).toBeNull();
+    const reason = picker['unrecordable']({ ...hit, termIri: 'http://example.org/Respiratory System' });
+    expect(reason && picker['localizer'].say(reason)).toBe(
+      'This term cannot be added, because its ontology gives it an address that is not a valid web identifier.',
+    );
   });
 });
 

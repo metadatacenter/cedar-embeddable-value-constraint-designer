@@ -53,6 +53,34 @@ function action(term: string): object {
   return { action: 'delete', termUri: `urn:${term}`, sourceUri: 'urn:ncit', source: 'NCIT', type: 'OntologyClass' };
 }
 
+test("the element's focus goes to its search box, even before the picker has drawn", async ({ page }) => {
+  await openConstraints(page, { constraints: [], actions: [] });
+  const box = picker(page).locator('.search input[type=search]');
+  await picker(page).evaluate((element) => (element as HTMLElement).focus());
+  expect(await focused(box)).toBe(true);
+
+  await picker(page).evaluate((element) => {
+    const fresh = document.createElement('cedar-embeddable-term-picker');
+    element.replaceWith(fresh);
+    fresh.focus();
+  });
+  await expect(box).toBeVisible();
+  await expect.poll(() => focused(box)).toBe(true);
+});
+
+test('Enter asks a failed search again and leaves focus in the box', async ({ page }) => {
+  await openConstraints(page, { constraints: [], actions: [] });
+  await page.route('**/search', (route) => route.fulfill({ status: 503, json: { message: 'out for a moment' } }));
+  await picker(page).locator('.search input[type=search]').fill('melanoma');
+  await expect(picker(page).locator('.notice')).toBeVisible();
+  await page.unroute('**/search');
+  await stubSearch(page, () => ANSWER);
+  await page.keyboard.press('Enter');
+  await expect(picker(page).locator('.results')).toContainText('Melanoma');
+  await expect(picker(page).locator('.notice')).toHaveCount(0);
+  expect(await focused(picker(page).locator('.search input[type=search]'))).toBe(true);
+});
+
 test('clearing the narrowing chip leaves focus on the chip', async ({ page }) => {
   await stubSearch(page, () => ANSWER);
   await page.goto('/?mode=constraints');

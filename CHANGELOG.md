@@ -2,13 +2,26 @@
 
 ## [Unreleased]
 
+### Added
+
+- `focus()` on the term picker moves the keyboard to its search box. A host that opens the picker in a dialog can call it as the dialog opens.
+- Enter in the term picker's search box repeats a search that failed.
+
 ### Changed
 
+- A closed branch row shows a depth limit, such as `2 levels`.
+- An ontology row's count reads `38 matching terms`. It read `38 terms`, which looked like the ontology's size.
 - An annotation's property must be an absolute IRI, such as `https://example.org/property`. The designer reports any other property at its input and does not save it, and it does not open an artifact that holds one.
 - A value constraint with annotations states `"_annotations": "@nest"` in its `@context`. `validateArtifact` refuses an annotated artifact without that term. It reports the problem at `/@context/_annotations`, which `revealValidationFinding` opens on the Annotations tab.
 
 ### Fixed
 
+- One result whose address is not a valid IRI no longer makes the whole search fail. The picker leaves that result out.
+- A release chosen for one term no longer applies to terms chosen from other results.
+- An exclusion typed and not yet added is kept when the author presses Done.
+- The picker warns about an obsolete term added at an older release.
+- The details of a whole ontology show its release and effective date after the constraint is reopened.
+- The ontology filter stays inside the dialog that holds the picker, above Cancel and Done.
 - An answer that a list defines itself no longer reads as `LOCAL · BioPortal · latest`. The constraint table, the excluded terms, the term picker and the preview show `caDSR` for a caDSR permissible value and `Defined in this list` for any other such answer.
 - Shared `--cedar-*` tokens set on an ancestor of the designer now reach it. The element declared the tokens itself and hid the page's values.
 

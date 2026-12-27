@@ -194,7 +194,7 @@ describe('picker selection and browsing', () => {
 
     it('reads no tree for an ontology row, even one stepped to another release', () => {
       const { picker } = setup();
-      picker['pinned'].set(new Map([['DOID', { id: 'older' }]]));
+      picker['setPins'](new Map([['DOID', { id: 'older' }]]));
       picker['mark'](ontology);
       expect(picker['isMarked'](ontology)).toBe(true);
       expect(client.hierarchy).not.toHaveBeenCalled();
@@ -257,7 +257,7 @@ describe('picker selection and browsing', () => {
     it('keys each node by source, IRI and the release it is read at', () => {
       const { picker } = setup();
       expect(picker['nodeKey']('DOID', 'urn:x')).toBe('DOID\u0000urn:x\u0000');
-      picker['pinned'].set(new Map([['DOID', { id: 'old' }]]));
+      picker['setPins'](new Map([['DOID', { id: 'old' }]]));
       expect(picker['nodeKey']('DOID', 'urn:x')).toBe('DOID\u0000urn:x\u0000old');
     });
 
@@ -817,7 +817,7 @@ describe('picker selection and browsing', () => {
     it('adds a chosen term with the release the author pinned, and refuses one already in the table', async () => {
       const { picker } = setup();
       await picker['run']('melanoma');
-      picker['pinned'].set(new Map([['DOID', { id: 'older', effectiveDate: '2023-01-01' }]]));
+      picker['setPins'](new Map([['DOID', { id: 'older', effectiveDate: '2023-01-01' }]]));
       picker['hierarchies'].set(
         new Map([
           [`${picker['keyOf'](melanoma)}\u0000older`, { kind: 'found', hierarchy: tree(melanoma.termIri, 'm') }],
@@ -857,7 +857,7 @@ describe('picker selection and browsing', () => {
       one['choose'](ontology);
       expect(emitted).toHaveBeenLastCalledWith(ontology);
       expect(emitted.mock.lastCall?.[0]).not.toHaveProperty('version');
-      one['pinned'].set(new Map([['DOID', { id: 'older' }]]));
+      one['setPins'](new Map([['DOID', { id: 'older' }]]));
       one['choose'](ontology);
       expect(emitted).toHaveBeenLastCalledWith({ ...ontology, version: { id: 'older' } });
 
@@ -866,7 +866,7 @@ describe('picker selection and browsing', () => {
         sources: [{ sourceAcronym: 'DOID', version: { id: 'field-release' } }],
       }).picker;
       fixed.selected.subscribe(emitted);
-      fixed['pinned'].set(new Map([['DOID', { id: 'older' }]]));
+      fixed['setPins'](new Map([['DOID', { id: 'older' }]]));
       fixed['choose'](ontology);
       expect(emitted).toHaveBeenLastCalledWith({ ...ontology, version: { id: 'field-release' } });
 
@@ -1028,7 +1028,7 @@ describe('picker selection and browsing', () => {
 
     it('holds a pinned value set whose release check could not be read as unchecked', async () => {
       const { picker } = setup();
-      picker['pinned'].set(new Map([['CEDARVS', { id: 'old' }]]));
+      picker['setPins'](new Map([['CEDARVS', { id: 'old' }]]));
       client.hierarchy.mockRejectedValueOnce(new Error('offline'));
       await picker['readValueSet'](values);
       expect(picker['unrecordable'](values)).toBe('offline');
@@ -1305,7 +1305,7 @@ describe('picker selection and browsing', () => {
       two['scopeIndex'].set(1);
       expect(two['unrecordable'](melanoma)).toBeNull();
       const open = setup().picker;
-      open['pinned'].set(
+      open['setPins'](
         new Map([
           ['DOID', { id: 'old' }],
           ['RO', { id: 'old' }],
@@ -1346,7 +1346,7 @@ describe('picker selection and browsing', () => {
       const opening = picker['openNode']('DOID', 'urn:anc');
       expect(picker['openNodes']().has(key)).toBe(true);
       // Step to another release before the read returns, superseding the operation.
-      picker['pinned'].set(new Map([['DOID', { id: 'older' }]]));
+      picker['setPins'](new Map([['DOID', { id: 'older' }]]));
       finish({ kind: 'found', hierarchy: nodeTree });
       await opening;
       expect(picker['openNodes']().has(key)).toBe(false);
@@ -1413,7 +1413,7 @@ describe('picker selection and browsing', () => {
     it('re-announces a cached absent release refusal when re-marking the row', async () => {
       const { picker } = setup();
       await vi.advanceTimersByTimeAsync(1000);
-      picker['pinned'].set(new Map([['DOID', { id: 'older' }]]));
+      picker['setPins'](new Map([['DOID', { id: 'older' }]]));
       client.hierarchy.mockResolvedValueOnce({ kind: 'absent', reason: { key: 'errors.termAbsent' } });
       picker['mark'](melanoma);
       await vi.waitFor(() => expect(picker['announcement']().length).toBeGreaterThan(0));

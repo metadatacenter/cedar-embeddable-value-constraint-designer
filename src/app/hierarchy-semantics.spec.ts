@@ -87,6 +87,8 @@ describe('hierarchy semantics and the inactive-term policy in the constraint tab
     table.querySelectorAll<HTMLButtonElement>('button.constraint-toggle').forEach((toggle) => toggle.click());
     fixture.detectChanges();
     await fixture.whenStable();
+    // The metadata reads answer in later microtasks than the one that settles the fixture.
+    await new Promise((resolve) => setTimeout(resolve));
     fixture.detectChanges();
   }
 
@@ -117,6 +119,39 @@ describe('hierarchy semantics and the inactive-term policy in the constraint tab
       ]);
       expect(table.textContent).not.toMatch(/LOCAL|BioPortal|latest/);
     }
+  });
+
+  it('gives the release of a whole ontology in its details, as it does for a term', async () => {
+    vi.spyOn(client, 'search').mockImplementation((query) =>
+      Promise.resolve({
+        query: query.query,
+        sources: [
+          {
+            sourceSystem: 'bioportal',
+            sourceAcronym: 'DOID',
+            served: 'local',
+            pinnable: true,
+            version: { id: 'rev-9', declaredVersion: '2026-11', effectiveDate: '2026-11-30T00:00:00Z' },
+          },
+        ],
+        results: {},
+      }),
+    );
+    const { fixture, table: tableOf } = createPicker({
+      constraints: [
+        {
+          sourceType: 'ontology',
+          ontologyId: 'DOID',
+          ontologyName: 'Human Disease Ontology',
+          sourceSystem: 'bioportal',
+        },
+      ],
+      actions: [],
+    });
+    await expandAll(fixture, tableOf());
+    const details = tableOf().querySelector('.constraint-details dl')?.textContent?.replace(/\s+/g, ' ');
+    expect(details).toContain('latest · 2026-11');
+    expect(details).toContain('2026-11-30');
   });
 
   describe('branch scope', () => {
@@ -161,6 +196,16 @@ describe('hierarchy semantics and the inactive-term policy in the constraint tab
       fixture.detectChanges();
       expect('operator' in at(draft().constraints, 0)).toBe(false);
       expect(table.querySelector('.constraint-scope')).toBeNull();
+    });
+
+    it('says how deep a limited branch goes in the collapsed row, beside its operator', () => {
+      const badges = (set: { searchDepth: number; operator?: 'descendant-of' }) => {
+        const { table } = createPicker({ constraints: [{ ...branch, ...set }], actions: [] });
+        return [...table().querySelectorAll('.constraint-scope')].map((badge) => badge.textContent?.trim());
+      };
+      expect(badges({ searchDepth: 0 })).toEqual([]);
+      expect(badges({ searchDepth: 1 })).toEqual(['1 level']);
+      expect(badges({ searchDepth: 3, operator: 'descendant-of' })).toEqual(['Descendants only', '3 levels']);
     });
 
     it('states the operator as text in the read-only table', async () => {

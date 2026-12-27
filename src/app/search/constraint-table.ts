@@ -254,6 +254,13 @@ export class ConstraintTableComponent {
     return key === null ? null : this.localizer.t(key);
   }
 
+  /** How deep a branch goes, as its collapsed row says it, or null for a branch that takes every level. */
+  protected depthBadge(c: ControlledTermConfig): string | null {
+    const depth = c.sourceType === 'ontology-branch' ? c.searchDepth : undefined;
+    if (depth === undefined || !Number.isSafeInteger(depth) || depth < 1) return null;
+    return this.localizer.plural('table.branchDepthBadge', depth);
+  }
+
   protected changeOperator(index: number, event: Event): void {
     if (this.readOnly()) return;
     const value = (event.target as HTMLSelectElement).value;
@@ -275,6 +282,18 @@ export class ConstraintTableComponent {
     source: () => this.endpoint() ?? null,
     computation: () => new Set(),
   });
+
+  /**
+   * Whether a row that names no term has to ask which release its source is at. A row whose release
+   * the last answer named, or that pins one with its date, has it already.
+   */
+  protected releaseWanted(c: ControlledTermConfig, index: number): boolean {
+    return (
+      (c.sourceType === 'ontology' || c.sourceType === 'value-set') &&
+      !isUnversioned(c.sourceSystem) &&
+      !(this.versions()[index]?.effectiveDate ?? c.version?.effectiveDate)
+    );
+  }
 
   protected noteResolved(c: ControlledTermConfig, index: number, hit: ClassHit): void {
     if (hit.obsolete !== true) return;
@@ -347,23 +366,76 @@ export class ConstraintTableComponent {
     return [];
   }
 
-  protected addExclusion(index: number, key: number, inputEl: HTMLInputElement): void {
-    if (this.readOnly()) return;
-    const raw = inputEl.value.trim();
+  /** The address typed in each row's exclusion box and not yet added, by row. It outlives the row's details closing. */
+  private readonly typedExclusions = signal<ReadonlyMap<number, string>>(new Map());
+
+  protected typedExclusion(key: number): string {
+    return this.typedExclusions().get(key) ?? '';
+  }
+
+  protected typeExclusion(key: number, event: Event): void {
+    this.setTypedExclusion(key, (event.target as HTMLInputElement).value);
+    this.clearExclusionError(key);
+  }
+
+  private setTypedExclusion(key: number, value: string): void {
+    this.typedExclusions.update((typed) => {
+      const next = new Map(typed);
+      if (value === '') next.delete(key);
+      else next.set(key, value);
+      return next;
+    });
+  }
+
+  /** Whether a row holds an address that was typed and not added, which leaving would lose. */
+  readonly hasTypedExclusions = computed(() =>
+    this.keyedRows().some((entry) => this.typedExclusion(entry.key).trim() !== ''),
+  );
+
+  /**
+   * Adds every address still in a box, as its Add button would, and says whether all of them went on.
+   *
+   * One that cannot be added opens its row on the reason. One the row already excludes asks for
+   * nothing, so it is let go.
+   */
+  addTypedExclusions(): boolean {
+    let refused: number | null = null;
+    for (const [index, { row, key }] of this.keyedRows().entries()) {
+      const typed = this.typedExclusion(key).trim();
+      if (typed === '') continue;
+      if (this.exclusionsOf(row).includes(typed)) this.setTypedExclusion(key, '');
+      else if (!this.addExclusion(index, key)) refused ??= key;
+    }
+    if (refused === null) return true;
+    const key = refused;
+    if (!this.expandedRows().has(key)) this.toggleDetails(key);
+    this.focusAfterRender(() =>
+      this.host.nativeElement.querySelector<HTMLInputElement>(
+        `#constraint-details-${this.tableId}-${key} .exclusion-add input`,
+      ),
+    );
+    return false;
+  }
+
+  /** Adds the address in a row's exclusion box, saying whether it could. */
+  protected addExclusion(index: number, key: number): boolean {
+    if (this.readOnly()) return false;
+    const raw = this.typedExclusion(key).trim();
     if (!validIri(raw)) {
       this.setExclusionError(key, 'table.exclusionInvalid');
-      return;
+      return false;
     }
     const row = this.set().constraints[index];
-    if (!row || (row.sourceType !== 'ontology' && row.sourceType !== 'value-set')) return;
+    if (!row || (row.sourceType !== 'ontology' && row.sourceType !== 'value-set')) return false;
     const current = this.exclusionsOf(row);
     if (current.includes(raw)) {
       this.setExclusionError(key, 'table.exclusionDuplicate');
-      return;
+      return false;
     }
     this.setExclusionError(key, null);
-    inputEl.value = '';
+    this.setTypedExclusion(key, '');
     this.exclusionsChanged.emit({ index, exclusions: [...current, raw] });
+    return true;
   }
 
   protected removeExclusion(index: number, key: number, iri: string): void {

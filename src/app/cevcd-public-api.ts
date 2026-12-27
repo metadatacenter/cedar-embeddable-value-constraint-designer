@@ -403,6 +403,8 @@ export interface CetpDiagnostic {
  * without sending requests to the host page's origin (pass `"/"` to target a same-origin proxy).
  */
 export interface CedarEmbeddableTermPickerElement extends HTMLElement {
+  /** Focuses the search box. A host that opens the picker in a dialog calls it as the dialog opens. */
+  focus(options?: FocusOptions): void;
   query: string;
   /**
    * The language of every string the picker shows, `en` unless set. Also settable as the
