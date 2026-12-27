@@ -990,8 +990,6 @@ describe('draft validation at the host boundary', () => {
       expect(validateValueConstraintArtifact(json)).toMatchObject({ canSave: true, findings: [] });
       for (const read of bothRoundTrips(draft)) {
         expect(read.annotations).toEqual(annotations);
-        // The term belongs to the annotations and is not one of the author's prefixes.
-        expect(read.prefixes).toEqual({});
         expect(valueConstraintToJson(read)).toEqual(json);
         const cleared = valueConstraintToJson({ ...read, annotations: [] });
         expect(cleared).not.toHaveProperty('_annotations');
@@ -1094,12 +1092,11 @@ describe('draft validation at the host boundary', () => {
     expect(referenceError({ id: ' ' + TUMOURS + ' ', version: ' 1.0.0 ' }, SELF)).toBeNull();
   });
 
-  it('preserves pins, prefixes, annotations and links when the host supplies JSON text', () => {
+  it('preserves pins, annotations and links when the host supplies JSON text', () => {
     const version = { id: 'a'.repeat(64), effectiveDate: '2026-06-01', declaredVersion: 'release-6' };
     const links = { landingPage: 'https://example.org/doid' };
     const draft = composedDraft({
       controlledTermSet: { constraints: [{ ...doid, version, links }], actions: [] },
-      prefixes: { example: 'https://example.org/' },
       annotations: [
         { name: 'https://example.org/ref', kind: 'iri', value: ROOT },
         { name: 'https://example.org/note', kind: 'literal', value: 'Note' },
@@ -1108,9 +1105,6 @@ describe('draft validation at the host boundary', () => {
     const read = readValueConstraint(JSON.stringify(valueConstraintToJson(draft)));
     expect(read.controlledTermSet.constraints[0]).toMatchObject({ version, links });
     expect(read.annotations).toEqual(draft.annotations);
-    expect(read.prefixes).toEqual(draft.prefixes);
-    expect(readValueConstraint(valueConstraintToYaml(draft)).prefixes).toEqual(draft.prefixes);
-    expect(() => buildValueConstraint({ ...draft, prefixes: { example: 'not an IRI' } })).toThrow();
     expect(() =>
       buildValueConstraint({ ...draft, annotations: [{ name: '', kind: 'literal', value: 'note' }] }),
     ).toThrow('annotations.nameRequired');
@@ -1364,7 +1358,7 @@ describe('single-rule edits and boundary values', () => {
     expect(json['bibo:status']).toBe('bibo:draft');
     expect(json).not.toHaveProperty('_annotations');
     for (const read of bothRoundTrips(draft)) {
-      expect(read).toMatchObject({ status: 'bibo:draft', annotations: [], prefixes: {} });
+      expect(read).toMatchObject({ status: 'bibo:draft', annotations: [] });
       expect(read.controlledTermSet.constraints).toEqual([]);
       expect(read.exclude).toEqual({ terms: [], references: [], intersections: [] });
     }

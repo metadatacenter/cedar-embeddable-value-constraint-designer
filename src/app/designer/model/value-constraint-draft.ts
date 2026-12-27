@@ -19,7 +19,6 @@ import {
   ModelDrafts,
   NumberType,
   NumericPolicy,
-  SchemaExtensions,
   SchemaVersion,
   TemporalDefaultPolicy,
   TemporalGranularityUnit,
@@ -133,7 +132,6 @@ export interface ValueConstraintDraft {
   intersections: IntersectionGroupDraft[];
   /** The top-level `exclude` list. */
   exclude: ExcludeDraft;
-  prefixes: Record<string, string>;
 }
 
 /** A problem with one annotation row: the row, counted from 0, the control at fault and the message key. */
@@ -528,7 +526,6 @@ export function newValueConstraintDraft(family: ValueConstraintFamilyId = 'iri')
     intersections: [],
     exclude: emptyExclude(),
     valueOrder: [],
-    prefixes: {},
   };
 }
 
@@ -1004,7 +1001,6 @@ export function readValueConstraint(source: object | string): ValueConstraintDra
     durationMin: durRules?.minValue ?? null,
     durationMax: durRules?.maxValue ?? null,
     ...codedDraftOf(rules),
-    prefixes: { ...vc.extensions.prefixes },
   };
 }
 
@@ -1055,10 +1051,6 @@ export function buildValueConstraint(draft: ValueConstraintDraft): ValueConstrai
 
   builder.withVersion(draft.version || '0.0.1');
   if (draft.status) builder.withStatus(draft.status);
-
-  if (Object.keys(draft.prefixes).length > 0) {
-    builder.withExtensions(new SchemaExtensions(draft.prefixes));
-  }
 
   if (draft.annotations.length > 0) {
     const err = annotationError(draft.annotations);
