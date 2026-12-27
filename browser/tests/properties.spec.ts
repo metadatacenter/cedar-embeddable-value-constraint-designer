@@ -91,6 +91,9 @@ test('property-only table enforces the maximum and browses parents at the select
   await expect(details.locator('.release-toolbar > span')).toContainText('2');
   await picker.getByRole('button', { name: 'Select', exact: true }).click();
   await expect(picker.locator('.constraint-table tbody tr:not(.constraint-details)')).toHaveCount(1);
+  // The same property again is no reason to remove the one there.
+  await picker.getByRole('button', { name: 'Select', exact: true }).click();
+  await expect(picker.getByRole('alert')).toHaveText('This selection is already in the table.');
   await picker.getByRole('treeitem', { name: 'related to', exact: true }).click();
   await picker.getByRole('button', { name: 'Select', exact: true }).click();
   await expect(picker.getByRole('alert')).toContainText('You can select at most 1 property.');

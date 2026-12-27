@@ -135,6 +135,9 @@
 input[type='checkbox'],
 input[type='radio'] {
   @include controls.native-choice;
+  // The text fields' height and inset would stretch the focus ring past the box.
+  min-height: 0;
+  padding: 0;
 }
 
 .picker {

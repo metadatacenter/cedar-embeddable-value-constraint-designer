@@ -172,9 +172,13 @@
       transform: rotate(180deg);
     }
   }
+  // The name stays beside its kind and wraps there while its longest word fits. A longer word takes
+  // the line below, and breaks only where the whole cell is too narrow for it.
   .constraint-label {
-    min-width: min(4em, 100%);
-    overflow-wrap: anywhere;
+    flex: 1 1 0;
+    min-width: auto;
+    max-width: 100%;
+    overflow-wrap: break-word;
   }
   .constraint-row-actions {
     white-space: nowrap;

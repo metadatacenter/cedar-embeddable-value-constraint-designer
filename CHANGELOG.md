@@ -27,6 +27,9 @@
 ### Fixed
 
 - The arrow beside a property's release shows. It was white on white.
+- A constraint's name stays beside its kind in a narrow table and wraps there. It takes the line below only when one of its words needs the room.
+- The focus outline of **Include retired / obsolete terms** fits the box. It was almost three times as tall.
+- Selecting a property that is already in the table says so. The message asked the author to remove it first.
 - One result whose address is not a valid IRI no longer makes the whole search fail. The picker leaves that result out.
 - A release chosen for one term no longer applies to terms chosen from other results.
 - An exclusion typed and not yet added is kept when the author presses Done.

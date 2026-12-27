@@ -4234,11 +4234,6 @@ export class CedarEmbeddableTermPicker {
       );
       return;
     }
-    const maximum = this.maximumTerms();
-    if (maximum !== undefined && this.draft().constraints.length >= maximum) {
-      this.selectionProblem.set(phrase(countKey(this.limitKey('tooManyToAdd'), maximum), { maximum }));
-      return;
-    }
     this.selectionProblem.set(null);
     const source = this.sourceOf(hit);
     const config = toControlledTermConfig({
@@ -4249,6 +4244,12 @@ export class CedarEmbeddableTermPicker {
     });
     if (this.draft().constraints.some((c) => c && constraintIdentity(c) === constraintIdentity(config))) {
       this.selectionProblem.set(phrase('errors.alreadyInTable'));
+      return;
+    }
+    // After the check above: a full table that already holds the choice has nothing to remove for it.
+    const maximum = this.maximumTerms();
+    if (maximum !== undefined && this.draft().constraints.length >= maximum) {
+      this.selectionProblem.set(phrase(countKey(this.limitKey('tooManyToAdd'), maximum), { maximum }));
       return;
     }
     this.recordHitSelection(hit);

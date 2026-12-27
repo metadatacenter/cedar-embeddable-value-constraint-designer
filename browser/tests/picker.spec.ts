@@ -1779,6 +1779,63 @@ for (const language of ['en', 'hu']) {
   });
 }
 
+test("a constraint's name wraps beside its kind, and takes the line below only when a word needs it", async ({
+  page,
+}) => {
+  await openPicker(page);
+  const picker = page.locator('cedar-embeddable-term-picker');
+  await picker.evaluate((element) => {
+    const host = element as HTMLElement & { selectionMode: string; constraintSet: object };
+    const branch = (name: string, maxDepth: number) => ({
+      sourceType: 'ontology-branch',
+      sourceId: 'DOID',
+      branchRootId: `urn:${name}`,
+      branchRootName: name,
+      maxDepth,
+    });
+    host.selectionMode = 'constraints';
+    host.constraintSet = {
+      constraints: [branch('Malignant neoplasm of the skin and its folds', 0), branch('Pneumonoultramicroscopic', 0)],
+      actions: [],
+    };
+  });
+  const place = (index: number) =>
+    picker
+      .locator('.constraint-toggle')
+      .nth(index)
+      .evaluate((toggle) => {
+        const kind = toggle.querySelector('.constraint-kind')!.getBoundingClientRect();
+        const label = toggle.querySelector('.constraint-label')!.getBoundingClientRect();
+        return {
+          beside: label.left >= kind.right && label.top < kind.bottom,
+          lines: Math.round(label.height / kind.height),
+          inside: label.right <= toggle.getBoundingClientRect().right + 1,
+        };
+      });
+  await page.setViewportSize({ width: 900, height: 800 });
+  expect(await place(0)).toMatchObject({ beside: true, lines: 1 });
+  await page.setViewportSize({ width: 460, height: 800 });
+  const wrapped = await place(0);
+  expect(wrapped).toMatchObject({ beside: true, inside: true });
+  expect(wrapped.lines).toBeGreaterThan(1);
+  expect(await place(1)).toMatchObject({ beside: false, inside: true });
+});
+
+test('the ring on the retired-terms box fits the box', async ({ page }) => {
+  await openPicker(page);
+  const picker = page.locator('cedar-embeddable-term-picker');
+  await picker.evaluate((element) => {
+    const host = element as HTMLElement & { selectionMode: string; constraintSet: object };
+    host.selectionMode = 'constraints';
+    host.constraintSet = {
+      constraints: [{ sourceType: 'ontology-term', sourceId: 'urn:test', sourceName: 'A term', ontologyId: 'TEST' }],
+      actions: [],
+    };
+  });
+  const box = (await picker.getByRole('checkbox', { name: 'Include retired / obsolete terms' }).boundingBox())!;
+  expect(box.height).toBeCloseTo(box.width, 0);
+});
+
 test('in a host of fixed height the table fills it, and an answer of any length leaves it one size', async ({
   page,
 }) => {
