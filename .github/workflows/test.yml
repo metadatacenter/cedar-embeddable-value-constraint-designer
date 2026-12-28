@@ -22,7 +22,8 @@ env:
 jobs:
   test:
     runs-on: ubuntu-24.04-arm
-    timeout-minutes: 15
+    # A passing run takes up to 14 minutes. One with failures still runs every case, and each takes longer.
+    timeout-minutes: 30
 
     steps:
       - name: Check out CEVCD
@@ -58,7 +59,7 @@ jobs:
         run: npm run test:visual
 
       - name: Upload visual diagnostics
-        if: failure()
+        if: failure() || cancelled()
         uses: actions/upload-artifact@v4
         with:
           name: cevcd-browser-results

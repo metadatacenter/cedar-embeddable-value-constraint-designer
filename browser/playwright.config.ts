@@ -38,7 +38,8 @@ export default defineConfig({
   forbidOnly: !!process.env.CI,
   // A retry must not hide an unreliable case.
   retries: 0,
-  maxFailures: process.env.CI ? 1 : 0,
+  // Every case runs, in CI too, so one run shows everything that is broken.
+  maxFailures: 0,
   reporter: [
     [process.env.CI ? 'line' : 'list'],
     ['json', { outputFile: `test-reports/cedar-playwright-${process.pid}.json` }],
