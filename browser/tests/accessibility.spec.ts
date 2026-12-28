@@ -1,5 +1,12 @@
+import { readFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
 import AxeBuilder from '@axe-core/playwright';
-import type { NodeResult } from 'axe-core';
+import type { AxeResults, NodeResult } from 'axe-core';
+
+const require = createRequire(import.meta.url);
+const AXE_INJECT_SCRIPT =
+  readFileSync(require.resolve('axe-core/axe.min.js'), 'utf8') +
+  ";window.axe.configure({allowedOrigins:['<same_origin>'],branding:{application:'playwright'}});";
 import { Locator, Page, expect, test } from '@playwright/test';
 import {
   branchHit,
@@ -73,12 +80,35 @@ async function expectAccessible(page: Page, state: string): Promise<void> {
         .map((animation) => animation.finished.catch(() => undefined)),
     );
   });
-  // Explicitly enabling the named rule retains it alongside the tagged rules in one analysis.
-  // options() precedes withTags() because it replaces the builder's previous options.
-  const scan = await new AxeBuilder({ page })
-    .options({ rules: { [LABEL_IN_NAME]: { enabled: true } } })
-    .withTags(WCAG)
-    .analyze();
+  // Inject axe.min.js once per document and run in-page when no child frames exist.
+  const runOptions = {
+    runOnly: { type: 'tag', values: WCAG },
+    rules: { [LABEL_IN_NAME]: { enabled: true } },
+    resultTypes: ['violations', 'incomplete'],
+  };
+  const axeLoaded = await page.evaluate(
+    () => typeof (window as unknown as { axe?: { run?: unknown } }).axe?.run === 'function',
+  );
+  if (!axeLoaded) {
+    await page.evaluate(AXE_INJECT_SCRIPT);
+  }
+  const hasFrames =
+    (await page.evaluate(
+      () =>
+        (
+          window as unknown as { axe: { utils: { getFrameContexts(c: unknown): unknown[] } } }
+        ).axe.utils.getFrameContexts(document).length,
+    )) > 0;
+  const scan: AxeResults = !hasFrames
+    ? await page.evaluate(
+        (opts) =>
+          (window as unknown as { axe: { run(c: unknown, o: unknown): Promise<AxeResults> } }).axe.run(document, opts),
+        runOptions,
+      )
+    : await new AxeBuilder({ page })
+        .options({ rules: { [LABEL_IN_NAME]: { enabled: true } }, resultTypes: ['violations', 'incomplete'] })
+        .withTags(WCAG)
+        .analyze();
   const evaluated = [scan.passes, scan.violations, scan.incomplete, scan.inapplicable].flat();
   expect(
     evaluated.some((result) => result.id === LABEL_IN_NAME),
