@@ -12,7 +12,7 @@ import {
   valueConstraintToJson,
   valueConstraintToYaml,
 } from './model/value-constraint-draft';
-import type { CevcdConfig, CevcdJsonObject } from '../cevcd-public-api';
+import type { CevcdConfig, CevcdJsonObject, CevcdValueConstraintSummary } from '../cevcd-public-api';
 import { cachedReferenceOutcome, clearReferenceIdentities } from './reference-identity';
 import type { BranchConstraint, ClassConstraint } from '../search/constraint-set';
 
@@ -793,7 +793,7 @@ describe('CedarEmbeddableValueConstraintDesignerElementComponent', () => {
       comp.referenceQuery.set(' tumour ');
       await comp.runReferenceSearch();
       fixture.detectChanges();
-      expect(queries).toEqual(['tumour']);
+      expect(queries).toEqual(['', 'tumour']);
       expect(comp.referenceResults().map((candidate) => candidate.unavailable)).toEqual([
         null,
         'notPublished',
@@ -2524,6 +2524,7 @@ describe('CedarEmbeddableValueConstraintDesignerElementComponent', () => {
           lang: 'en',
           valueConstraints: expect.objectContaining({ includeInactive: true }),
         }),
+        expect.any(AbortSignal),
       );
       expect(text(root(fixture).querySelector('.vc-preview-status'))).toBe('Showing 1–2 of 2 matching terms');
     });
@@ -3100,6 +3101,86 @@ describe('CedarEmbeddableValueConstraintDesignerElementComponent', () => {
         expect(comp.preview.stale()).toBe(false);
       });
 
+      it('tracks unsavedChanges from coded rules alone, ignores 0-term new groups, preserves reference order, and pages reference search', async () => {
+        const fixture = createComponent();
+        const comp = fixture.componentInstance;
+        const refA = 'https://repo.metadatacenter.org/value-constraints/88888888-8888-4888-8888-888888888888';
+        const refB = 'https://repo.metadatacenter.org/value-constraints/99999999-9999-4999-8999-999999999999';
+        const pages = new Map<
+          string | undefined,
+          { results: CevcdValueConstraintSummary[]; nextCursor: string | null }
+        >([
+          [
+            undefined,
+            {
+              results: [{ id: refA, version: '1.0.0', name: 'Tumours', status: 'bibo:published', datatype: 'iri' }],
+              nextCursor: 'page-2',
+            },
+          ],
+          [
+            'page-2',
+            {
+              results: [{ id: refB, version: '2.0.0', name: 'Benign', status: 'bibo:published', datatype: 'iri' }],
+              nextCursor: null,
+            },
+          ],
+        ]);
+        comp.config = {
+          expandValueConstraint: vi.fn(async () => ({ status: 'complete', total: 1, members: [] })),
+          searchValueConstraints: vi.fn(
+            async (_q, opts) => pages.get(opts?.cursor) ?? { results: [], nextCursor: null },
+          ),
+        } as never;
+        savedDraft(fixture);
+        fixture.detectChanges();
+
+        comp.onDescriptionChange('Updated description only');
+        fixture.detectChanges();
+        const source = comp.previewSource();
+        expect(source && 'query' in source ? source.query.unsavedChanges : null).toBe(false);
+
+        comp.addIntersectionGroup();
+        comp.onTermDialogSelected({ constraints: [], actions: [] });
+        expect(comp.draft().intersections).toHaveLength(0);
+
+        const t1 = {
+          sourceType: 'ontology-term' as const,
+          sourceId: 'http://purl.obolibrary.org/obo/DOID_1',
+          sourceName: 'A',
+          ontologyId: 'DOID',
+          sourceSystem: 'bioportal',
+        };
+        const t2 = {
+          sourceType: 'ontology-term' as const,
+          sourceId: 'http://purl.obolibrary.org/obo/DOID_2',
+          sourceName: 'B',
+          ontologyId: 'DOID',
+          sourceSystem: 'bioportal',
+        };
+        comp.draft.update((d) => ({
+          ...d,
+          intersections: [
+            {
+              of: [
+                { kind: 'reference', reference: { id: refA, version: '1.0.0' } },
+                { kind: 'term', term: t1 },
+              ],
+            },
+          ],
+        }));
+        comp.openTermDialog({ scope: 'include', group: 0 });
+        comp.onTermDialogSelected({ constraints: [t1, t2], actions: [] });
+        expect(comp.draft().intersections[0]?.of.map((o) => o.kind)).toEqual(['reference', 'term', 'term']);
+
+        comp.openReferenceDialog({ scope: 'include', group: null });
+        await vi.waitFor(() => expect(comp.referenceResults()).toHaveLength(1));
+        expect(comp.referenceNextCursor()).toBe('page-2');
+        await comp.runReferenceSearch(true);
+        expect(comp.referenceResults().map((c) => c.summary.id)).toEqual([refA, refB]);
+        expect(comp.referenceNextCursor()).toBeNull();
+        comp.closeReferenceDialog();
+      });
+
       it('surfaces emptyControlledTerms once a new controlled-term draft becomes dirty', () => {
         const fixture = createComponent();
         const comp = fixture.componentInstance;
@@ -3157,15 +3238,16 @@ describe('CedarEmbeddableValueConstraintDesignerElementComponent', () => {
           };
           savedDraft(fixture);
           comp.openReferenceDialog({ scope: 'include', group: null });
+          expect(queries).toEqual(['']);
           comp.onReferenceQueryInput('mammal');
-          expect(queries).toEqual([]);
+          expect(queries).toEqual(['']);
           await vi.advanceTimersByTimeAsync(200);
-          expect(queries).toEqual(['mammal']);
+          expect(queries).toEqual(['', 'mammal']);
 
           comp.onReferenceQueryInput('disease');
           await comp.runReferenceSearch();
           await vi.advanceTimersByTimeAsync(300);
-          expect(queries).toEqual(['mammal', 'disease']);
+          expect(queries).toEqual(['', 'mammal', 'disease']);
         } finally {
           vi.useRealTimers();
         }

@@ -38,6 +38,7 @@ export class VersionDiffComponent {
 
   readonly state = input.required<VersionDiffState>();
   readonly target = input.required<DiffTarget>();
+  readonly dirty = input(false);
 
   readonly termSections = TERM_SECTIONS;
   readonly serverLanguage = SERVER_LANGUAGE;

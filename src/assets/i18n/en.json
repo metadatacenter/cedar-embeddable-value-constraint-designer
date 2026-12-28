@@ -541,6 +541,8 @@
         "searchAction": "Search",
         "searching": "Searching…",
         "searchFailed": "The search failed. Try again.",
+        "loadMore": "Load more",
+        "loadMoreFailed": "Could not load more value constraints. Try again.",
         "noResults": "No value constraints match.",
         "select": "Select",
         "selectItem": "Select {{name}}, version {{version}}",
@@ -611,6 +613,7 @@
     "diff": {
       "heading": "Changes from the previous version",
       "compare": "Compare with previous version",
+      "unsavedNotice": "This comparison reflects the last saved revision and does not include unsaved edits.",
       "comparing": "Comparing versions…",
       "failed": "The versions could not be compared. Try again.",
       "unavailable": "The terminology server cannot compare these versions.",

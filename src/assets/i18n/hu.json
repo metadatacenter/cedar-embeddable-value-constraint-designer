@@ -1,7 +1,7 @@
 {
   "common": {
     "unversioned": "Verzió nélküli",
-    "currentTerms": "A választható kifejezések közzététel után változhatnak.",
+    "currentTerms": "A választható fogalmak közzététel után változhatnak.",
     "gazCoverage": "Az ágak csak az alosztályokat követik, a földrajzi elhelyezkedést nem.",
     "hhearCoverage": "A lefedettség részleges. Egyes intézmények és szülőkapcsolatok hiányoznak.",
     "latest": "legújabb",
@@ -179,7 +179,7 @@
     "noValueSets": "Nincs egyező értékkészlet."
   },
   "errors": {
-    "terminologyNotConfigured": "A kifejezéskeresés a terminologyBaseUrl beállításáig nem érhető el.",
+    "terminologyNotConfigured": "A fogalomkeresés a terminologyBaseUrl beállításáig nem érhető el.",
     "terminologyBaseUrl": "A terminologyBaseUrl értéke http vagy https URL, illetve például /terminology/ alakú útvonal legyen, hitelesítő adatok, lekérdezés és töredék nélkül.",
     "maximumTerms": "A maximumTerms értéke pozitív egész szám legyen; korlát nélküli működéshez hagyja el.",
     "termTypes": "A termTypes értéke a class, branch, ontology, valueSet és property értékekből álló tömb legyen.",
@@ -205,15 +205,15 @@
     "propertyLookupFailed": "A tulajdonság lekérdezése sikertelen ({{status}}).",
     "termNotHeld": "A tárban nincs ilyen fogalom: {{iri}} ({{acronym}}).",
     "propertyUnreadable": "Ez a tulajdonság nem olvasható be.",
-    "constraintShape": "A megadott korlátozáskészlet hiányos. Töltse be újra a gazdaalkalmazásból.",
-    "invalidConstraint": "A(z) {{number}}. korlátozás érvénytelen vagy nem engedélyezett. Javítsa a mélységét, vagy törölje és válassza ki újra.",
+    "constraintShape": "A megadott megkötéskészlet hiányos. Töltse be újra a gazdaalkalmazásból.",
+    "invalidConstraint": "A(z) {{number}}. megkötés érvénytelen vagy nem engedélyezett. Javítsa a mélységét, vagy törölje és válassza ki újra.",
     "invalidAction": "A(z) {{number}}. művelet érvénytelen. Alkalmazás előtt törölje.",
-    "checkingRelease": "Annak ellenőrzése, hogy a kiadás tartalmazza-e a kifejezést.",
-    "invalidResponse": "A terminológiai kiszolgáló hiányos választ adott. Próbálja újra.",
+    "checkingRelease": "Annak ellenőrzése, hogy a kiadás tartalmazza-e a fogalmat.",
+    "invalidResponse": "A terminológiai szerver hiányos választ adott. Próbálja újra.",
     "sources": "A megadott szótári hatókör érvénytelen.",
     "fieldConstraints": "A megadott keresési megkötések érvénytelenek.",
-    "unreachable": "A terminológiai kiszolgáló nem érhető el. Ellenőrizze a kapcsolatot, és próbálja újra.",
-    "timedOut": "A terminológiai kiszolgáló {{seconds}} másodpercen belül nem válaszolt. Próbálja újra."
+    "unreachable": "A terminológiai szerver nem érhető el. Ellenőrizze a kapcsolatot, és próbálja újra.",
+    "timedOut": "A terminológiai szerver {{seconds}} másodpercen belül nem válaszolt. Próbálja újra."
   },
   "table": {
     "label": "Mezőmegkötések",
@@ -541,6 +541,8 @@
         "searchAction": "Keresés",
         "searching": "Keresés…",
         "searchFailed": "A keresés nem sikerült. Próbálja újra.",
+        "loadMore": "Továbbiak betöltése",
+        "loadMoreFailed": "Nem sikerült további értékmegkötéseket betölteni. Próbálja újra.",
         "noResults": "Nincs egyező értékmegkötés.",
         "select": "Kiválasztás",
         "selectItem": "{{name}} kiválasztása, {{version}} verzió",
@@ -564,37 +566,37 @@
       }
     },
     "preview": {
-      "intro": "A szabályok által megengedett kifejezések, ahogyan a terminológiai szerver kibontja őket.",
-      "filter": "Kifejezések szűrése",
+      "intro": "A szabályok által megengedett fogalmak, ahogyan a terminológiai szerver kibontja őket.",
+      "filter": "Fogalmak szűrése",
       "filterPlaceholder": "Címke, kód vagy IRI",
-      "activeOnly": "Csak aktív kifejezések",
+      "activeOnly": "Csak aktív fogalmak",
       "refresh": "Frissítés",
-      "loading": "Kifejezések betöltése…",
+      "loading": "Fogalmak betöltése…",
       "stale": "A szabályok megváltoztak az előnézet betöltése óta. Frissítse az előnézetet.",
       "notConfigured": "Az előnézethez terminológiai szerver szükséges, de nincs beállítva.",
-      "invalidRules": "Adjon meg legalább egy érvényes kontrollált kifejezésre vonatkozó szabályt, hogy megtekinthesse az általa megengedett kifejezéseket.",
-      "failed": "A kifejezéseket nem sikerült betölteni. Próbálja újra.",
-      "failedStatus": "A kifejezéseket nem sikerült betölteni (HTTP {{status}}). Próbálja újra.",
-      "unavailable": "A terminológiai szerver nem tudja felsorolni a szabályok által megengedett kifejezéseket.",
+      "invalidRules": "Adjon meg legalább egy érvényes ellenőrzött fogalomra vonatkozó szabályt, hogy megtekinthesse az általa megengedett fogalmakat.",
+      "failed": "A fogalmakat nem sikerült betölteni. Próbálja újra.",
+      "failedStatus": "A fogalmakat nem sikerült betölteni (HTTP {{status}}). Próbálja újra.",
+      "unavailable": "A terminológiai szerver nem tudja felsorolni a szabályok által megengedett fogalmakat.",
       "range": {
-        "one": "{{from}}–{{to}}. megjelenítve, összesen {{total}} egyező kifejezés",
-        "many": "{{from}}–{{to}}. megjelenítve, összesen {{total}} egyező kifejezés"
+        "one": "{{from}}–{{to}}. megjelenítve, összesen {{total}} egyező fogalom",
+        "many": "{{from}}–{{to}}. megjelenítve, összesen {{total}} egyező fogalom"
       },
-      "none": "Nincs egyező kifejezés.",
-      "capped": "A szerver a(z) {{limit}} kifejezéses biztonsági korlátnál megállt. Az ezen túli egyező kifejezéseket nem sorolta fel.",
-      "tableLabel": "Kibontott kifejezések",
-      "pages": "A kibontott kifejezések oldalai",
+      "none": "Nincs egyező fogalom.",
+      "capped": "A szerver a(z) {{limit}} fogalmas biztonsági korlátnál megállt. Az ezen túli egyező fogalmakat nem sorolta fel.",
+      "tableLabel": "Kibontott fogalmak",
+      "pages": "A kibontott fogalmak oldalai",
       "previous": "Előző",
       "next": "Következő",
       "downloadCsv": "CSV letöltése",
       "downloadJson": "JSON letöltése",
       "exporting": "A letöltés előkészítése…",
       "exportTruncated": {
-        "one": "A letöltés az első {{rows}} kifejezést tartalmazza az összesen {{total}} egyező kifejezésből.",
-        "many": "A letöltés az első {{rows}} kifejezést tartalmazza az összesen {{total}} egyező kifejezésből."
+        "one": "A letöltés az első {{rows}} fogalmat tartalmazza az összesen {{total}} egyező fogalomból.",
+        "many": "A letöltés az első {{rows}} fogalmat tartalmazza az összesen {{total}} egyező fogalomból."
       },
-      "exportCapped": "A letöltés az első {{rows}} egyező kifejezést tartalmazza. A szerver a(z) {{limit}} kifejezéses biztonsági korlátnál megállt, ezért több kifejezés is egyezhet.",
-      "exportUnavailable": "A terminológiai szerver nem tudja felsorolni a kifejezéseket a letöltéshez.",
+      "exportCapped": "A letöltés az első {{rows}} egyező fogalmat tartalmazza. A szerver a(z) {{limit}} fogalmas biztonsági korlátnál megállt, ezért több fogalom is egyezhet.",
+      "exportUnavailable": "A terminológiai szerver nem tudja felsorolni a fogalmakat a letöltéshez.",
       "exportFailed": "A letöltést nem sikerült előkészíteni. Próbálja újra."
     },
     "terms": {
@@ -611,15 +613,16 @@
     "diff": {
       "heading": "Változások az előző verzióhoz képest",
       "compare": "Összehasonlítás az előző verzióval",
+      "unsavedNotice": "Ez az összehasonlítás a legutóbb mentett változatot tükrözi, és nem tartalmazza a nem mentett módosításokat.",
       "comparing": "Verziók összehasonlítása…",
       "failed": "A verziókat nem sikerült összehasonlítani. Próbálja újra.",
       "unavailable": "A terminológiai szerver nem tudja összehasonlítani ezeket a verziókat.",
-      "capped": "Valamelyik verzió több kifejezést enged meg, mint a szerver biztonsági korlátja, ezért az összehasonlítás hiányos.",
+      "capped": "Valamelyik verzió több fogalmat enged meg, mint a szerver biztonsági korlátja, ezért az összehasonlítás hiányos.",
       "truncated": "Szakaszonként az első {{shown}} változás látható. A számok minden változást tartalmaznak.",
-      "noChanges": "Nem változtak sem a megengedett kifejezések, sem a címkék.",
-      "beforeTotal": "Kifejezések az előző verzióban",
-      "afterTotal": "Kifejezések ebben a verzióban",
-      "empty": "Nincs felsorolt kifejezés.",
+      "noChanges": "Nem változtak sem a megengedett fogalmak, sem a címkék.",
+      "beforeTotal": "Fogalmak az előző verzióban",
+      "afterTotal": "Fogalmak ebben a verzióban",
+      "empty": "Nincs felsorolt fogalom.",
       "sections": {
         "added": "Hozzáadva ({{count}})",
         "removed": "Eltávolítva ({{count}})",

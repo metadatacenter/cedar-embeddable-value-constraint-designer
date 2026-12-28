@@ -1032,6 +1032,7 @@ export class CedarEmbeddableTermPicker {
   // under the new query, field constraints or terminology server.
   protected readonly staleAnswer = computed(() => this.answered() !== null && !this.answerIsCurrent());
   protected readonly error = signal<Message | null>(null);
+  protected readonly loadMoreError = signal<{ readonly kind: SearchKind; readonly message: Message } | null>(null);
   protected readonly searching = signal(false);
 
   /**
@@ -1171,6 +1172,7 @@ export class CedarEmbeddableTermPicker {
 
   /** Whether a ranking is on its way, which the panel says rather than claiming no ontology matched. */
   protected readonly loadingCandidates = signal(false);
+  protected readonly candidatesError = signal<Message | null>(null);
   private candidateTicket = 0;
 
   /** What the panel has ticked, which becomes the filter on Apply and is dropped on Cancel. */
@@ -1426,6 +1428,7 @@ export class CedarEmbeddableTermPicker {
       this.candidatesInFlight?.abort();
       this.following.set(null);
       this.appendingTo.set(null);
+      this.loadMoreError.set(null);
     });
 
     // A host that names a terminology server does so before the first search, and
@@ -1576,6 +1579,7 @@ export class CedarEmbeddableTermPicker {
     this.candidates.set([]);
     this.candidateSources.set(new Map());
     this.candidatesFor.set(null);
+    this.candidatesError.set(null);
   }
 
   /**
@@ -1600,6 +1604,7 @@ export class CedarEmbeddableTermPicker {
     this.drainedNodes.clear();
     this.openNodes.set(new Set());
     this.historyFor.set(null);
+    this.loadMoreError.set(null);
     this.selectionProblem.set(null);
     this.picksByTab.set({});
     this.marked.set(null);
@@ -1670,6 +1675,7 @@ export class CedarEmbeddableTermPicker {
     if (!this.state.active) return;
     const operation = this.state.begin('search', () => this.question());
     this.appendingTo.set(null);
+    this.loadMoreError.set(null);
     if (query.length === 0 || this.configurationError() || !this.tabs().length) {
       if (query.length === 0) this.clearCandidates();
       this.settle(null);
@@ -2125,6 +2131,7 @@ export class CedarEmbeddableTermPicker {
     this.candidates.set([]);
     this.candidateSources.set(new Map());
     this.candidatesFor.set(null);
+    this.candidatesError.set(null);
     await this.loadCandidates();
   }
 
@@ -2196,7 +2203,10 @@ export class CedarEmbeddableTermPicker {
     const anchor = chip.getBoundingClientRect();
     const gap = parseFloat(getComputedStyle(popover).getPropertyValue('--cedar-space-2')) || 8;
     const frame = this.narrowingFrame(chip, anchor);
-    const left = Math.max(frame.left + gap, Math.min(anchor.left, frame.right - popover.offsetWidth - gap));
+    const maxWidth = Math.max(0, frame.right - frame.left - 2 * gap);
+    popover.style.setProperty('--_cetp-popover-max-width', `${maxWidth}px`);
+    const width = Math.min(popover.offsetWidth, maxWidth);
+    const left = Math.max(frame.left + gap, Math.min(anchor.left, frame.right - width - gap));
     // Each side's room runs from the gap beside the chip to the gap at the frame's edge.
     const below = frame.bottom - anchor.bottom - 2 * gap;
     const above = anchor.top - frame.top - 2 * gap;
@@ -2333,6 +2343,7 @@ export class CedarEmbeddableTermPicker {
     const signal = controller.signal;
     const ticket = ++this.candidateTicket;
     this.rankingFor = key;
+    this.candidatesError.set(null);
     this.loadingCandidates.set(true);
     let page;
     try {
@@ -2351,7 +2362,9 @@ export class CedarEmbeddableTermPicker {
       }
       controller.abort();
       operation.fail();
-      this.error.set(messageOf(failure, phrase('errors.searchFailed')));
+      const message = messageOf(failure, phrase('errors.searchFailed'));
+      this.candidatesError.set(message);
+      this.error.set(message);
       return;
     } finally {
       // A later load owns the flag once it has started; this one only clears its own.
@@ -2486,6 +2499,10 @@ export class CedarEmbeddableTermPicker {
     }
     const operation = this.state.begin('page', () => this.question());
     const page = this.pageOf(kind) + 1;
+    if (this.loadMoreError()?.kind === kind) {
+      this.loadMoreError.set(null);
+      this.error.set(null);
+    }
     this.searching.set(true);
     this.appendingTo.set(kind);
     if (asked) this.announcement.set([passage(this.localizer.t('status.readingMore'))]);
@@ -2564,7 +2581,9 @@ export class CedarEmbeddableTermPicker {
         return;
       }
       failed = true;
-      this.error.set(messageOf(failure, phrase('errors.searchFailed')));
+      const message = messageOf(failure, phrase('errors.searchFailed'));
+      this.loadMoreError.set({ kind, message });
+      this.error.set(message);
     } finally {
       if (operation.current() && !signal?.aborted) this.appendingTo.set(null);
       // The superseding search set `searching` for its own query and owns it now; clearing it here
@@ -2756,24 +2775,35 @@ export class CedarEmbeddableTermPicker {
     return this.pinned().has(acronym);
   }
 
+  private historyKey(acronym: string, system?: string): string {
+    const provider = systemOf(system);
+    return provider === DEFAULT_SOURCE_SYSTEM ? acronym : `${provider}\u0000${acronym}`;
+  }
+
   /**
    * Reads a source's releases, newest first, fetched once per ontology rather than with every
    * search. Returns null where a newer question superseded the read. An answer with no releases is
    * not kept, so opening the history again asks again.
    */
-  private async loadHistory(acronym: string): Promise<readonly VersionInfo[] | null> {
-    const held = this.histories().get(acronym);
+  private async loadHistory(acronym: string, system?: string): Promise<readonly VersionInfo[] | null> {
+    const key = this.historyKey(acronym, system);
+    const held = this.histories().get(key);
     if (held) {
       return held;
     }
-    const operation = this.state.begin(`history:${acronym}`, () => this.question());
+    const operation = this.state.begin(`history:${key}`, () => this.question());
+    const provider = systemOf(system);
+    const sourceSelector: SourceSelector =
+      provider === DEFAULT_SOURCE_SYSTEM
+        ? { sourceAcronym: acronym }
+        : { sourceAcronym: acronym, sourceSystem: provider };
     let response: SearchResponse;
     try {
       response = await this.client.search(
         {
           query: this.text().trim(),
           types: ['ontology'],
-          sources: [{ sourceAcronym: acronym }],
+          sources: [sourceSelector],
           includeVersions: true,
           pageSize: 1,
         },
@@ -2786,8 +2816,11 @@ export class CedarEmbeddableTermPicker {
     }
     if (!operation.current()) return null;
     operation.finish();
-    const history = response.sources.find((s) => s.sourceAcronym === acronym)?.versions ?? [];
-    if (history.length) this.histories.update((map) => new Map(map).set(acronym, history));
+    const matched =
+      response.sources.find((s) => s.sourceAcronym === acronym && sameSystem(s.sourceSystem, provider)) ??
+      response.sources.find((s) => s.sourceAcronym === acronym);
+    const history = matched?.versions ?? [];
+    if (history.length) this.histories.update((map) => new Map(map).set(key, history));
     return history;
   }
 
@@ -2798,12 +2831,16 @@ export class CedarEmbeddableTermPicker {
    * A failed read says so in the history rather than in the notice above the results, which speaks
    * for the search.
    */
-  private readonly historyEnd = signal<{ readonly acronym: string; readonly failure: Message | null } | null>(null);
+  private readonly historyEnd = signal<{
+    readonly key: string;
+    readonly acronym: string;
+    readonly failure: Message | null;
+  } | null>(null);
 
   /** What the history says in place of its releases once its read has ended without any. */
-  protected historyNoteOf(acronym: string): readonly Passage[] | null {
+  protected historyNoteOf(acronym: string, system?: string): readonly Passage[] | null {
     const end = this.historyEnd();
-    if (end?.acronym !== acronym) return null;
+    if (end?.key !== this.historyKey(acronym, system)) return null;
     return end.failure === null
       ? [passage(this.localizer.t('history.none', { acronym }))]
       : this.within('history.failed', 'reason', end.failure);
@@ -2818,25 +2855,38 @@ export class CedarEmbeddableTermPicker {
   protected addedLabelFor(subject: Hit): string | null {
     if (!this.tableMode() || !this.addedHere().has(this.subjectKey(subject))) return null;
     const uri = this.termIriOf(subject);
-    const present = this.draft().constraints.some(
-      (c) =>
-        constraintAcronym(c) === subject.sourceAcronym &&
-        (subject.type === 'ontology' ? c.sourceType === 'ontology' : constraintUri(c) === uri),
-    );
+    const expectedVersion = subject.type === 'property' ? subject.versionId : (this.pinOf(subject)?.id ?? null);
+    const present = this.draft().constraints.some((c) => {
+      if (!sameSystem(c.sourceSystem, subject.sourceSystem)) return false;
+      if (constraintAcronym(c) !== subject.sourceAcronym) return false;
+      if ((c.version?.id ?? null) !== expectedVersion) return false;
+      switch (subject.type) {
+        case 'ontology':
+          return c.sourceType === 'ontology';
+        case 'branch':
+          return c.sourceType === 'ontology-branch' && constraintUri(c) === uri;
+        case 'valueSet':
+          return c.sourceType === 'value-set' && constraintUri(c) === uri;
+        case 'property':
+          return c.sourceType === 'ontology-property' && constraintUri(c) === uri;
+        case 'class':
+          return (c.sourceType === 'ontology-term' || c.sourceType === 'ontology-branch') && constraintUri(c) === uri;
+      }
+    });
     if (!present) return null;
     const label =
-      'termLabel' in subject
+      subject.type === 'class' || subject.type === 'property'
         ? subject.termLabel
-        : 'branchRootLabel' in subject
-          ? subject.branchRootLabel
-          : 'valueSetLabel' in subject
-            ? subject.valueSetLabel
+        : subject.type === 'branch'
+          ? subject.termBaseLabel
+          : subject.type === 'valueSet'
+            ? valueSetName(subject)
             : (this.sourceOf(subject)?.sourceName ?? subject.sourceAcronym);
     return this.localizer.t('table.added', { label });
   }
 
-  protected historyOf(acronym: string): readonly VersionInfo[] {
-    return this.histories().get(acronym) ?? [];
+  protected historyOf(acronym: string, system?: string): readonly VersionInfo[] {
+    return this.histories().get(this.historyKey(acronym, system)) ?? [];
   }
 
   protected isHistoryOpen(rowKey: string): boolean {
@@ -2859,7 +2909,7 @@ export class CedarEmbeddableTermPicker {
   }
 
   /** Opens the full history under the row, or closes it if this row already has it open. */
-  protected async openHistory(acronym: string, rowKey = acronym): Promise<void> {
+  protected async openHistory(acronym: string, rowKey = acronym, system?: string): Promise<void> {
     if (this.historyFor() === rowKey) {
       this.historyFor.set(null);
       return;
@@ -2868,14 +2918,14 @@ export class CedarEmbeddableTermPicker {
     this.historyEnd.set(null);
     let failure: Message | null = null;
     try {
-      const history = await this.loadHistory(acronym);
+      const history = await this.loadHistory(acronym, system);
       if (history === null || history.length) return;
     } catch (error) {
       failure = messageOf(error, phrase('errors.searchFailed'));
     }
     if (!this.state.active || this.historyFor() !== rowKey) return;
-    this.historyEnd.set({ acronym, failure });
-    this.announcement.set(this.historyNoteOf(acronym) ?? []);
+    this.historyEnd.set({ key: this.historyKey(acronym, system), acronym, failure });
+    this.announcement.set(this.historyNoteOf(acronym, system) ?? []);
   }
 
   /** Which release the row is currently reading: the pinned one, else the current one. */
@@ -3057,8 +3107,22 @@ export class CedarEmbeddableTermPicker {
    */
   protected askAgain(event: Event): void {
     if ((event as KeyboardEvent).isComposing || this.readOnly() || !this.askable()) return;
+    const pageFailure = this.loadMoreError();
+    if (pageFailure && pageFailure.kind === this.activeTab()) {
+      this.retryLoadMore();
+      return;
+    }
     clearTimeout(this.debounce);
     void this.run(this.queryText());
+  }
+
+  /** Retries only the failed next page, preserving results already loaded above it. */
+  protected retryLoadMore(): void {
+    const pageFailure = this.loadMoreError();
+    if (!pageFailure) return;
+    this.loadMoreError.set(null);
+    this.error.set(null);
+    void this.loadMore(pageFailure.kind, true);
   }
 
   /** Whether a search failed that asking again could answer. One that is too short or has no server could not. */

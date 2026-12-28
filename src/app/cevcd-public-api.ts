@@ -171,6 +171,23 @@ export interface ValueConstraintDiffResponse {
   diagnostics: string[];
 }
 
+/** Options passed to `CevcdConfig.searchValueConstraints` when paging or cancelling a request. */
+export interface CevcdValueConstraintSearchOptions {
+  /** Opaque cursor returned by the previous page's `nextCursor`. */
+  cursor?: string;
+  /** True when the caller supports receiving a `{ results, nextCursor }` page object. */
+  paginated?: boolean;
+  /** Aborted when a newer search supersedes this request or the dialog closes. */
+  signal?: AbortSignal;
+}
+
+/** One page returned by `CevcdConfig.searchValueConstraints` in paginated mode. */
+export interface CevcdValueConstraintSearchPage {
+  readonly results: readonly CevcdValueConstraintSummary[];
+  /** Present when another page is available; null or omitted on the last page. */
+  readonly nextCursor?: string | null;
+}
+
 /** Configuration accepted by `<cedar-embeddable-value-constraint-designer>`. */
 export interface CevcdConfig {
   /**
@@ -189,14 +206,21 @@ export interface CevcdConfig {
    */
   searchValueConstraints?: (
     query: string,
-  ) => Promise<readonly CevcdValueConstraintSummary[]> | readonly CevcdValueConstraintSummary[];
+    options?: CevcdValueConstraintSearchOptions,
+  ) =>
+    | Promise<readonly CevcdValueConstraintSummary[] | CevcdValueConstraintSearchPage>
+    | readonly CevcdValueConstraintSummary[]
+    | CevcdValueConstraintSearchPage;
   /**
    * Lists the terms a controlled-term draft admits, for the Preview tab. A host can route a saved
    * revision through `GET /value-constraints/{id}/expand`, which resolves its references. Unset, the
    * designer sends the draft's coded rules to `POST {terminologyBaseUrl}/value-constraints/expand`,
    * which answers `unavailable` for a draft that references another value constraint.
    */
-  expandValueConstraint?: (query: ExpandValueConstraintQuery) => Promise<ValueConstraintExpansionResponse>;
+  expandValueConstraint?: (
+    query: ExpandValueConstraintQuery,
+    signal?: AbortSignal,
+  ) => Promise<ValueConstraintExpansionResponse>;
   /**
    * Compares the terms a saved revision admits with those its previous version admits, for the
    * Version tab, typically through `GET /value-constraints/{id}/diff?against={againstId}&lang={lang}`.

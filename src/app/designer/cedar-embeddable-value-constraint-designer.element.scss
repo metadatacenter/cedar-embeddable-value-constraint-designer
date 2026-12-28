@@ -422,6 +422,10 @@ textarea[cevcdWrappingName] {
   padding: var(--cedar-space-4);
 }
 
+.vc-rules-pane[hidden] {
+  display: none;
+}
+
 .vc-term-picker {
   display: block;
 }
@@ -573,6 +577,7 @@ textarea[cevcdWrappingName] {
 
 .vc-confirm-dialog {
   @include dialog-style.surface;
+  box-sizing: border-box;
   max-width: min(448px, calc(100vw - var(--cedar-space-6)));
   text-align: left;
   white-space: normal;
@@ -823,7 +828,29 @@ textarea[cevcdWrappingName] {
 }
 
 .vc-reference-dialog {
+  box-sizing: border-box;
   max-width: min(576px, calc(100vw - var(--cedar-space-6)));
+}
+
+.vc-reference-dialog-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--cedar-space-2);
+  margin-bottom: var(--cedar-space-2);
+  h3 {
+    flex: 1;
+    min-width: 0;
+    margin: 0;
+  }
+}
+
+.vc-reference-more {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--cedar-space-2);
+  margin: calc(-1 * var(--cedar-space-2)) 0 var(--cedar-space-4);
 }
 
 .vc-reference-search {

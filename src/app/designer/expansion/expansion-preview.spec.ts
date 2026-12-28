@@ -564,3 +564,29 @@ it('resets VersionDiffState when target.diff callback changes and reports whethe
   expect(state.phase()).toBe('idle');
   expect(state.result()).toBeNull();
 });
+
+it('extracts structured HTTP status and server message from host errors and blocks stale paging or export', async () => {
+  const hostError = Object.assign(new Error('Request failed'), { status: 403, serverMessage: 'Forbidden by host' });
+  const expand = vi
+    .fn<Expander>()
+    .mockRejectedValueOnce(hostError)
+    .mockImplementationOnce(async (q) => page(q, 120));
+  const source = signal<PreviewSource | null>(ready(expand, { key: 'v1' }));
+  const state = new ExpansionPreviewState(source);
+  state.saver = vi.fn();
+
+  await state.load(0);
+  expect(state.failure()).toEqual({ httpStatus: 403, detail: 'Forbidden by host' });
+
+  await state.load(0);
+  expect(state.stale()).toBe(false);
+  source.set(ready(expand, { key: 'v2' }));
+  expect(state.stale()).toBe(true);
+
+  const callsBefore = expand.mock.calls.length;
+  state.next();
+  state.previous();
+  await state.download('csv');
+  expect(expand.mock.calls.length).toBe(callsBefore);
+  expect(state.saver).not.toHaveBeenCalled();
+});

@@ -229,7 +229,7 @@ test("a server's refusal is read in English, and the picker's own failure in its
   reachable = false;
   await picker.locator('input[type=search]').fill('melanomas');
   await expect(notice).toHaveText(
-    'A terminológiai kiszolgáló nem érhető el. Ellenőrizze a kapcsolatot, és próbálja újra.',
+    'A terminológiai szerver nem érhető el. Ellenőrizze a kapcsolatot, és próbálja újra.',
   );
   await expect(notice).not.toHaveAttribute('lang');
   expect(await inLanguage(notice, 'hu')).toBe(true);

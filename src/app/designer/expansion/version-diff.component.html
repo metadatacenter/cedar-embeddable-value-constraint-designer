@@ -6,6 +6,9 @@
       {{ 'valueConstraint.diff.compare' | translate }}
     </button>
   </div>
+  @if (dirty()) {
+    <p class="vc-notice vc-notice--info">{{ 'valueConstraint.diff.unsavedNotice' | translate }}</p>
+  }
   <div class="vc-diff-status" role="status">
     @if (diffState.phase() === 'loading') {
       <p class="vc-muted">{{ 'valueConstraint.diff.comparing' | translate }}</p>

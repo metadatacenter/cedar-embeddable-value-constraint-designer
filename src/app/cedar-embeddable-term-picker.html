@@ -72,7 +72,7 @@
     [attr.aria-expanded]="isHistoryOpen(historyKey)"
     aria-description=""
     [title]="step.showAllReleasesTitle"
-    (click)="openHistory(acronym, historyKey); $event.stopPropagation()"
+    (click)="openHistory(acronym, historyKey, system); $event.stopPropagation()"
   >
     {{ step.ofText }}
     <span class="sr-only">{{ step.releasesOfText }}</span
@@ -297,15 +297,20 @@
       </dd>
       }
     </dl>
-    @if (hit.type !== 'class' && hit.type !== 'branch') {
-    <button
-      type="button"
-      class="use"
-      [disabled]="staleAnswer() || !!selectionBlocked()"
-      (click)="choose(picked() || hit)"
-    >
-      {{ 'common.select' | translate }}
-    </button>
+    @if (hit.type !== 'class' && hit.type !== 'branch') { @let detailSubject = picked() || hit;
+    <div class="detail-action">
+      <button
+        type="button"
+        class="use"
+        [disabled]="staleAnswer() || !!selectionBlocked()"
+        (click)="choose(detailSubject)"
+      >
+        {{ 'common.select' | translate }}
+      </button>
+      @if (addedLabelFor(detailSubject); as added) {
+      <span class="meta inline" role="status">{{ added }}</span>
+      }
+    </div>
     }
   </div>
 </ng-template>
@@ -318,7 +323,7 @@
       and the effective date is what identifies a release to a person, so the panel shows both.
     -->
   <div class="history">
-    @let releases = historyOf(acronym); @if (releases.length) {
+    @let releases = historyOf(acronym, hit.sourceSystem); @if (releases.length) {
     <!--
           The heading stays put while the list moves under it, which is what says the list moves.
           It also names the hash column: a bare row of hex beside a date explains nothing.
@@ -359,7 +364,8 @@
       </li>
       }
     </ol>
-    } @if (historyOf(acronym).length === 0) { @if (historyNoteOf(acronym); as note) {
+    } @if (historyOf(acronym, hit.sourceSystem).length === 0) { @if (historyNoteOf(acronym, hit.sourceSystem); as note)
+    {
     <p class="empty">@for (part of note; track $index) {<span [attr.lang]="part.lang">{{ part.text }}</span>}</p>
     } @else {
     <p class="empty">{{ 'history.reading' | translate }}</p>
@@ -638,13 +644,15 @@
         } @else if (findingNames()) {
         <p class="empty">{{ 'narrowing.looking' | translate }}</p>
         } @else if (nameLookupError(); as failure) {
-        <p class="empty">{{ localizer.say(failure) }}</p>
+        <p class="empty" role="alert" [attr.lang]="messageLanguage(failure)">{{ localizer.say(failure) }}</p>
         } @else {
         <p class="empty">{{ 'narrowing.noneByThatName' | translate }}</p>
         } } @else if (candidates().length > 0) {
         <p class="empty">{{ 'narrowing.noneByThatName' | translate }}</p>
         } @else if (loadingCandidates()) {
         <p class="empty">{{ 'narrowing.looking' | translate }}</p>
+        } @else if (candidatesError(); as failure) {
+        <p class="empty" role="alert" [attr.lang]="messageLanguage(failure)">{{ localizer.say(failure) }}</p>
         } @else if (rankedForText()) {
         <p class="empty">{{ 'narrowing.noneHoldsMatch' | translate }}</p>
         } } @for (row of reservedRows(); track row) {
@@ -710,14 +718,14 @@
     The server's sentences and reasons are marked as English, so a picker in another language does
     not read them as its own.
   -->
-  @if (error(); as message) {
+  @if (error(); as message) { @if (!loadMoreError() || loadMoreError()?.kind !== activeTab()) {
   <p class="notice">
     <span [attr.lang]="messageLanguage(message)">{{ localizer.say(message) }}</span>
     @if (askable()) {
     <button type="button" class="retry" (click)="tryAgain($event)">{{ 'status.tryAgain' | translate }}</button>
     }
   </p>
-  } @for (source of unavailable(); track sourceKeyOf(source)) {
+  } } @for (source of unavailable(); track sourceKeyOf(source)) {
   <p class="notice">
     @for (part of unsearched(source); track $index) {<span [attr.lang]="part.lang">{{ part.text }}</span>}
   </p>
@@ -954,7 +962,7 @@
       >
         <!-- eslint-disable-next-line @angular-eslint/template/click-events-have-key-events, @angular-eslint/template/interactive-supports-focus -- the row's name is its keyboard route, and a click on the row does what a click on the name does -->
         <div
-          class="row oneline pick"
+          class="row oneline pick valueset-result"
           [class.marked]="pickedKey() === row.key"
           (click)="mark(row.hit); opens.focus({ preventScroll: true })"
           (dblclick)="choose(row.hit)"
@@ -1004,8 +1012,11 @@
       the box around it.
     -->
     <p class="tail">
-      @if (appendingTo() === activeTab()) { {{ 'status.readingMore' | translate }} } @else if (isExhausted(activeTab())
-      && pageOf(activeTab()) > 1) { {{ 'status.noMore' | translate }} }
+      @if (appendingTo() === activeTab()) { {{ 'status.readingMore' | translate }} } @else if (loadMoreError(); as
+      pageFailure) { @if (pageFailure.kind === activeTab()) {
+      <span [attr.lang]="messageLanguage(pageFailure.message)">{{ localizer.say(pageFailure.message) }}</span>
+      <button type="button" class="retry" (click)="retryLoadMore()">{{ 'status.tryAgain' | translate }}</button>
+      } } @else if (isExhausted(activeTab()) && pageOf(activeTab()) > 1) { {{ 'status.noMore' | translate }} }
     </p>
   </div>
 </section>

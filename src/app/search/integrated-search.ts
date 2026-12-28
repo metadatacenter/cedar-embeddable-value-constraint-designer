@@ -326,7 +326,7 @@ function hitOf(item: Wire, set: ControlledTermSet): ClassHit | null {
     termIri: iri,
     termType: item['type'] === 'Value' ? 'value' : 'class',
     termLabel: label,
-    obsolete: false,
+    obsolete: item['obsolete'] === true || item['inactive'] === true,
     hasChildren: false,
     descendantCount: 0,
     ...(text(definition) ? { definition } : {}),

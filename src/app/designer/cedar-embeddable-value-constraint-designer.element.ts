@@ -329,6 +329,7 @@ export class CedarEmbeddableValueConstraintDesignerElementComponent {
 
   readonly draft = signal<ValueConstraintDraft>(newValueConstraintDraft('iri'));
   private readonly baseline = signal<string>(draftFingerprint(newValueConstraintDraft('iri')));
+  private readonly baselineCodedJson = signal<string | null>(null);
   private readonly hostReadOnly = signal(false);
   private readonly hostFindings = signal<CevcdHostFinding[]>([]);
   readonly nameTouched = signal(false);
@@ -374,6 +375,9 @@ export class CedarEmbeddableValueConstraintDesignerElementComponent {
   readonly referenceQuery = signal('');
   readonly referenceSearchState = signal<ReferenceSearchState>('idle');
   readonly referenceResults = signal<readonly ReferenceCandidate[]>([]);
+  readonly referenceNextCursor = signal<string | null>(null);
+  readonly referenceLoadingMore = signal(false);
+  readonly referenceLoadMoreFailed = signal(false);
   readonly manualReferenceId = signal('');
   readonly manualReferenceVersion = signal('');
   /** The translation key of the reference dialog's message about the reference it was given. */
@@ -386,6 +390,7 @@ export class CedarEmbeddableValueConstraintDesignerElementComponent {
   private newGroup: number | null = null;
   private referenceSearchRun = 0;
   private referenceSearchTimer: ReturnType<typeof setTimeout> | null = null;
+  private referenceSearchController: AbortController | null = null;
 
   readonly constraintKind = constraintKind;
   readonly constraintLabel = constraintLabel;
@@ -716,7 +721,8 @@ export class CedarEmbeddableValueConstraintDesignerElementComponent {
     readonly expand: Expander;
   } | null>(() => {
     const host = this.expandValueConstraint();
-    if (host) return { key: `host:${callbackIdentity(host)}`, host: true, expand: (query) => host(query) };
+    if (host)
+      return { key: `host:${callbackIdentity(host)}`, host: true, expand: (query, signal) => host(query, signal) };
     const base = serverBase(this.terminologyBaseUrl());
     return typeof base === 'string' ? { key: `base:${base}`, host: false, expand: statelessExpander(base) } : null;
   });
@@ -775,11 +781,18 @@ export class CedarEmbeddableValueConstraintDesignerElementComponent {
     if (!coded) return { blockedKey: 'valueConstraint.preview.invalidRules' };
     const current = this.draft();
     const lang = this.localizer.language();
-    const unsavedChanges = this.dirty();
+    const unsavedChanges =
+      current.id === null || this.invalidTermSet() !== null || coded.json !== this.baselineCodedJson();
+    const hasReferences = this.allReferences(current).length > 0;
     // Keep the preview fresh across a draft save that preserves the same coded rules and version;
-    // changing the rules, language, version, or expander still marks an open preview stale.
+    // changing the rules, language, version, or expander still marks an open preview stale, and
+    // saving a draft with references invalidates any pre-save preview against the saved revision.
     const key = expander.host
-      ? JSON.stringify([coded.json, lang, expander.key, current.version])
+      ? JSON.stringify(
+          hasReferences
+            ? [coded.json, lang, expander.key, current.version, current.id, unsavedChanges]
+            : [coded.json, lang, expander.key, current.version],
+        )
       : JSON.stringify([coded.json, lang, expander.key]);
     return {
       key,
@@ -856,10 +869,18 @@ export class CedarEmbeddableValueConstraintDesignerElementComponent {
     // A reload that keeps the view keeps the preview for the same artifact, which turns stale if
     // the rules or version changed. Loading a different persisted artifact always starts fresh.
     const switchedArtifact = previousId !== null && previousId !== parsed.id;
-    if (!options?.preserveView || parsed.family !== 'iri' || switchedArtifact) this.preview.reset();
+    if (
+      !options?.preserveView ||
+      parsed.family !== 'iri' ||
+      switchedArtifact ||
+      this.preview.page()?.status === 'unavailable'
+    ) {
+      this.preview.reset();
+    }
     if (!options?.preserveView) this.versionDiff.reset();
     this.draft.set(parsed);
     this.baseline.set(draftFingerprint(parsed));
+    this.baselineCodedJson.set(this.codedJsonFor(parsed));
     this.durationDrafts.set({});
     this.invalidTermSet.set(null);
     this.hostFindings.set([]);
@@ -879,6 +900,7 @@ export class CedarEmbeddableValueConstraintDesignerElementComponent {
     this.versionDiff.reset();
     this.draft.set(next);
     this.baseline.set(draftFingerprint(next));
+    this.baselineCodedJson.set(null);
     this.durationDrafts.set({});
     this.invalidTermSet.set(null);
     this.hostFindings.set([]);
@@ -946,6 +968,7 @@ export class CedarEmbeddableValueConstraintDesignerElementComponent {
     destroyRef.onDestroy(() => this.preview.dispose());
     destroyRef.onDestroy(() => this.versionDiff.reset());
     destroyRef.onDestroy(() => this.clearReferenceSearchTimer());
+    destroyRef.onDestroy(() => this.referenceSearchController?.abort());
     destroyRef.onDestroy(() => this.clearDeferredSetting());
     destroyRef.onDestroy(() => this.identityRun++);
     const injector = inject(EnvironmentInjector);
@@ -1166,7 +1189,7 @@ export class CedarEmbeddableValueConstraintDesignerElementComponent {
         return root.querySelector<HTMLElement>('.vc-annotation-row input, .vc-annotation-add');
       case 'composition':
         return root.querySelector<HTMLElement>(
-          '.vc-intersection-card:has(.ced-field-error) button, .vc-composition-actions button',
+          '.vc-intersection-card:has(.ced-field-error) [data-vc-action="choose-terms"], .vc-composition-actions button',
         );
       case 'exclude':
         return root.querySelector<HTMLElement>('.vc-exclude .vc-composition-actions button, .vc-exclude > summary');
@@ -1350,6 +1373,17 @@ export class CedarEmbeddableValueConstraintDesignerElementComponent {
     return scope === 'include' ? current.intersections : current.exclude.intersections;
   }
 
+  /** Serialized coded rules of a loaded IRI draft, used to tell coded edits apart from metadata edits. */
+  private codedJsonFor(draft: ValueConstraintDraft): string | null {
+    if (draft.family !== 'iri' || !draftHasValues(draft)) return null;
+    try {
+      const rules = expansionRules(codedRulesArtifact(draft));
+      return rules ? JSON.stringify(rules) : null;
+    } catch {
+      return null;
+    }
+  }
+
   /** The references a target holds, so a revision it already names is not offered twice. */
   private referencesAt(target: CompositionTarget): readonly ValueConstraintReferenceDraft[] {
     const current = this.draft();
@@ -1358,7 +1392,7 @@ export class CedarEmbeddableValueConstraintDesignerElementComponent {
         operand.kind === 'reference' ? [operand.reference] : [],
       );
     }
-    return target.scope === 'include' ? current.references : current.exclude.references;
+    return [...current.references, ...current.exclude.references];
   }
 
   private patchIntersections(scope: CompositionScope, groups: IntersectionGroupDraft[]): void {
@@ -1379,6 +1413,20 @@ export class CedarEmbeddableValueConstraintDesignerElementComponent {
       scope,
       this.intersectionsOf(scope).filter((_, i) => i !== index),
     );
+    const remaining = this.intersectionsOf(scope).length;
+    afterNextRender(
+      () => {
+        const root = this.host.nativeElement.shadowRoot;
+        const buttons = root?.querySelectorAll<HTMLElement>(`[data-vc-group-remove="${scope}"]`) ?? [];
+        const target = remaining > 0 ? buttons[Math.min(index, remaining - 1)] : null;
+        const fallback =
+          scope === 'include'
+            ? root?.querySelector<HTMLElement>('[data-vc-action="add-group"]')
+            : root?.querySelector<HTMLElement>('[data-vc-action="add-ref-exclude"]');
+        (target ?? fallback)?.focus();
+      },
+      { injector: this.injector },
+    );
   }
 
   removeOperand(scope: CompositionScope, group: number, operand: number): void {
@@ -1388,6 +1436,17 @@ export class CedarEmbeddableValueConstraintDesignerElementComponent {
       this.intersectionsOf(scope).map((entry, i) =>
         i === group ? { of: entry.of.filter((_, j) => j !== operand) } : entry,
       ),
+    );
+    const remaining = this.intersectionsOf(scope)[group]?.of.length ?? 0;
+    afterNextRender(
+      () => {
+        const root = this.host.nativeElement.shadowRoot;
+        const buttons = root?.querySelectorAll<HTMLElement>(`[data-vc-operand-remove="${scope}-${group}"]`) ?? [];
+        const target = remaining > 0 ? buttons[Math.min(operand, remaining - 1)] : null;
+        const card = root?.querySelectorAll<HTMLElement>('.vc-intersection-card')[group];
+        (target ?? card?.querySelector<HTMLElement>('[data-vc-action="choose-terms"]'))?.focus();
+      },
+      { injector: this.injector },
     );
   }
 
@@ -1401,6 +1460,16 @@ export class CedarEmbeddableValueConstraintDesignerElementComponent {
         exclude: { ...current.exclude, references: current.exclude.references.filter((_, i) => i !== index) },
       });
     }
+    const remaining = scope === 'include' ? this.draft().references.length : this.draft().exclude.references.length;
+    afterNextRender(
+      () => {
+        const root = this.host.nativeElement.shadowRoot;
+        const buttons = root?.querySelectorAll<HTMLElement>(`[data-vc-ref-remove="${scope}"]`) ?? [];
+        const target = remaining > 0 ? buttons[Math.min(index, remaining - 1)] : null;
+        (target ?? root?.querySelector<HTMLElement>(`[data-vc-action="add-ref-${scope}"]`))?.focus();
+      },
+      { injector: this.injector },
+    );
   }
 
   /**
@@ -1479,13 +1548,21 @@ export class CedarEmbeddableValueConstraintDesignerElementComponent {
   openReferenceDialog(target: CompositionTarget, invoker?: HTMLElement | null): void {
     if (this.locked()) return;
     this.dialogInvoker = invoker ?? this.focusedElement();
+    this.referenceSearchController?.abort();
+    this.referenceSearchController = null;
     this.referenceQuery.set('');
     this.referenceResults.set([]);
+    this.referenceNextCursor.set(null);
+    this.referenceLoadingMore.set(false);
+    this.referenceLoadMoreFailed.set(false);
     this.referenceSearchState.set('idle');
     this.manualReferenceId.set('');
     this.manualReferenceVersion.set('');
     this.referenceErrorKey.set(null);
     this.referenceTarget.set(target);
+    if (this.searchValueConstraints()) {
+      void this.runReferenceSearch();
+    }
   }
 
   formatTimestamp(iso: string | null): string | null {
@@ -1548,7 +1625,12 @@ export class CedarEmbeddableValueConstraintDesignerElementComponent {
 
   closeReferenceDialog(): void {
     this.clearReferenceSearchTimer();
+    this.referenceSearchController?.abort();
+    this.referenceSearchController = null;
     this.referenceSearchRun++;
+    this.referenceNextCursor.set(null);
+    this.referenceLoadingMore.set(false);
+    this.referenceLoadMoreFailed.set(false);
     this.referenceTarget.set(null);
     this.restoreDialogFocus();
   }
@@ -1567,27 +1649,68 @@ export class CedarEmbeddableValueConstraintDesignerElementComponent {
     return null;
   }
 
-  async runReferenceSearch(): Promise<void> {
+  async runReferenceSearch(append = false): Promise<void> {
     this.clearReferenceSearchTimer();
     const search = this.searchValueConstraints();
     if (!search || this.referenceTarget() === null) return;
+    const cursor = append ? this.referenceNextCursor() : null;
+    if (append && (!cursor || this.referenceLoadingMore())) return;
+    this.referenceSearchController?.abort();
+    const controller = new AbortController();
+    this.referenceSearchController = controller;
     const run = ++this.referenceSearchRun;
-    this.referenceSearchState.set('searching');
-    this.referenceErrorKey.set(null);
+    if (append) {
+      this.referenceLoadingMore.set(true);
+      this.referenceLoadMoreFailed.set(false);
+    } else {
+      this.referenceSearchState.set('searching');
+      this.referenceNextCursor.set(null);
+      this.referenceLoadingMore.set(false);
+      this.referenceLoadMoreFailed.set(false);
+      this.referenceErrorKey.set(null);
+    }
     try {
-      const found = await search(this.referenceQuery().trim());
-      if (run !== this.referenceSearchRun) return;
-      const summaries = Array.isArray(found) ? found : [];
-      this.referenceResults.set(
-        summaries
-          .filter((summary) => typeof summary?.id === 'string' && typeof summary?.version === 'string')
-          .map((summary) => ({ summary: { ...summary }, unavailable: this.unavailableReason(summary) })),
-      );
+      const options = {
+        paginated: true,
+        ...(cursor ? { cursor } : {}),
+        signal: controller.signal,
+      };
+      const found = await search(this.referenceQuery().trim(), options);
+      if (run !== this.referenceSearchRun || controller.signal.aborted) return;
+      const page = !Array.isArray(found) && found && typeof found === 'object' && 'results' in found ? found : null;
+      const summaries: readonly CevcdValueConstraintSummary[] = Array.isArray(found)
+        ? found
+        : Array.isArray(page?.results)
+          ? page.results
+          : [];
+      const nextCursor = typeof page?.nextCursor === 'string' && page.nextCursor ? page.nextCursor : null;
+      const candidates: ReferenceCandidate[] = summaries
+        .filter((summary) => typeof summary?.id === 'string' && typeof summary?.version === 'string')
+        .map((summary) => ({ summary: { ...summary }, unavailable: this.unavailableReason(summary) }));
+      if (append) {
+        const existing = this.referenceResults();
+        const seen = new Set(existing.map((entry) => referenceKey(entry.summary)));
+        const fresh = candidates.filter((entry) => !seen.has(referenceKey(entry.summary)));
+        this.referenceResults.set([...existing, ...fresh]);
+      } else {
+        this.referenceResults.set(candidates);
+      }
+      this.referenceNextCursor.set(nextCursor);
       this.referenceSearchState.set('done');
     } catch {
-      if (run !== this.referenceSearchRun) return;
-      this.referenceResults.set([]);
-      this.referenceSearchState.set('failed');
+      if (run !== this.referenceSearchRun || controller.signal.aborted) return;
+      if (append) {
+        this.referenceLoadMoreFailed.set(true);
+      } else {
+        this.referenceResults.set([]);
+        this.referenceNextCursor.set(null);
+        this.referenceSearchState.set('failed');
+      }
+    } finally {
+      if (run === this.referenceSearchRun) {
+        this.referenceLoadingMore.set(false);
+        this.referenceSearchController = null;
+      }
     }
   }
 
@@ -1711,6 +1834,12 @@ export class CedarEmbeddableValueConstraintDesignerElementComponent {
     if (target.group !== null) {
       const existing = this.intersectionsOf(target.scope);
       if (target.group === this.newGroup && target.group >= existing.length) {
+        if (terms.length === 0) {
+          this.newGroup = null;
+          this.termTarget.set(null);
+          this.restoreDialogFocus();
+          return;
+        }
         this.patchIntersections(target.scope, [
           ...existing,
           { of: terms.map((term) => ({ kind: 'term' as const, term })) },
@@ -1718,16 +1847,26 @@ export class CedarEmbeddableValueConstraintDesignerElementComponent {
       } else {
         this.patchIntersections(
           target.scope,
-          existing.map((group, i) =>
-            i === target.group
-              ? {
-                  of: [
-                    ...terms.map((term) => ({ kind: 'term' as const, term })),
-                    ...group.of.filter((operand) => operand.kind === 'reference'),
-                  ],
-                }
-              : group,
-          ),
+          existing.map((group, i) => {
+            if (i !== target.group) return group;
+            let termCursor = 0;
+            let lastTermPosition = -1;
+            const merged: IntersectionGroupDraft['of'][number][] = [];
+            for (const operand of group.of) {
+              if (operand.kind === 'reference') {
+                merged.push(operand);
+              } else if (termCursor < terms.length) {
+                merged.push({ kind: 'term', term: terms[termCursor++]! });
+                lastTermPosition = merged.length - 1;
+              }
+            }
+            if (termCursor < terms.length) {
+              const remaining = terms.slice(termCursor).map((term) => ({ kind: 'term' as const, term }));
+              if (lastTermPosition >= 0) merged.splice(lastTermPosition + 1, 0, ...remaining);
+              else merged.push(...remaining);
+            }
+            return { of: merged };
+          }),
         );
       }
     } else if (target.scope === 'exclude') {
@@ -1743,9 +1882,14 @@ export class CedarEmbeddableValueConstraintDesignerElementComponent {
 
   private closeCompositionDialogs(): void {
     this.clearReferenceSearchTimer();
+    this.referenceSearchController?.abort();
+    this.referenceSearchController = null;
     this.newGroup = null;
     this.dialogInvoker = null;
     this.referenceSearchRun++;
+    this.referenceNextCursor.set(null);
+    this.referenceLoadingMore.set(false);
+    this.referenceLoadMoreFailed.set(false);
     this.referenceTarget.set(null);
     this.discardingTerms.set(false);
     this.termTarget.set(null);

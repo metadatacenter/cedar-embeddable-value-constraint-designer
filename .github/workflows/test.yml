@@ -44,6 +44,7 @@ jobs:
         run: npm ci
 
       - name: Install the browser test dependencies
+        id: install-browser
         run: |
           npm --prefix browser ci
           ./browser/node_modules/.bin/playwright install --with-deps chromium firefox webkit
@@ -56,7 +57,10 @@ jobs:
         run: npm run test:ci
 
       - name: Compare pinned CEE-style visual baselines
-        run: npm run test:visual
+        if: ${{ !cancelled() && steps.install-browser.outcome == 'success' }}
+        run: |
+          npm run check:fresh || (npm run build:production && npm run bundle)
+          npm run test:visual
 
       - name: Upload visual diagnostics
         if: failure() || cancelled()
