@@ -207,7 +207,11 @@ test('the browser tests and the visual baselines run the check before using the 
   for (const name of ['test:browser:prebuilt', 'test:visual']) {
     assert.ok(scripts[name].startsWith('npm run check:fresh && '), name);
   }
-  // The gate bundles before the browser tests, so the check they run first sees current bundles.
+  // The gate runs dist (which bundles) before the browser tests, so the check they run first sees current bundles.
   const gate = scripts['test:ci'];
-  assert.ok(gate.indexOf('npm run bundle') < gate.indexOf('npm run test:browser:prebuilt'), gate);
+  assert.equal(gate, 'node scripts/test-gate.mjs', gate);
+  assert.ok(scripts['dist'].includes('npm run bundle'), scripts['dist']);
+  const gateSource = readFileSync(join(ROOT, 'scripts', 'test-gate.mjs'), 'utf8');
+  assert.ok(gateSource.includes("script: 'dist'"), gateSource);
+  assert.ok(gateSource.includes("script: 'test:browser:prebuilt'"), gateSource);
 });

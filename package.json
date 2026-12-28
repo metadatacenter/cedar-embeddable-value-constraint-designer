@@ -18,7 +18,8 @@
     "format:check": "prettier --check .",
     "typecheck": "tsc -p tsconfig.eslint.json --noEmit && tsc -p browser/tsconfig.json",
     "audit:prod": "npm audit --omit=dev --audit-level=high",
-    "test:ci": "npm run lint && npm run format:check && npm run typecheck && npm test && npm run test:unicode && npm run test:packaging && npm run build:production && npm run bundle && npm run check:size && npm run test:browser:prebuilt && npm run package:npm",
+    "test:ci": "node scripts/test-gate.mjs",
+    "test:ci:prebuilt": "node scripts/test-gate.mjs prebuilt",
     "test:browser": "npm run build:production && npm --prefix browser test",
     "test:browser:prebuilt": "npm run check:fresh && npm --prefix browser test",
     "types:public": "node -e \"require('node:fs').rmSync('dist-types',{recursive:true,force:true})\" && tsc -p tsconfig.public-api.json",
@@ -27,7 +28,7 @@
     "check:fresh": "node scripts/check-bundle-fresh.mjs",
     "package:npm": "npm run types:public && node scripts/stage-npm-package.mjs && npm run check:npm-package",
     "check:npm-package": "node scripts/check-npm-package.mjs",
-    "test:packaging": "mkdir -p test-reports && node --test --test-reporter=spec --test-reporter=junit --test-reporter-destination=stdout --test-reporter-destination=test-reports/TEST-node-c9820f68-$$.xml scripts/make-bundle.test.mjs scripts/npm-package.test.mjs scripts/check-bundle-fresh.test.mjs scripts/entry-point.test.mjs scripts/model-runtime.test.mjs scripts/build-integration.test.mjs scripts/stage-npm-package.test.mjs",
+    "test:packaging": "mkdir -p test-reports && node --test --test-reporter=spec --test-reporter=junit --test-reporter-destination=stdout --test-reporter-destination=test-reports/TEST-node-c9820f68-$$.xml scripts/make-bundle.test.mjs scripts/npm-package.test.mjs scripts/check-bundle-fresh.test.mjs scripts/entry-point.test.mjs scripts/model-runtime.test.mjs scripts/build-integration.test.mjs scripts/stage-npm-package.test.mjs scripts/test-gate.test.mjs",
     "dist": "npm run build:production && npm run bundle && npm run check:size && npm run package:npm",
     "test:visual": "npm run check:fresh && bash browser/run-visual.sh",
     "test:unicode": "npm --prefix browser run test:unicode"
