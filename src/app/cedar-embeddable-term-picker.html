@@ -379,10 +379,7 @@
     <ul class="hits">
       @for (row of childGroup.rows; track row.key + '\u0000' + $index) {
       <li class="hit">
-        <div
-          class="child oneline pick"
-          [class.marked]="pickedKey() === row.key"
-        >
+        <div class="child oneline pick" [class.marked]="pickedKey() === row.key">
           <button
             #opens
             type="button"
@@ -825,10 +822,7 @@
           (markedKey() === row.key ? 1 : 0)
         "
       >
-        <div
-          class="row oneline pick ontology-result"
-          [class.marked]="pickedKey() === row.key"
-        >
+        <div class="row oneline pick ontology-result" [class.marked]="pickedKey() === row.key">
           <!-- Keep the ontology identity complete, including on narrow surfaces. -->
           <button
             #opens
@@ -890,10 +884,7 @@
         <ul class="hits">
           @for (hit of group.hits; track keyOf(hit) + '\u0000' + $index) { @let hitKey = keyOf(hit);
           <li class="hit">
-            <div
-              class="child oneline pick"
-              [class.marked]="pickedKey() === hitKey"
-            >
+            <div class="child oneline pick" [class.marked]="pickedKey() === hitKey">
               <!-- As on the terms tab, the button's title holds the whole line and the name keeps its own. -->
               <button
                 #opens
@@ -957,10 +948,7 @@
           (markedKey() === row.key ? 1 : 0)
         "
       >
-        <div
-          class="row oneline pick valueset-result"
-          [class.marked]="pickedKey() === row.key"
-        >
+        <div class="row oneline pick valueset-result" [class.marked]="pickedKey() === row.key">
           <!--
             The line gives way to an ellipsis, which can take the terms that matched, so its title holds
             the whole of it. The name keeps its own title, since a long one is elided.
