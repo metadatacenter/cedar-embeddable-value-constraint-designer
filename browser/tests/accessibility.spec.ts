@@ -486,10 +486,13 @@ test("a branch's scope, the inactive-term toggle and the obsolete-term warning",
     };
   });
   const table = picker(page).locator('cetp-constraint-table');
+  // Resolving the releases after expansion reloads the metadata and moves the select during the screenshot.
+  await expect(table.locator('.source-release .hash')).toHaveCount(2);
   await table.getByRole('button', { name: /cancer/ }).click();
   await table.getByRole('button', { name: /retired disease/ }).click();
   await expect(table.locator('.obsolete-warning')).toBeVisible();
   await expect(table.getByLabel('Branch scope')).toHaveValue('descendant-of');
+  await expect(table.getByText('Descendants', { exact: true })).toHaveCount(2);
   await expectAccessible(page, 'branch scope and inactive terms');
 });
 
