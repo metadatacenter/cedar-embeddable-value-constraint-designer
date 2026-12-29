@@ -1371,7 +1371,14 @@ export class CedarEmbeddableTermPicker {
   }
 
   constructor() {
+    const shadow = this.host.nativeElement.shadowRoot;
+    const onShadowClick = (event: Event) => this.onRowChromeClick(event as MouseEvent);
+    const onShadowDblClick = (event: Event) => this.onRowChromeDblClick(event as MouseEvent);
+    shadow?.addEventListener('click', onShadowClick);
+    shadow?.addEventListener('dblclick', onShadowDblClick);
     inject(DestroyRef).onDestroy(() => {
+      shadow?.removeEventListener('click', onShadowClick);
+      shadow?.removeEventListener('dblclick', onShadowDblClick);
       clearTimeout(this.debounce);
       clearTimeout(this.narrowingTimer);
       clearTimeout(this.topUpTimer);
@@ -3505,6 +3512,25 @@ export class CedarEmbeddableTermPicker {
   /** What the source says a term means, where it says anything. */
   protected definitionOf(hit: Hit): string | undefined {
     return hit.type === 'class' ? hit.definition : undefined;
+  }
+
+  /** Forward pointer clicks on non-button chrome of a result row to its primary button. */
+  private onRowChromeClick(event: MouseEvent): void {
+    const target = event.composedPath()[0] ?? event.target;
+    if (!(target instanceof Element)) return;
+    if (target.closest('button, a, input, select, textarea, summary')) return;
+    target.closest('.pick')?.querySelector<HTMLButtonElement>('button.opens')?.click();
+  }
+
+  /** Forward double-clicks on non-button chrome of a result row to its primary button. */
+  private onRowChromeDblClick(event: MouseEvent): void {
+    const target = event.composedPath()[0] ?? event.target;
+    if (!(target instanceof Element)) return;
+    if (target.closest('button, a, input, select, textarea, summary')) return;
+    target
+      .closest('.pick')
+      ?.querySelector<HTMLButtonElement>('button.opens')
+      ?.dispatchEvent(new MouseEvent('dblclick', { bubbles: false, cancelable: true }));
   }
 
   /**

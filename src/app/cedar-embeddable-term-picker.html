@@ -379,12 +379,9 @@
     <ul class="hits">
       @for (row of childGroup.rows; track row.key + '\u0000' + $index) {
       <li class="hit">
-        <!-- eslint-disable-next-line @angular-eslint/template/click-events-have-key-events, @angular-eslint/template/interactive-supports-focus -- the row's name is its keyboard route, and a click on the row does what a click on the name does -->
         <div
           class="child oneline pick"
           [class.marked]="pickedKey() === row.key"
-          (click)="mark(row.hit); opens.focus({ preventScroll: true })"
-          (dblclick)="choose(row.hit)"
         >
           <button
             #opens
@@ -394,6 +391,8 @@
             [title]="row.line"
             [attr.aria-expanded]="markedKey() === row.key"
             [attr.aria-description]="selectedWords(row.hit, row.key)"
+            (click)="mark(row.hit); opens.focus({ preventScroll: true })"
+            (dblclick)="choose(row.hit)"
           >
             <span class="opener" [class.open]="markedKey() === row.key" aria-hidden="true"
               ><cetp-icon size="small" name="chevron-right"
@@ -826,12 +825,9 @@
           (markedKey() === row.key ? 1 : 0)
         "
       >
-        <!-- eslint-disable-next-line @angular-eslint/template/click-events-have-key-events, @angular-eslint/template/interactive-supports-focus -- the row's name is its keyboard route, and a click on the row does what a click on the name does -->
         <div
           class="row oneline pick ontology-result"
           [class.marked]="pickedKey() === row.key"
-          (click)="mark(row.hit); opens.focus({ preventScroll: true })"
-          (dblclick)="choose(row.hit)"
         >
           <!-- Keep the ontology identity complete, including on narrow surfaces. -->
           <button
@@ -841,6 +837,8 @@
             [title]="row.line"
             [attr.aria-expanded]="markedKey() === row.key"
             [attr.aria-description]="selectedWords(row.hit, row.key)"
+            (click)="mark(row.hit); opens.focus({ preventScroll: true })"
+            (dblclick)="choose(row.hit)"
           >
             <span class="title"
               >{{ row.nameParts[0] }}@if (row.nameParts[1]) {<mark>{{ row.nameParts[1] }}</mark>}{{ row.nameParts[2]
@@ -892,12 +890,9 @@
         <ul class="hits">
           @for (hit of group.hits; track keyOf(hit) + '\u0000' + $index) { @let hitKey = keyOf(hit);
           <li class="hit">
-            <!-- eslint-disable-next-line @angular-eslint/template/click-events-have-key-events, @angular-eslint/template/interactive-supports-focus -- the row's name is its keyboard route, and a click on the row does what a click on the name does -->
             <div
               class="child oneline pick"
               [class.marked]="pickedKey() === hitKey"
-              (click)="mark(hit); opens.focus({ preventScroll: true })"
-              (dblclick)="choosePropertyRow(hit)"
             >
               <!-- As on the terms tab, the button's title holds the whole line and the name keeps its own. -->
               <button
@@ -908,6 +903,8 @@
                 [attr.aria-label]="propertyRowName(hit)"
                 [attr.aria-expanded]="markedKey() === hitKey"
                 [attr.aria-description]="selectedWords(hit, hitKey)"
+                (click)="mark(hit); opens.focus({ preventScroll: true })"
+                (dblclick)="choosePropertyRow(hit)"
               >
                 <span class="opener" [class.open]="markedKey() === hitKey" aria-hidden="true"
                   ><cetp-icon size="small" name="chevron-right"
@@ -960,12 +957,9 @@
           (markedKey() === row.key ? 1 : 0)
         "
       >
-        <!-- eslint-disable-next-line @angular-eslint/template/click-events-have-key-events, @angular-eslint/template/interactive-supports-focus -- the row's name is its keyboard route, and a click on the row does what a click on the name does -->
         <div
           class="row oneline pick valueset-result"
           [class.marked]="pickedKey() === row.key"
-          (click)="mark(row.hit); opens.focus({ preventScroll: true })"
-          (dblclick)="choose(row.hit)"
         >
           <!--
             The line gives way to an ellipsis, which can take the terms that matched, so its title holds
@@ -978,6 +972,8 @@
             [title]="row.line"
             [attr.aria-expanded]="markedKey() === row.key"
             [attr.aria-description]="selectedWords(row.hit, row.key)"
+            (click)="mark(row.hit); opens.focus({ preventScroll: true })"
+            (dblclick)="choose(row.hit)"
           >
             <span class="title" [title]="row.fullName">{{ row.shortName }}</span>
             <!-- As on an ontology row, an unseen space sets the acronym apart in the row's name. -->

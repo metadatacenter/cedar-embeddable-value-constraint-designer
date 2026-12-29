@@ -792,7 +792,7 @@ button.of {
 .releases-head {
   position: sticky;
   top: 0;
-  z-index: 1;
+  z-index: var(--cedar-layer-sticky);
   display: grid;
   align-items: center;
   gap: var(--cedar-space-3);
@@ -996,7 +996,7 @@ button.of {
 mark {
   background: var(--_cetp-search-match-surface);
   color: inherit;
-  padding: 0 1px;
+  @include spacing.apply(padding, inline-mark);
 }
 
 .meta {
