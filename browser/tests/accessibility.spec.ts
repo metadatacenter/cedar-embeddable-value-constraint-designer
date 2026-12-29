@@ -489,6 +489,10 @@ test("a branch's scope, the inactive-term toggle and the obsolete-term warning",
   await table.getByRole('button', { name: /cancer/ }).click();
   await table.getByRole('button', { name: /retired disease/ }).click();
   await expect(table.locator('.obsolete-warning')).toBeVisible();
+  // The initial search resolves both releases and reloads the two expanded rows. Wait for
+  // their metadata to return so the Descendants row cannot move the select mid-screenshot.
+  await expect(table.locator('code.hash')).toHaveCount(2);
+  await expect(table.getByText('Descendants', { exact: true })).toHaveCount(2);
   await expect(table.getByLabel('Branch scope')).toHaveValue('descendant-of');
   await expectAccessible(page, 'branch scope and inactive terms');
 });
