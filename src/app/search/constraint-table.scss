@@ -1,6 +1,6 @@
+@use '@org.metadatacenter/cedar-design-tokens/authoring';
 @use '@org.metadatacenter/cedar-design-tokens/patterns';
 @use '@org.metadatacenter/cedar-design-tokens/spacing';
-@use '@org.metadatacenter/cedar-design-tokens/tokens';
 @use '../shared/scrolls';
 
 :host {
@@ -57,7 +57,7 @@
     cursor: pointer;
     border: 1px solid var(--_cetp-color-border);
     border-radius: var(--cedar-radius);
-    background: tokens.$surface-raised;
+    background: var(--cedar-surface-raised);
     color: var(--_cetp-color-primary);
     // The picker's base button is filled, so its icons are white. These are not, and their trash
     // glyph was white on white. It takes the theme colour, as in Workspace's tables.
@@ -70,7 +70,7 @@
   .depth-caption label {
     display: flex;
     align-items: center;
-    min-height: tokens.$row-height-compact;
+    min-height: var(--cedar-row-height-compact);
   }
   .depth-editor input {
     display: block;
@@ -78,9 +78,9 @@
     width: 4.75em;
     max-width: 100%;
     min-height: spacing.$target-size-minimum;
-    height: tokens.$row-height-compact;
+    height: var(--cedar-row-height-compact);
     padding: 0 var(--cedar-space-1);
-    border: 1px solid tokens.$control-border-default;
+    border: 1px solid var(--cedar-control-border-default);
   }
   dt {
     font-weight: var(--cedar-font-weight-medium);
@@ -129,10 +129,10 @@
   }
   td {
     box-sizing: border-box;
-    line-height: tokens.$control-line-height-authoring;
+    line-height: var(--cedar-control-line-height-authoring);
     @include spacing.apply(padding, compact-row);
     border-top: 1px solid var(--_cetp-color-border);
-    height: tokens.$row-height-compact;
+    height: var(--cedar-row-height-compact);
     font-size: var(--_cetp-font-size);
     vertical-align: middle;
     overflow-wrap: anywhere;
@@ -172,9 +172,13 @@
       transform: rotate(180deg);
     }
   }
+  // The name stays beside its kind and wraps there while its longest word fits. A longer word takes
+  // the line below, and breaks only where the whole cell is too narrow for it.
   .constraint-label {
-    min-width: min(4em, 100%);
-    overflow-wrap: anywhere;
+    flex: 1 1 0;
+    min-width: auto;
+    max-width: 100%;
+    overflow-wrap: break-word;
   }
   .constraint-row-actions {
     white-space: nowrap;
@@ -187,7 +191,7 @@
     align-items: center;
     justify-content: center;
     padding: 0;
-    width: 24px;
+    width: spacing.$target-size-minimum;
     min-height: spacing.$target-size-minimum;
     margin: 0 0 0 auto;
     background: transparent;
@@ -282,70 +286,6 @@
   }
 }
 
-.exclusions-editor {
-  display: flex;
-  flex-direction: column;
-  gap: var(--cedar-space-1);
-}
-
-.exclusion-list {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--cedar-space-1);
-  list-style: none;
-  margin: 0;
-  padding: 0;
-}
-
-.exclusion-chip {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--cedar-space-1);
-  max-width: 100%;
-  padding: var(--cedar-space-1);
-  border: 1px solid var(--_cetp-color-border);
-  border-radius: var(--cedar-radius);
-  background: var(--_cetp-color-surface);
-  .exclusion-iri {
-    font-size: inherit;
-    overflow-wrap: anywhere;
-  }
-  .exclusion-remove {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    padding: var(--cedar-space-1);
-    border: 0;
-    background: transparent;
-    color: var(--_cetp-color-muted);
-    --cedar-icon-color: var(--_cetp-color-muted);
-  }
-}
-
-.exclusion-add {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--cedar-space-1);
-  align-items: center;
-  input {
-    flex: 1 1 8rem;
-    min-width: 0;
-    flex: 1 1 auto;
-    min-width: 0;
-    box-sizing: border-box;
-    min-height: spacing.$target-size-minimum;
-    height: tokens.$row-height-compact;
-    padding: 0 var(--cedar-space-1);
-    border: 1px solid tokens.$control-border-default;
-    font-size: inherit;
-  }
-}
-
-.exclusion-error {
-  margin: 0;
-  color: var(--_cetp-color-warning);
-}
-
 @container constraint-details (max-width: 14em) {
   .constraint-table {
     dl {
@@ -359,16 +299,20 @@
   .scope-caption label {
     display: flex;
     align-items: center;
-    min-height: tokens.$row-height-compact;
+    min-height: var(--cedar-row-height-compact);
   }
   .scope-editor select {
     box-sizing: border-box;
     max-width: 100%;
     min-height: spacing.$target-size-minimum;
-    height: tokens.$row-height-compact;
+    height: var(--cedar-row-height-compact);
     padding: 0 var(--cedar-space-1);
-    border: 1px solid tokens.$control-border-default;
+    border: 1px solid var(--cedar-control-border-default);
+    // Without its native appearance a select takes the browser's own colours, grey in Firefox.
+    background-color: var(--cedar-surface-raised);
+    color: var(--_cetp-color-text);
     font-size: inherit;
+    @include authoring.select-arrow;
   }
 }
 
@@ -381,6 +325,11 @@
   border-radius: var(--cedar-radius);
   font-size: var(--_cetp-font-size-small);
   @include spacing.apply(padding, compact-cell);
+
+  // A branch limited in both kinds and depth keeps its two badges together.
+  & + & {
+    margin-inline-start: 0;
+  }
 }
 
 // Whether the set admits obsolete and retired terms, under the rows it applies to.
@@ -419,7 +368,7 @@
   margin: 0 0 var(--cedar-space-2);
   padding: var(--cedar-space-1) var(--cedar-space-2);
   border-radius: var(--cedar-radius);
-  background: tokens.$status-warning-surface;
+  background: var(--cedar-status-warning-surface);
   color: var(--_cetp-color-warning);
   --cedar-icon-color: var(--_cetp-color-warning);
   p {

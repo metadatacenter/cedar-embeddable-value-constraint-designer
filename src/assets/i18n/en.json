@@ -5,7 +5,9 @@
     "gazCoverage": "Branches follow subclasses only. Geographic containment is excluded.",
     "hhearCoverage": "Coverage is partial. Some institutions and parent links are missing.",
     "latest": "latest",
+    "definedInList": "Defined in this list",
     "select": "Select",
+    "close": "Close",
     "reading": "reading…",
     "pinned": "pinned",
     "publicationStatus": "Publication status",
@@ -46,7 +48,10 @@
     "deprecated": "Deprecated",
     "replacedBy": "replaced by {{term}}",
     "noReplacement": "the source names no replacement",
-    "useThisTerm": "Use this term"
+    "selectTerm": "Select term",
+    "selectBranch": "Select branch",
+    "selectTermTitle": "Allow {{label}} only.",
+    "selectBranchTitle": "Allow {{label}} and the terms under it."
   },
   "history": {
     "count": {
@@ -67,8 +72,7 @@
     "findConstraints": "Find terms, branches, or ontologies",
     "placeholderDefaultTerm": "Search for a default term",
     "placeholderTerms": "Search for terms",
-    "placeholderConstraints": "Search",
-    "close": "Close without choosing"
+    "placeholderConstraints": "Search"
   },
   "selection": {
     "heading": {
@@ -79,14 +83,7 @@
       "property": "Selected property"
     },
     "supersededTitle": "A later reading of these same source bytes exists. This pin still resolves.",
-    "superseded": "superseded",
-    "details": {
-      "term": "Term details",
-      "branch": "Branch details",
-      "ontology": "Ontology details",
-      "valueSet": "Value set details",
-      "property": "Property details"
-    }
+    "superseded": "superseded"
   },
   "narrowing": {
     "searchingOnly": "Searching only",
@@ -128,7 +125,8 @@
     "results": "Results: {{counts}}.",
     "readingMore": "reading more…",
     "noMore": "no more matches",
-    "unavailable": "{{acronym}} was not searched — {{reason}}. Its terms are absent from these results rather than missing from the vocabulary."
+    "unavailable": "{{acronym}} was not searched — {{reason}}. Its terms are absent from these results rather than missing from the vocabulary.",
+    "tryAgain": "Try again"
   },
   "counts": {
     "descendants": {
@@ -153,9 +151,9 @@
         "many": "{{branches}} branches in {{count}} ontologies"
       }
     },
-    "terms": {
-      "one": "{{count}} term",
-      "many": "{{count}} terms"
+    "matchingTerms": {
+      "one": "{{count}} matching term",
+      "many": "{{count}} matching terms"
     },
     "values": {
       "one": "{{count}} value",
@@ -171,7 +169,7 @@
     "noBranches": "No branches match. A branch is a term with descendants.",
     "noTermsMatch": "no terms match",
     "noOntologies": "No vocabulary is named this, and none of them matched terms.",
-    "propertyIn": "{{label}} in {{acronym}}",
+    "propertyIn": "{{label}} in {{source}}",
     "propertyKind": {
       "object": "object property",
       "datatype": "datatype property",
@@ -194,12 +192,13 @@
       "many": "You can select at most {{maximum}} terms. Remove an entry from the table to select another."
     },
     "corpusQueryTooShort": {
-      "one": "A corpus-wide search needs at least {{count}} character. Narrow to an ontology to search it with fewer.",
-      "many": "A corpus-wide search needs at least {{count}} characters. Narrow to an ontology to search it with fewer."
+      "one": "Type at least {{count}} character to search all ontologies, or choose an ontology to search it with fewer.",
+      "many": "Type at least {{count}} characters to search all ontologies, or choose an ontology to search it with fewer."
     },
     "searchFailed": "The search failed.",
     "typeNotEnabled": "This term type is not enabled.",
     "outsideFieldVocabulary": "Choose a term from the field vocabulary.",
+    "unusableAddress": "This term cannot be added, because its ontology gives it an address that is not a valid web identifier.",
     "alreadyInTable": "This selection is already in the table.",
     "serverAnswered": "The terminology server answered {{status}}.",
     "propertySearchFailed": "Property search failed.",
@@ -242,13 +241,13 @@
       "one": "{{count}} excluded",
       "many": "{{count}} excluded"
     },
-    "exclusionInputLabel": "Term IRI to exclude",
-    "exclusionPlaceholder": "Term IRI",
+    "exclusionInputLabel": "Term to exclude",
+    "exclusionPlaceholder": "Search for a term to exclude",
     "addExclusion": "Exclude",
-    "removeExclusion": "Remove exclusion {{iri}}",
+    "removeExclusion": "Remove exclusion {{term}}",
     "removeExclusionTitle": "Remove exclusion",
-    "exclusionInvalid": "Enter a valid absolute term IRI.",
-    "exclusionDuplicate": "This term IRI is already excluded.",
+    "exclusionInvalid": "Choose a term from the list, or enter its web address.",
+    "exclusionDuplicate": "This term is already excluded.",
     "done": "Done",
     "cancel": "Cancel",
     "savedActions": {
@@ -273,6 +272,10 @@
       "descendantOf": "Descendants only (exclude root)",
       "descendantLeaf": "Leaf terms only"
     },
+    "branchDepthBadge": {
+      "one": "{{count}} level",
+      "many": "{{count}} levels"
+    },
     "branchScopeBadge": {
       "descendantOf": "Descendants only",
       "descendantLeaf": "Leaf terms only"
@@ -283,7 +286,11 @@
     "obsoleteWarning": {
       "one": "{{labels}} is marked obsolete, and this constraint excludes obsolete terms.",
       "many": "{{labels}} are marked obsolete, and this constraint excludes obsolete terms."
-    }
+    },
+    "openNotAdded": "{{label}} ({{source}}) is open but not added. Select it, or press Done again to finish without it.",
+    "exclusionAddressLabel": "Web address of the term to exclude",
+    "exclusionAddressPlaceholder": "Web address of the term",
+    "exclusionAddressInvalid": "Enter the web address of a term."
   },
   "property": {
     "details": "Property details",
@@ -376,9 +383,16 @@
   },
   "annotations": {
     "nameRequired": "Each annotation needs a name.",
+    "nameIri": "Annotation property must be an absolute IRI.",
     "nameUnique": "Annotation names must be unique.",
+    "contextNest": "The @context must map _annotations to @nest when annotations are present.",
     "valueRequired": "An annotation value is required.",
     "valueIri": "Annotation value must be a valid IRI."
+  },
+  "discardQuestion": {
+    "title": "Discard your changes?",
+    "discard": "Discard changes",
+    "keep": "Keep editing"
   },
   "valueConstraint": {
     "label": "Value constraint designer",
@@ -425,8 +439,8 @@
     "annotations": {
       "rowKey": "Annotation {{number}} property",
       "rowValue": "Annotation {{number}} value",
-      "key": "Annotation property",
-      "keyPlaceholder": "Property IRI or CURIE",
+      "key": "Property IRI",
+      "keyPlaceholder": "https://example.org/property",
       "kind": "Annotation value kind",
       "literal": "Literal text",
       "iri": "IRI reference",
@@ -527,6 +541,8 @@
         "searchAction": "Search",
         "searching": "Searching…",
         "searchFailed": "The search failed. Try again.",
+        "loadMore": "Load more",
+        "loadMoreFailed": "Could not load more value constraints. Try again.",
         "noResults": "No value constraints match.",
         "select": "Select",
         "selectItem": "Select {{name}}, version {{version}}",
@@ -535,7 +551,9 @@
         "version": "Version",
         "versionPlaceholder": "e.g. 1.0.0",
         "add": "Add reference",
-        "cancel": "Cancel"
+        "cancel": "Cancel",
+        "discardExcludedTerms": "The excluded terms you changed have not been applied.",
+        "discardGroupTerms": "The terms you changed for the intersection group have not been applied."
       },
       "errors": {
         "intersectionOperands": "An intersection group needs at least two operands.",
@@ -595,6 +613,7 @@
     "diff": {
       "heading": "Changes from the previous version",
       "compare": "Compare with previous version",
+      "unsavedNotice": "This comparison reflects the last saved revision and does not include unsaved edits.",
       "comparing": "Comparing versions…",
       "failed": "The versions could not be compared. Try again.",
       "unavailable": "The terminology server cannot compare these versions.",
@@ -609,6 +628,46 @@
         "removed": "Removed ({{count}})",
         "newlyObsolete": "Newly obsolete ({{count}})",
         "labelsChanged": "Labels changed ({{count}})"
+      }
+    }
+  },
+  "subject": {
+    "properties": {
+      "heading": {
+        "one": "Selected property",
+        "many": "Selected properties"
+      },
+      "term": "Property",
+      "empty": "No property selected. Search below to choose one.",
+      "find": "Find properties",
+      "removeConstraint": "Remove property {{number}}",
+      "removeConstraintTitle": "Remove property",
+      "tooManyToAdd": {
+        "one": "You can select at most {{maximum}} property. Remove it from the table to select another.",
+        "many": "You can select at most {{maximum}} properties. Remove one from the table to select another."
+      },
+      "tooManyToApply": {
+        "one": "Select at most {{maximum}} property. Remove entries from the table before continuing.",
+        "many": "Select at most {{maximum}} properties. Remove entries from the table before continuing."
+      }
+    },
+    "types": {
+      "heading": {
+        "one": "Selected type",
+        "many": "Selected types"
+      },
+      "term": "Type",
+      "empty": "No types selected. Search below to add one.",
+      "find": "Find types",
+      "removeConstraint": "Remove type {{number}}",
+      "removeConstraintTitle": "Remove type",
+      "tooManyToAdd": {
+        "one": "You can select at most {{maximum}} type. Remove it from the table to select another.",
+        "many": "You can select at most {{maximum}} types. Remove one from the table to select another."
+      },
+      "tooManyToApply": {
+        "one": "Select at most {{maximum}} type. Remove entries from the table before continuing.",
+        "many": "Select at most {{maximum}} types. Remove entries from the table before continuing."
       }
     }
   }

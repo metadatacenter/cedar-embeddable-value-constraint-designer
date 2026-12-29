@@ -1,13 +1,6 @@
 {
   "schema": 1,
   "findings": {
-    "05531533e511bddb9881": {
-      "file": "src/app/cedar-embeddable-term-picker.scss",
-      "rule": "geometry",
-      "property": "min-height",
-      "value": "1.6rem",
-      "count": 1
-    },
     "89b7e362c9e43f24dd67": {
       "file": "src/app/cedar-embeddable-term-picker.scss",
       "rule": "spacing",

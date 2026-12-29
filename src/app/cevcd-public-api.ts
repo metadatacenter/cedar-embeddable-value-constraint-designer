@@ -171,6 +171,23 @@ export interface ValueConstraintDiffResponse {
   diagnostics: string[];
 }
 
+/** Options passed to `CevcdConfig.searchValueConstraints` when paging or cancelling a request. */
+export interface CevcdValueConstraintSearchOptions {
+  /** Opaque cursor returned by the previous page's `nextCursor`. */
+  cursor?: string;
+  /** True when the caller supports receiving a `{ results, nextCursor }` page object. */
+  paginated?: boolean;
+  /** Aborted when a newer search supersedes this request or the dialog closes. */
+  signal?: AbortSignal;
+}
+
+/** One page returned by `CevcdConfig.searchValueConstraints` in paginated mode. */
+export interface CevcdValueConstraintSearchPage {
+  readonly results: readonly CevcdValueConstraintSummary[];
+  /** Present when another page is available; null or omitted on the last page. */
+  readonly nextCursor?: string | null;
+}
+
 /** Configuration accepted by `<cedar-embeddable-value-constraint-designer>`. */
 export interface CevcdConfig {
   /**
@@ -189,14 +206,21 @@ export interface CevcdConfig {
    */
   searchValueConstraints?: (
     query: string,
-  ) => Promise<readonly CevcdValueConstraintSummary[]> | readonly CevcdValueConstraintSummary[];
+    options?: CevcdValueConstraintSearchOptions,
+  ) =>
+    | Promise<readonly CevcdValueConstraintSummary[] | CevcdValueConstraintSearchPage>
+    | readonly CevcdValueConstraintSummary[]
+    | CevcdValueConstraintSearchPage;
   /**
    * Lists the terms a controlled-term draft admits, for the Preview tab. A host can route a saved
    * revision through `GET /value-constraints/{id}/expand`, which resolves its references. Unset, the
    * designer sends the draft's coded rules to `POST {terminologyBaseUrl}/value-constraints/expand`,
    * which answers `unavailable` for a draft that references another value constraint.
    */
-  expandValueConstraint?: (query: ExpandValueConstraintQuery) => Promise<ValueConstraintExpansionResponse>;
+  expandValueConstraint?: (
+    query: ExpandValueConstraintQuery,
+    signal?: AbortSignal,
+  ) => Promise<ValueConstraintExpansionResponse>;
   /**
    * Compares the terms a saved revision admits with those its previous version admits, for the
    * Version tab, typically through `GET /value-constraints/{id}/diff?against={againstId}&lang={lang}`.
@@ -403,6 +427,8 @@ export interface CetpDiagnostic {
  * without sending requests to the host page's origin (pass `"/"` to target a same-origin proxy).
  */
 export interface CedarEmbeddableTermPickerElement extends HTMLElement {
+  /** Focuses the search box. A host that opens the picker in a dialog calls it as the dialog opens. */
+  focus(options?: FocusOptions): void;
   query: string;
   /**
    * The language of every string the picker shows, `en` unless set. Also settable as the
@@ -444,6 +470,13 @@ export interface CedarEmbeddableTermPickerElement extends HTMLElement {
    * `inactive-policy` attribute. Defaults to true.
    */
   inactivePolicy: boolean;
+  /**
+   * What the table is a list of, for the words around it. Unset, a picker offering properties alone
+   * speaks of properties and any other speaks of constraints. A host choosing an artifact's types
+   * passes `types`. Under `properties` and `types` the table offers no inactive-term policy. Also
+   * settable as the `subject` attribute.
+   */
+  subject?: 'constraints' | 'properties' | 'types';
   constraintSet: ControlledTermSet;
   /** Fixed vocabulary scope; empty means search all sources. */
   sources: readonly SourceSelector[];
@@ -484,6 +517,11 @@ export interface CedarEmbeddableTermPickerElement extends HTMLElement {
     options?: boolean | AddEventListenerOptions,
   ): void;
   addEventListener(
+    type: 'discardRequested',
+    listener: (event: CustomEvent<void>) => void,
+    options?: boolean | AddEventListenerOptions,
+  ): void;
+  addEventListener(
     type: 'diagnostic',
     listener: (event: CustomEvent<CetpDiagnostic>) => void,
     options?: boolean | AddEventListenerOptions,
@@ -516,6 +554,11 @@ export interface CedarEmbeddableTermPickerElement extends HTMLElement {
   ): void;
   removeEventListener(
     type: 'cancelled',
+    listener: (event: CustomEvent<void>) => void,
+    options?: boolean | EventListenerOptions,
+  ): void;
+  removeEventListener(
+    type: 'discardRequested',
     listener: (event: CustomEvent<void>) => void,
     options?: boolean | EventListenerOptions,
   ): void;

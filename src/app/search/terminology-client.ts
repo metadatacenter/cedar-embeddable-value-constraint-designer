@@ -18,6 +18,7 @@ import {
   validPropertySearch,
 } from './response-validation';
 import type { ControlledTermSet } from './constraint-set';
+import { validIri } from './constraint-validation';
 import { serverBase } from './server-base';
 import { DEFAULT_SOURCE_SYSTEM, SourceRef } from './source-key';
 import { INTEGRATED_SEARCH_PATH, integratedSearchRequest, integratedSearchResponse } from './integrated-search';
@@ -218,6 +219,8 @@ export class TerminologyClient {
     // The server states the window it answered; the picker counts pages, so the window becomes one.
     const pageSize = Math.max(1, result.request?.limit ?? paging.limit);
     const offset = result.currentOffset ?? paging.offset ?? 0;
+    // A property with an address no constraint could name is left out, as a term with one is.
+    const recordable = result.items.filter(({ property }) => validIri(property.iri));
     return {
       query: query.query,
       sources: [],
@@ -227,10 +230,12 @@ export class TerminologyClient {
           countCapped: false,
           page: Math.floor(offset / pageSize) + 1,
           pageSize,
-          collection: result.items.map(({ sourceAcronym, versionId, property }): PropertyHit => ({
+          receivedCount: result.items.length,
+          collection: recordable.map(({ sourceAcronym, sourceName, versionId, property }): PropertyHit => ({
             type: 'property',
             sourceSystem: DEFAULT_SOURCE_SYSTEM,
             sourceAcronym,
+            ...(sourceName ? { sourceName } : {}),
             versionId,
             termIri: property.iri,
             termLabel: property.label,

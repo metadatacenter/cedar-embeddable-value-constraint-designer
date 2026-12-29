@@ -51,11 +51,48 @@ import { BUNDLES, HOST_FONTS_OUT, OUT, readManifest, sha256 } from './make-bundl
 // 2026-12-24: the Categories tab is removed. The standalone bundle falls from 1,193,048 to 1,180,283
 // raw bytes and the host-font bundle from 1,070,408 to 1,057,643. Both raw limits fall by the 12,000
 // bytes the tab had added to them.
-const RAW_LIMIT = 1_185_000;
-const GZIP_LIMIT = 387_000;
+//
+// 2026-12-26: the model library answers every field pattern with a matcher of its own, the one the Java
+// validator runs, in place of a browser worker. The standalone bundle goes from 1,180,872 to 1,188,421 raw
+// bytes (374,355 to 376,650 gzip-9) and the host-font bundle from 1,058,232 to 1,065,781 (281,827 to
+// 284,840 gzip-9). Both raw limits rise by 8,000 bytes, as the metadata editor's did for the same change.
+//
+// 2026-12-26: both shadow roots relay each shared design token from the embedding page, and the shared
+// recipes state each token's compiled value as a fallback. The standalone bundle goes from 1,188,421 to
+// 1,206,286 raw bytes (376,650 to 379,813 gzip-9) and the host-font bundle from 1,065,781 to 1,083,646
+// (284,840 to 286,162 gzip-9). The added text is stylesheet declarations that differ in a name and a
+// value, so it compresses to about 3,000 bytes. Both raw limits rise by 18,000 bytes.
+//
+// 2026-12-26: strict IRI annotation keys and `@context._annotations = "@nest"` validation and emission
+// across the model library and CEVCD (including `validateValueConstraintArtifact` and EN/HU messages).
+// Measured: 1,212,174 raw (380,549 gzip-9) standalone; 1,089,534 raw (288,709 gzip-9) host-fonts.
+// Both gzip figures stay >5,000 bytes under ceiling; both raw limits rise by 6,000 bytes.
+//
+// 2026-12-27: the term picker's audit. Excluding a term by its name, with its list of suggestions; one
+// Tab stop and arrow keys for both trees; Select term and Select branch; the Done that waits; Try again;
+// words for properties and types; and their English and Hungarian strings. The standalone bundle goes
+// from 1,214,977 to 1,236,529 raw bytes (387,559 gzip-9) and the host-font bundle from 1,092,337 to
+// 1,113,889 (293,948 gzip-9). The raw limits rise by 21,000 bytes, and the gzip limits by 5,000.
+// 2026-12-27: Value constraints UI review fixes (composed fieldConstraints integrated search,
+// per-row release history key, deferred rule errors while focused, debounced reference search,
+// formatted metadata timestamps). Measured: 1,241,298 raw (387,970 gzip-9) standalone; 1,118,658
+// raw (295,886 gzip-9) host-fonts. Both raw limits rise by 10,000 bytes to keep ~5 KB headroom.
+//
+// 2026-12-27: a close button and the question before terms are discarded, in the dialogs that choose
+// excluded terms and intersection groups, with their English and Hungarian strings. The standalone
+// bundle goes from 1,242,706 to 1,249,319 raw bytes (390,376 gzip-9) and the host-font bundle from
+// 1,120,066 to 1,126,679 (296,792 gzip-9). Both raw limits rise by 6,000 bytes.
+//
+// 2026-12-28: re-audit fixes (reference dialog auto-search, close button and cursor pagination;
+// inline candidatesError and loadMore retry; coded-only unsavedChanges and structured host error
+// extraction; VersionDiff unsaved notice; focus restoration on composition removals; EN/HU strings).
+// Measured: 1,260,185 raw (392,702 gzip-9) standalone; 1,137,545 raw (299,119 gzip-9) host-fonts.
+// Both raw limits rise by 14,000 bytes and gzip limits by 4,000 bytes to keep headroom.
+const RAW_LIMIT = 1_266_000;
+const GZIP_LIMIT = 396_000;
 
-const HOST_FONTS_RAW_LIMIT = 1_063_000;
-const HOST_FONTS_GZIP_LIMIT = 294_000;
+const HOST_FONTS_RAW_LIMIT = 1_144_000;
+const HOST_FONTS_GZIP_LIMIT = 303_000;
 
 const LIMITS = {
   [OUT]: { raw: RAW_LIMIT, gzip: GZIP_LIMIT },

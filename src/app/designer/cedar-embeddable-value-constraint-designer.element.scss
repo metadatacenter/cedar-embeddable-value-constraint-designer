@@ -12,16 +12,27 @@
 @use './styles/settings-panel';
 
 :host {
-  @include custom-properties.declare;
   display: block;
   container-type: inline-size;
-  font-family: var(--cedar-font-family);
-  font-size: var(--cedar-font-size);
-  color: var(--cedar-text-primary);
+  font-family: var(--cedar-font-family, #{tokens.$font-family});
+  font-size: var(--cedar-font-size, #{tokens.$font-size});
+  color: var(--cedar-text-primary, #{tokens.$text-primary});
 }
 
+// Each shared token, with the value an ancestor of the element sets for it where one does. The term
+// picker the designer embeds inherits the same values.
+@include custom-properties.inherit;
+
 @include controls.focus-states;
-@include base.no-monospace;
+@include base.document;
+@include motion.reduced-motion;
+@include icon-contract.styles;
+
+// Every checkbox and radio button in the root, those of the constraint table included.
+input[type='checkbox'],
+input[type='radio'] {
+  @include controls.native-choice;
+}
 
 :host([inert]) :is(button, input, textarea, select, [role='button'], [role='tab']) {
   opacity: var(--cedar-control-disabled-opacity);
@@ -32,6 +43,12 @@ input[aria-invalid='true'],
 select[aria-invalid='true'],
 textarea[aria-invalid='true'] {
   border-color: var(--cedar-control-error, var(--cedar-status-error-text));
+}
+
+// Every placeholder takes the muted text role at full strength, not the browser's own grey.
+::placeholder {
+  color: var(--cedar-text-muted);
+  opacity: 1;
 }
 
 input[readonly],
@@ -57,7 +74,7 @@ textarea[cevcdWrappingName] {
 
 .vc-shell {
   padding: var(--cedar-space-4);
-  max-width: 68rem;
+  max-width: 1088px;
   margin: 0 auto;
 }
 
@@ -175,7 +192,7 @@ textarea[cevcdWrappingName] {
 .vc-version-group {
   grid-column: 2;
   grid-row: 1 / span 2;
-  max-width: 6rem;
+  max-width: 96px;
   text-align: right;
 }
 
@@ -233,7 +250,7 @@ textarea[cevcdWrappingName] {
     border-bottom-color: var(--cedar-status-warning-text);
   }
   &[aria-invalid='true']:not(:focus) {
-    border-bottom-color: var(--cedar-status-error-text);
+    border-bottom-color: var(--cedar-control-error, var(--cedar-status-error-text));
   }
 }
 
@@ -313,7 +330,7 @@ textarea[cevcdWrappingName] {
   }
 }
 
-@container (max-width: 320px) {
+@container (max-width: 520px) {
   .vc-type-label {
     position: static;
     pointer-events: auto;
@@ -350,6 +367,19 @@ textarea[cevcdWrappingName] {
   }
 }
 
+@container (max-width: 520px) {
+  .vc-tabs {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    scrollbar-width: thin;
+    padding-inline: var(--cedar-space-3);
+    button {
+      flex: 0 0 auto;
+      white-space: nowrap;
+    }
+  }
+}
+
 .vc-family-bar {
   display: flex;
   flex-wrap: wrap;
@@ -380,20 +410,20 @@ textarea[cevcdWrappingName] {
   color: var(--cedar-text-primary);
   font: inherit;
   cursor: pointer;
+  @include controls.action-states;
   &.active,
   &.vc-btn-primary {
-    background: var(--cedar-color-primary);
+    @include controls.primary-action;
     border-color: var(--cedar-color-primary);
-    color: var(--cedar-color-on-primary);
-  }
-  &:disabled {
-    opacity: var(--cedar-control-disabled-opacity);
-    cursor: default;
   }
 }
 
 .vc-panel {
   padding: var(--cedar-space-4);
+}
+
+.vc-rules-pane[hidden] {
+  display: none;
 }
 
 .vc-term-picker {
@@ -411,7 +441,7 @@ textarea[cevcdWrappingName] {
   padding: 0;
   margin: 0;
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(14rem, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(224px, 1fr));
   gap: var(--cedar-space-3);
   label {
     display: flex;
@@ -547,7 +577,8 @@ textarea[cevcdWrappingName] {
 
 .vc-confirm-dialog {
   @include dialog-style.surface;
-  max-width: min(28rem, calc(100vw - var(--cedar-space-6)));
+  box-sizing: border-box;
+  max-width: min(448px, calc(100vw - var(--cedar-space-6)));
   text-align: left;
   white-space: normal;
   overflow-wrap: anywhere;
@@ -626,6 +657,9 @@ textarea[cevcdWrappingName] {
   gap: var(--cedar-space-1) var(--cedar-space-2);
   min-width: 0;
   overflow-wrap: anywhere;
+  &:has(> .vc-reference-identity) {
+    flex-wrap: nowrap;
+  }
 }
 
 .vc-operand--group {
@@ -634,7 +668,6 @@ textarea[cevcdWrappingName] {
 
 // Excluded terms take the constraint table's rows at the full width of the Exclude section.
 .vc-excluded-terms {
-  @include icon-contract.styles;
   flex: 1 1 100%;
   min-width: 0;
 }
@@ -670,8 +703,8 @@ textarea[cevcdWrappingName] {
 
 .vc-reference-identity {
   display: flex;
-  flex: 1 1 auto;
-  align-items: flex-start;
+  flex: 1 1 0;
+  align-items: center;
   gap: var(--cedar-space-2);
   min-width: 0;
 }
@@ -795,11 +828,29 @@ textarea[cevcdWrappingName] {
 }
 
 .vc-reference-dialog {
-  max-width: min(36rem, calc(100vw - var(--cedar-space-6)));
-  input::placeholder {
-    color: var(--cedar-text-muted);
-    opacity: 1;
+  box-sizing: border-box;
+  max-width: min(576px, calc(100vw - var(--cedar-space-6)));
+}
+
+.vc-reference-dialog-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--cedar-space-2);
+  margin-bottom: var(--cedar-space-2);
+  h3 {
+    flex: 1;
+    min-width: 0;
+    margin: 0;
   }
+}
+
+.vc-reference-more {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--cedar-space-2);
+  margin: 0 0 var(--cedar-space-4);
 }
 
 .vc-reference-search {
@@ -830,22 +881,86 @@ textarea[cevcdWrappingName] {
 
 .vc-reference-result {
   display: flex;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
   align-items: center;
-  gap: var(--cedar-space-1) var(--cedar-space-2);
+  gap: var(--cedar-space-2);
   padding: var(--cedar-space-2);
   border: 1px solid var(--cedar-border-rule);
   border-radius: var(--cedar-radius);
   overflow-wrap: anywhere;
+  > .vc-btn,
+  > .vc-reference-reason {
+    flex: none;
+  }
+}
+
+@container (max-width: 420px) {
+  .vc-reference-result {
+    flex-wrap: wrap;
+  }
 }
 
 .vc-reference-manual {
   margin-bottom: var(--cedar-space-4);
 }
 
+// The template designer's term dialogs: the title and the close button over a rule, then the picker
+// to the edges. The picker gives way in a short window, so its results scroll above its own buttons.
 .vc-term-dialog {
-  width: min(60rem, calc(100vw - var(--cedar-space-6)));
+  box-sizing: border-box;
+  width: min(1008px, calc(100vw - 2 * var(--cedar-space-4)));
   max-width: none;
+  padding: 0;
+  overflow: hidden;
+  &[open] {
+    display: flex;
+    flex-direction: column;
+  }
+  > .vc-term-picker {
+    display: flex;
+    flex: 0 1 auto;
+    min-height: 0;
+  }
+}
+.vc-term-dialog-heading {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--cedar-space-3);
+  padding: var(--cedar-space-3);
+  border-bottom: 1px solid var(--cedar-border-rule);
+  h3 {
+    flex: 1;
+    min-width: 0;
+    margin: 0;
+  }
+}
+// A full square hit target whose glyph still lines up with the content edge.
+.vc-term-dialog-close {
+  @include patterns.icon-button(default);
+  @include spacing.apply(margin-inline-end, dialog-close-alignment);
+  border: 0;
+  border-radius: var(--cedar-radius);
+  background: transparent;
+  color: var(--cedar-color-primary);
+  cursor: pointer;
+  @include controls.action-states;
+}
+
+// The question over a dialog stands in the middle, over the edits it is about, rather than at the
+// top where the dialog itself hangs.
+.vc-discard-question {
+  box-sizing: border-box;
+  width: min(420px, calc(100vw - 2 * var(--cedar-space-4)));
+  margin: auto;
+  h4 {
+    @include patterns.section-heading;
+    margin: 0 0 var(--cedar-space-2);
+  }
+  .vc-dialog-actions {
+    flex-wrap: wrap;
+  }
 }
 
 // A notice inside a tab: the shared boxed notice, in the tone of what it says.
@@ -890,17 +1005,13 @@ textarea[cevcdWrappingName] {
 
 .vc-preview-filter {
   display: flex;
-  flex: 1 1 16rem;
+  flex: 1 1 256px;
   flex-direction: column;
   gap: var(--cedar-space-1);
   min-width: 0;
   input {
     width: 100%;
     @include authoring.compact-control;
-  }
-  input::placeholder {
-    color: var(--cedar-text-muted);
-    opacity: 1;
   }
 }
 

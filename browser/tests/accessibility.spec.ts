@@ -1,5 +1,12 @@
+import { readFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
 import AxeBuilder from '@axe-core/playwright';
-import type { NodeResult } from 'axe-core';
+import type { AxeResults, NodeResult } from 'axe-core';
+
+const require = createRequire(import.meta.url);
+const AXE_INJECT_SCRIPT =
+  readFileSync(require.resolve('axe-core/axe.min.js'), 'utf8') +
+  ";window.axe.configure({allowedOrigins:['<same_origin>'],branding:{application:'playwright'}});";
 import { Locator, Page, expect, test } from '@playwright/test';
 import {
   branchHit,
@@ -73,12 +80,35 @@ async function expectAccessible(page: Page, state: string): Promise<void> {
         .map((animation) => animation.finished.catch(() => undefined)),
     );
   });
-  // Explicitly enabling the named rule retains it alongside the tagged rules in one analysis.
-  // options() precedes withTags() because it replaces the builder's previous options.
-  const scan = await new AxeBuilder({ page })
-    .options({ rules: { [LABEL_IN_NAME]: { enabled: true } } })
-    .withTags(WCAG)
-    .analyze();
+  // Inject axe.min.js once per document and run in-page when no child frames exist.
+  const runOptions = {
+    runOnly: { type: 'tag', values: WCAG },
+    rules: { [LABEL_IN_NAME]: { enabled: true } },
+    resultTypes: ['violations', 'incomplete'],
+  };
+  const axeLoaded = await page.evaluate(
+    () => typeof (window as unknown as { axe?: { run?: unknown } }).axe?.run === 'function',
+  );
+  if (!axeLoaded) {
+    await page.evaluate(AXE_INJECT_SCRIPT);
+  }
+  const hasFrames =
+    (await page.evaluate(
+      () =>
+        (
+          window as unknown as { axe: { utils: { getFrameContexts(c: unknown): unknown[] } } }
+        ).axe.utils.getFrameContexts(document).length,
+    )) > 0;
+  const scan: AxeResults = !hasFrames
+    ? await page.evaluate(
+        (opts) =>
+          (window as unknown as { axe: { run(c: unknown, o: unknown): Promise<AxeResults> } }).axe.run(document, opts),
+        runOptions,
+      )
+    : await new AxeBuilder({ page })
+        .options({ rules: { [LABEL_IN_NAME]: { enabled: true } }, resultTypes: ['violations', 'incomplete'] })
+        .withTags(WCAG)
+        .analyze();
   const evaluated = [scan.passes, scan.violations, scan.incomplete, scan.inapplicable].flat();
   expect(
     evaluated.some((result) => result.id === LABEL_IN_NAME),
@@ -131,12 +161,20 @@ const MINIMUM_CONTRAST = 4.5;
 /**
  * Undecided results settled by measuring the screen, each with what was measured and why it passes.
  *
- * Only the narrow layout produces them. There a few columns run out of room: text overflows its
+ * The narrow layout produces most of them. There a few columns run out of room: text overflows its
  * box or is cut at an edge, and axe-core then cannot tell what is painted behind it. The
  * measurement does not need to: it hides the text, reads the commonest colour left where the text
  * was, and compares the text's own colour with it.
  */
 const SETTLED: readonly Settled[] = [
+  {
+    rule: 'color-contrast',
+    selector: '.scope-editor select',
+    measured: { ratio: 16.1, text: '#212121', background: '#ffffff' },
+    why:
+      'The shared select chevron is two gradient strokes, and axe-core computes no contrast over a ' +
+      "gradient. The strokes sit in the padding beyond the value, and the value is drawn on the control's white.",
+  },
   {
     rule: 'color-contrast',
     selector: '.child > .version.pinned',
@@ -220,7 +258,18 @@ async function measuredContrast(
     element!.scrollIntoView({ block: 'nearest', inline: 'nearest' });
     const range = document.createRange();
     range.selectNodeContents(element!);
-    const rects = [...range.getClientRects()].filter((rect) => rect.width > 0 && rect.height > 0);
+    let rects = [...range.getClientRects()].filter((rect) => rect.width > 0 && rect.height > 0);
+    if (rects.length === 0) {
+      // A select draws its chosen option itself and exposes no text range. Its content box
+      // holds that text, and its end padding holds the chevron.
+      const box = element!.getBoundingClientRect();
+      const style = getComputedStyle(element!);
+      const x = box.left + element!.clientLeft + parseFloat(style.paddingLeft);
+      const y = box.top + element!.clientTop + parseFloat(style.paddingTop);
+      const width = element!.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
+      const height = element!.clientHeight - parseFloat(style.paddingTop) - parseFloat(style.paddingBottom);
+      rects = [new DOMRect(x, y, width, height)];
+    }
     const left = Math.floor(Math.max(0, Math.min(...rects.map((rect) => rect.left))));
     const top = Math.floor(Math.max(0, Math.min(...rects.map((rect) => rect.top))));
     const right = Math.ceil(Math.min(innerWidth, Math.max(...rects.map((rect) => rect.right))));
@@ -562,7 +611,7 @@ for (const width of [1280, 375]) {
     await openWithTree(page);
     await expectAccessible(page, 'tree');
     await picker(page).locator('.tree button.twist').first().click();
-    await expect(picker(page).locator('.tree button.twist').first()).toHaveAttribute('aria-expanded', 'true');
+    await expect(picker(page).locator('.tree button.term').first()).toHaveAttribute('aria-expanded', 'true');
     await expectAccessible(page, 'opened node');
     await picker(page).locator('.child').first().locator('button.of').click();
     await expect(picker(page).locator('.history button.release')).toHaveCount(3);
@@ -601,10 +650,13 @@ test("the tree's picked term and the release being read say so, and stay framed 
   browserName,
 }) => {
   await openWithTree(page);
-  const picked = picker(page).locator('.tree button.term[aria-current="true"]');
+  const picked = picker(page).getByRole('treeitem', { selected: true });
   await expect(picked).toHaveCount(1);
   await expect(picked).toHaveText('Melanoma');
-  await expect(picker(page).locator('.tree button.twist').first()).toHaveAttribute('aria-label', /^(Expand|Collapse) /);
+  // The term says whether it is open. The twist beside it is for a pointer, and is heard only as a title.
+  await expect(picked).toHaveAttribute('aria-expanded', /^(true|false)$/);
+  await expect(picker(page).locator('.tree button.twist').first()).toHaveAttribute('aria-hidden', 'true');
+  await expect(picker(page).locator('.tree button.twist').first()).toHaveAttribute('title', /^(Expand|Collapse) /);
   await picker(page).locator('.child').first().locator('button.of').click();
   const current = picker(page).locator('.history button.release[aria-current="true"]');
   await expect(picker(page).locator('.history button.release')).toHaveCount(3);
@@ -735,7 +787,14 @@ async function propertyDetail(page: Page, releases = false): Promise<void> {
         items:
           (route.request().postDataJSON().offset ?? 0) > 0
             ? []
-            : [{ sourceAcronym: 'RO', versionId: 'ro-v2', property: { ...property, hasChildren: false } }],
+            : [
+                {
+                  sourceAcronym: 'RO',
+                  sourceName: 'Relation Ontology',
+                  versionId: 'ro-v2',
+                  property: { ...property, hasChildren: false },
+                },
+              ],
       },
     }),
   );
@@ -776,7 +835,10 @@ async function propertyDetail(page: Page, releases = false): Promise<void> {
   await picker(page)
     .getByRole('button', { name: /part of.*in 1 ontology/ })
     .click();
-  const row = picker(page).getByRole('button', { name: 'part of in RO, object property', exact: true });
+  const row = picker(page).getByRole('button', {
+    name: 'part of in RO · Relation Ontology, object property',
+    exact: true,
+  });
   await row.click();
   await expect(picker(page).locator('cetp-property-detail .tree')).toBeVisible();
   if (releases) {
@@ -791,10 +853,23 @@ test('property detail: the hierarchy', async ({ page }) => {
   await expectAccessible(page, 'property detail');
 });
 
+for (const [language, name] of Object.entries({
+  en: 'part of in RO · Relation Ontology, object property',
+  hu: 'part of (RO · Relation Ontology), objektumtulajdonság',
+}))
+  test(`a property row is named by the words it shows, in ${language}`, async ({ page }) => {
+    await propertyDetail(page);
+    await picker(page).evaluate((element, language) => Object.assign(element, { language }), language);
+    const row = picker(page).locator('button.opens[aria-expanded="true"]');
+    await expect(row).toHaveText('RO · Relation Ontology');
+    await expectAccessible(page, `property row in ${language}`);
+    await expect(row).toHaveAccessibleName(name);
+  });
+
 test("property detail: each of the hierarchy's targets is as tall as the smallest target may be", async ({ page }) => {
   await propertyDetail(page);
   const terms = picker(page).locator('cetp-property-detail .tree button.term');
-  await expect(terms).toHaveCount(2);
+  await expect(terms).toHaveCount(3);
   for (const term of await terms.all()) expect((await term.boundingBox())!.height).toBeGreaterThanOrEqual(24);
 });
 

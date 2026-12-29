@@ -1,0 +1,128 @@
+@use '@org.metadatacenter/cedar-design-tokens/spacing';
+@use '@org.metadatacenter/cedar-design-tokens/controls';
+@use '@org.metadatacenter/cedar-design-tokens/patterns';
+@use '../shared/scrolls';
+
+:host {
+  display: flex;
+  flex-direction: column;
+  gap: var(--cedar-space-1);
+}
+
+.exclusion-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.exclusion {
+  display: flex;
+  align-items: center;
+  gap: var(--cedar-space-2);
+  min-height: var(--cedar-row-height-compact);
+}
+
+.exclusion-name {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.exclusion-code {
+  color: var(--_cetp-color-muted);
+}
+
+// The picker's own button is filled. These two are quieter: a trash glyph and an outlined word.
+button {
+  margin: 0;
+  padding: var(--cedar-space-1) var(--cedar-space-2);
+  border: 1px solid var(--_cetp-color-border);
+  border-radius: var(--cedar-radius);
+  background: var(--cedar-surface-raised);
+  color: var(--_cetp-color-primary);
+  --cedar-icon-color: var(--_cetp-color-primary);
+  font: inherit;
+  cursor: pointer;
+
+  &:hover {
+    background: var(--_cetp-color-surface);
+  }
+}
+
+.exclusion-remove {
+  @include patterns.icon-button(small);
+  flex: none;
+  border: 0;
+  background: transparent;
+}
+
+.exclusion-add {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--cedar-space-1);
+  align-items: center;
+
+  input {
+    flex: 1 1 auto;
+    min-width: 0;
+    box-sizing: border-box;
+    min-height: spacing.$target-size-minimum;
+    height: var(--cedar-row-height-compact);
+    padding: 0 var(--cedar-space-1);
+    border: 1px solid var(--cedar-control-border-default);
+    font-size: inherit;
+  }
+}
+
+.exclusion-error {
+  margin: 0;
+  color: var(--_cetp-color-warning);
+}
+
+// The browser centres a popover and draws a border and padding on it. The list hangs from its box.
+.suggestions {
+  @include patterns.menu-surface;
+  @include scrolls.scrolls;
+  position: fixed;
+  inset: auto;
+  box-sizing: border-box;
+  margin: 0;
+  color: var(--_cetp-color-text);
+  font-size: var(--_cetp-font-size-small);
+}
+
+.suggestion {
+  width: 100%;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  text-align: start;
+  white-space: normal;
+  display: flex;
+  // In a narrow list the code of a long name stands under it.
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--cedar-space-3);
+  padding: var(--cedar-space-1) var(--cedar-space-2);
+  border-radius: var(--cedar-radius);
+  cursor: pointer;
+
+  &:hover {
+    background: var(--_cetp-action-hover-surface);
+  }
+  &.active {
+    background: var(--_cetp-selection-surface);
+  }
+}
+
+.suggestion-name {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+@media (forced-colors: active) {
+  .suggestion.active {
+    @include patterns.selected-outline(Highlight);
+  }
+}

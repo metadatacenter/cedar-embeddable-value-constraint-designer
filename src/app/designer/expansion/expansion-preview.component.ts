@@ -1,7 +1,9 @@
 import { ChangeDetectionStrategy, Component, computed, inject, input } from '@angular/core';
 import { TranslatePipe } from '@ngx-translate/core';
 import { countKey, Localizer, SERVER_LANGUAGE } from '../../i18n/localization';
+import { answerRegistry, LIST_SOURCE } from '../../search/constraint-presentation';
 import { ExpansionPreviewState } from './expansion-preview';
+import type { ExpandedTermMember } from '../../cevcd-public-api';
 
 /**
  * The Preview tab: one page at a time of the terms a controlled-term draft admits, with a filter,
@@ -20,6 +22,13 @@ export class ExpansionPreviewComponent {
   readonly state = input.required<ExpansionPreviewState>();
 
   readonly serverLanguage = SERVER_LANGUAGE;
+
+  /** A term's source. An answer the draft defines itself is read from no release, so it names its registry. */
+  sourceOf(member: ExpandedTermMember): string {
+    if (member.sourceAcronym === LIST_SOURCE && !member.version && !member.system)
+      return answerRegistry(member.iri) ?? this.localizer.t('common.definedInList');
+    return member.sourceAcronym || member.system || '';
+  }
 
   /** The reason the draft cannot be expanded, as a translation key, or null when it can. */
   readonly blockedKey = computed(() => {

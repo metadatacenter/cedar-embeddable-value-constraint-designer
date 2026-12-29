@@ -30,7 +30,7 @@ export { durationUnits };
             [value]="parts[unit] ?? ''"
             [attr.aria-invalid]="!valid(unit) || (!invalid() && !!describedBy)"
             [attr.aria-describedby]="invalid() && valid(unit) ? null : describedBy"
-            (input)="parts[unit] = box.value; emit()"
+            (input)="onUnitInput(unit, box.value)"
             #box
           />
         </label>
@@ -41,7 +41,7 @@ export { durationUnits };
           spellcheck="false"
           [disabled]="unrepresentable"
           [checked]="negative"
-          (change)="negative = sign.checked; emit()"
+          (change)="onNegativeChange(sign.checked)"
           #sign
         />
         {{ 'fieldSettings.duration.negative' | translate }}
@@ -84,7 +84,7 @@ export { durationUnits };
         flex-direction: column;
         gap: var(--cedar-space-1);
         flex: 0 0 auto;
-        width: 4.75rem;
+        width: 76px;
         min-width: 0;
       }
       label.unit-field input {
@@ -171,6 +171,19 @@ export class DurationInputComponent implements OnChanges {
 
   invalid(): boolean {
     return this.units.some((unit) => !this.valid(unit));
+  }
+
+  onUnitInput(unit: DurationComponentUnit, value: string): void {
+    this.parts[unit] = value;
+    if (this.units.every((u) => !this.parts[u]?.trim())) {
+      this.negative = false;
+    }
+    this.emit();
+  }
+
+  onNegativeChange(checked: boolean): void {
+    this.negative = checked;
+    this.emit();
   }
 
   emit(): void {

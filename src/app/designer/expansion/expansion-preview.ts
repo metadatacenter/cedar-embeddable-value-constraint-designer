@@ -144,12 +144,12 @@ export class ExpansionPreviewState {
 
   previous(): void {
     const page = this.page();
-    if (page) void this.load(Math.max(0, page.offset - PREVIEW_PAGE_SIZE));
+    if (page && !this.stale()) void this.load(Math.max(0, page.offset - PREVIEW_PAGE_SIZE));
   }
 
   next(): void {
     const page = this.page();
-    if (page && this.hasNext()) void this.load(page.offset + page.members.length);
+    if (page && this.hasNext() && !this.stale()) void this.load(page.offset + page.members.length);
   }
 
   /** Forgets every page and download, for another value constraint or one that is no longer controlled-term. */
@@ -225,7 +225,7 @@ export class ExpansionPreviewState {
    */
   async download(format: ExportFormat): Promise<void> {
     const ready = this.ready();
-    if (!ready || this.exportPhase() === 'exporting') return;
+    if (!ready || this.stale() || this.exportPhase() === 'exporting') return;
     const run = ++this.exportRun;
     this.exportController?.abort();
     const controller = new AbortController();
@@ -257,7 +257,32 @@ export class ExpansionPreviewState {
 
 /** A failure as the panel states it: the server's status and words where it gave them. */
 export function loadFailure(failure: unknown): LoadFailure {
-  return failure instanceof ExpansionFailure
-    ? { httpStatus: failure.httpStatus, detail: failure.detail }
-    : { httpStatus: null, detail: null };
+  if (failure instanceof ExpansionFailure) {
+    return { httpStatus: failure.httpStatus, detail: failure.detail };
+  }
+  if (failure && typeof failure === 'object') {
+    const record = failure as Record<string, unknown>;
+    const rawStatus = typeof record['httpStatus'] === 'number' ? record['httpStatus'] : record['status'];
+    const httpStatus =
+      typeof rawStatus === 'number' && Number.isInteger(rawStatus) && rawStatus >= 100 && rawStatus <= 599
+        ? rawStatus
+        : null;
+    const nested = (value: unknown): Record<string, unknown> | null =>
+      value && typeof value === 'object' ? (value as Record<string, unknown>) : null;
+    const data = nested(record['data']);
+    const err = nested(record['error']);
+    const candidates = [
+      record['detail'],
+      record['serverMessage'],
+      data?.['message'],
+      data?.['errorMessage'],
+      err?.['message'],
+      err?.['errorMessage'],
+    ];
+    const found = candidates.find(
+      (candidate): candidate is string => typeof candidate === 'string' && !!candidate.trim(),
+    );
+    return { httpStatus, detail: found ? found.trim() : null };
+  }
+  return { httpStatus: null, detail: null };
 }

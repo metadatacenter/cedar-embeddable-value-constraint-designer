@@ -94,7 +94,7 @@ test('a search that failed says why, as the notice does', async ({ page }) => {
   await openEmpty(page);
   await listen(page);
   await field(page).fill('melanoma');
-  await expect(picker(page).locator('.notice')).toHaveText('the index is being rebuilt');
+  await expect(picker(page).locator('.notice > span')).toHaveText('the index is being rebuilt');
   await expect(region(page)).toHaveText('the index is being rebuilt');
   expect(await said(page)).toEqual(['searching…', 'the index is being rebuilt']);
   expect(await focusInSearch(page)).toBe(true);
@@ -105,7 +105,8 @@ test('a query too short to search the corpus says so once the author stops, and 
   await openEmpty(page);
   await listen(page);
   await field(page).pressSequentially('me', { delay: 40 });
-  const tooShort = 'A corpus-wide search needs at least 3 characters. Narrow to an ontology to search it with fewer.';
+  const tooShort =
+    'Type at least 3 characters to search all ontologies, or choose an ontology to search it with fewer.';
   await expect(region(page)).toHaveText(tooShort);
   expect(await said(page)).toEqual([tooShort]);
   expect(recorded.bodies.filter((body) => (body as { query: string }).query === 'me')).toEqual([]);

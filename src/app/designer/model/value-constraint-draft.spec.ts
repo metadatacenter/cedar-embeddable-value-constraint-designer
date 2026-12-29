@@ -1,5 +1,6 @@
 import { commands, historySeeds } from '../../../testing/seeded-history';
 import { JsonSourcePolicy } from 'cedar-model-typescript-library';
+import { SchemaArtifactValidator } from 'cedar-model-typescript-library/schema';
 import {
   annotationProblems,
   buildValueConstraint,
@@ -24,6 +25,7 @@ import {
   type IntersectionGroupDraft,
   type ValueConstraintDraft,
 } from './value-constraint-draft';
+import type { CevcdJsonObject } from '../../cevcd-public-api';
 import type {
   BranchConstraint,
   BranchOperator,
@@ -33,6 +35,7 @@ import type {
 } from '../../search/constraint-set';
 
 const ROOT = 'http://ncicb.nci.nih.gov/xml/owl/EVS/Thesaurus.owl#C3262';
+const RDFS_LABEL = 'http://www.w3.org/2000/01/rdf-schema#label';
 
 function branch(operator?: BranchOperator): BranchConstraint {
   return {
@@ -544,16 +547,53 @@ describe('value constraint draft: problems named at their control', () => {
   it('places each annotation problem at its row and control', () => {
     expect(
       annotationProblems([
-        { name: 'rdfs:label', kind: 'literal', value: 'A' },
-        { name: 'rdfs:label', kind: 'iri', value: 'not an iri' },
+        { name: RDFS_LABEL, kind: 'literal', value: 'A' },
+        { name: RDFS_LABEL, kind: 'iri', value: 'not an iri' },
         { name: ' ', kind: 'literal', value: '' },
+        { name: 'note', kind: 'iri', value: 'not an iri' },
+        { name: 'note', kind: 'literal', value: 'B' },
       ]),
     ).toEqual([
       { index: 1, control: 'name', key: 'annotations.nameUnique' },
       { index: 1, control: 'value', key: 'annotations.valueIri' },
       { index: 2, control: 'name', key: 'annotations.nameRequired' },
       { index: 2, control: 'value', key: 'annotations.valueRequired' },
+      { index: 3, control: 'name', key: 'annotations.nameIri' },
+      { index: 3, control: 'value', key: 'annotations.valueIri' },
+      { index: 4, control: 'name', key: 'annotations.nameIri' },
     ]);
+  });
+
+  it.each(['https://example.org/note', RDFS_LABEL, 'urn:example:note', 'https://example.org/jegyzet/á'])(
+    'takes %j as an annotation property',
+    (name) => {
+      expect(annotationProblems([{ name, kind: 'literal', value: 'A' }])).toEqual([]);
+      expect(annotationProblems([{ name, kind: 'iri', value: 'https://example.org/a' }])).toEqual([]);
+    },
+  );
+
+  it.each([
+    ['note', 'annotations.nameIri'],
+    ['rdfs:comment', 'annotations.nameIri'],
+    ['ex:note', 'annotations.nameIri'],
+    ['relative/path', 'annotations.nameIri'],
+    ['/rooted/path', 'annotations.nameIri'],
+    ['_:b0', 'annotations.nameIri'],
+    ['https:missing-host', 'annotations.nameIri'],
+    ['https://example.org/two words', 'annotations.nameIri'],
+    [' https://example.org/note', 'annotations.nameIri'],
+    ['', 'annotations.nameRequired'],
+    ['  ', 'annotations.nameRequired'],
+  ])('refuses %j as an annotation property, and writes no artifact with it', (name, key) => {
+    for (const row of [
+      { name, kind: 'literal', value: 'A' },
+      { name, kind: 'iri', value: 'https://example.org/a' },
+    ] as const) {
+      expect(annotationProblems([row])).toEqual([{ index: 0, control: 'name', key }]);
+      const draft = { ...newValueConstraintDraft('boolean'), name: 'Consent', annotations: [row] };
+      expect(() => valueConstraintToJson(draft)).toThrow(key);
+      expect(() => valueConstraintToYaml(draft)).toThrow(key);
+    }
   });
 
   it('compares a draft holding a number JSON cannot hold without throwing', () => {
@@ -584,6 +624,7 @@ describe('value constraint draft: where a host finding points', () => {
     ['/schema:identifier', { setting: 'schemaIdentifier', tab: 'metadata' }],
     ['/@context/@language', { setting: 'language', tab: 'metadata' }],
     ['/_annotations', { setting: 'annotations', tab: 'annotations' }],
+    ['/@context/_annotations', { setting: 'annotations', tab: 'annotations' }],
     [
       '/_annotations/http:~1~1www.w3.org~12000~101~1rdf-schema#comment',
       { setting: 'annotation-0-name', tab: 'annotations' },
@@ -612,6 +653,7 @@ describe('value constraint draft: where a host finding points', () => {
     undefined as unknown as string,
     'Xschema:name',
     '/@context/other',
+    '/@context/_annotations/x',
     '/_valueConstraints/regex',
     '/_valueConstraints/constructor',
     '/_valueConstraints/minValue/unknown',
@@ -620,6 +662,19 @@ describe('value constraint draft: where a host finding points', () => {
     '/@context',
   ])('leaves %j unmapped', (location) => {
     expect(locateFinding(location, draft)).toBeNull();
+  });
+
+  it.each([
+    ['note', '/_annotations/note'],
+    ['relative/path', '/_annotations/relative~1path'],
+    ['_:b0', '/_annotations/_:b0'],
+    ['', '/_annotations/'],
+  ])('maps a finding about the refused annotation key %j to its row', (name, location) => {
+    const rows: ValueConstraintDraft['annotations'] = [...draft.annotations, { name, kind: 'literal', value: 'A' }];
+    expect(locateFinding(location, { ...draft, annotations: rows })).toEqual({
+      setting: 'annotation-1-name',
+      tab: 'annotations',
+    });
   });
 
   it('follows the type the draft holds', () => {
@@ -691,8 +746,8 @@ describe('seeded draft histories', () => {
         coded,
       ];
       const annotations: ValueConstraintDraft['annotations'] = [
-        { name: 'study', kind: 'literal', value: `Study ${n} / ${m}` },
-        { name: 'source', kind: 'iri', value: `https://example.org/studies/${m}` },
+        { name: 'https://example.org/study', kind: 'literal', value: `Study ${n} / ${m}` },
+        { name: 'https://example.org/source', kind: 'iri', value: `https://example.org/studies/${m}` },
       ];
       for (const [index, rules] of drafts.entries()) {
         const draft = { ...rules, annotations, name: `Draft ${seed}` };
@@ -782,11 +837,19 @@ describe('draft validation at the host boundary', () => {
     expect(validateValueConstraintArtifact(doc).canSave).toBe(true);
   });
 
-  it('distinguishes missing annotation names from IRIs that need authoring repairs', () => {
-    const doc = {
-      ...valueConstraintToJson(composedDraft({})),
-      _annotations: { '': { '@value': 'Note' }, link: { '@id': 'https:missing-host' } },
-    };
+  /** An artifact as a host might hand it over, with `_annotations` in place of the ones it was written with. */
+  const annotatedArtifact = (annotations: Record<string, Record<string, string>>): CevcdJsonObject => ({
+    ...valueConstraintToJson(
+      composedDraft({ annotations: [{ name: 'https://example.org/note', kind: 'literal', value: 'Note' }] }),
+    ),
+    _annotations: annotations,
+  });
+
+  it('places IRIs that need authoring repairs at the annotation key or value that holds them', () => {
+    const doc = annotatedArtifact({
+      'https://example.org:invalid/': { '@value': 'Note' },
+      'https://example.org/link': { '@id': 'https:missing-host' },
+    });
     const read = readValueConstraint(doc);
     const verdict = validateValueConstraintArtifact(doc);
     expect(verdict).toMatchObject({
@@ -796,15 +859,15 @@ describe('draft validation at the host boundary', () => {
       isValid: false,
       findings: [
         {
-          code: 'nameRequired',
-          category: 'completeness',
-          path: '/_annotations/',
+          code: 'nameIri',
+          category: 'constraint',
+          path: '/_annotations/https:~1~1example.org:invalid~1',
           message: expect.stringMatching(/\S/),
         },
         {
           code: 'valueIri',
           category: 'constraint',
-          path: '/_annotations/link/@id',
+          path: '/_annotations/https:~1~1example.org~1link/@id',
           message: expect.stringMatching(/\S/),
         },
       ],
@@ -813,6 +876,127 @@ describe('draft validation at the host boundary', () => {
       'annotation-0-name',
       'annotation-1-value',
     ]);
+  });
+
+  it.each([
+    ['note', 'nameIri', '/_annotations/note'],
+    ['https:missing-host', 'nameIri', '/_annotations/https:missing-host'],
+    ['rdfs:comment', 'nameIri', '/_annotations/rdfs:comment'],
+    ['ex:note', 'nameIri', '/_annotations/ex:note'],
+    ['relative/path', 'nameIri', '/_annotations/relative~1path'],
+    ['_:b0', 'nameIri', '/_annotations/_:b0'],
+    ['', 'nameRequired', '/_annotations/'],
+    [' ', 'nameRequired', '/_annotations/ '],
+  ])('refuses the stored annotation key %j where SchemaArtifactValidator does', (name, code, path) => {
+    for (const value of [{ '@value': 'Note' }, { '@id': 'https://example.org/a' }]) {
+      const doc = annotatedArtifact({ 'https://example.org/good': { '@value': 'Good' }, [name]: value });
+      expect(() => readValueConstraint(doc)).toThrow('An annotation key must be an absolute IRI');
+      expect(validateValueConstraintArtifact(doc)).toEqual({
+        findings: [{ code, category: 'structural', path, message: expect.stringMatching(/\S/) }],
+        structurallyValid: false,
+        canSave: false,
+        valid: false,
+        isValid: false,
+      });
+      const model = SchemaArtifactValidator.validate(doc, 'value-constraint');
+      expect(model.canSave).toBe(false);
+      expect(model.findings.map((finding) => finding.path)).toContain(path);
+    }
+  });
+
+  it('reports a malformed value independently of a bad predicate on the same row', () => {
+    const doc = annotatedArtifact({ 'ex:note': { '@id': 'relative' } });
+    expect(validateValueConstraintArtifact(doc).findings).toMatchObject([
+      { code: 'nameIri', path: '/_annotations/ex:note' },
+      { code: 'invalidAnnotation', path: '/_annotations/ex:note/@id' },
+    ]);
+  });
+
+  it.each([
+    [{ '@id': 'urn:id', '@value': 'text' }, ''],
+    [{ '@value': 'text', extra: 'x' }, ''],
+    [{ '@value': 1 }, '/@value'],
+    [{ '@id': 'relative' }, '/@id'],
+    [{}, ''],
+    [null, ''],
+  ] as const)('refuses the annotation body %j at the model pointer', (body, suffix) => {
+    const doc = { ...annotatedArtifact({}), _annotations: { 'https://example.org/a~b': body } } as CevcdJsonObject;
+    const path = '/_annotations/https:~1~1example.org~1a~0b' + suffix;
+    expect(() => readValueConstraint(doc)).toThrow(path);
+    expect(validateValueConstraintArtifact(doc)).toMatchObject({
+      canSave: false,
+      structurallyValid: false,
+      findings: [{ path, category: 'structural', code: 'invalidAnnotation' }],
+    });
+    expect(SchemaArtifactValidator.validate(doc, 'value-constraint').findings.map((finding) => finding.path)).toContain(
+      path,
+    );
+  });
+
+  it('refuses annotations their @context does not nest, as SchemaArtifactValidator does', () => {
+    const doc = annotatedArtifact({ 'https://example.org/note': { '@value': 'Note' } });
+    expect(validateValueConstraintArtifact(doc).canSave).toBe(true);
+    const context = doc['@context'] as Record<string, string>;
+    const unnested = Object.fromEntries(Object.entries(context).filter(([term]) => term !== '_annotations'));
+    for (const stored of [unnested, { ...context, _annotations: 'https://example.org/annotations' }]) {
+      const broken = { ...doc, '@context': stored };
+      const verdict = validateValueConstraintArtifact(broken);
+      expect(verdict).toEqual({
+        findings: [
+          {
+            code: 'contextNest',
+            category: 'structural',
+            path: '/@context/_annotations',
+            message: expect.stringContaining('@nest'),
+          },
+        ],
+        structurallyValid: false,
+        canSave: false,
+        valid: false,
+        isValid: false,
+      });
+      const model = SchemaArtifactValidator.validate(broken, 'value-constraint');
+      expect(model.canSave).toBe(false);
+      expect(model.findings.map((finding) => finding.path)).toContain('/@context/_annotations');
+    }
+    // Without annotations there is nothing to nest.
+    expect(validateValueConstraintArtifact({ ...doc, '@context': unnested, _annotations: {} }).canSave).toBe(true);
+    // Opening and rewriting the artifact states the term.
+    const rewritten = valueConstraintToJson(readValueConstraint({ ...doc, '@context': unnested }));
+    expect(rewritten['@context']).toHaveProperty('_annotations', '@nest');
+  });
+
+  it('writes IRI-keyed annotations nested by @context, valid and unchanged through JSON and YAML', () => {
+    const annotations: ValueConstraintDraft['annotations'] = [
+      { name: 'https://datacite.com/doi', kind: 'iri', value: 'https://doi.org/10.1234/abcd' },
+      { name: 'http://www.w3.org/2000/01/rdf-schema#comment', kind: 'literal', value: 'Reviewed: yes, #1' },
+    ];
+    for (const rules of [
+      composedDraft({}),
+      ...(['text', 'numeric', 'temporal', 'duration', 'boolean'] as const).map((family) => ({
+        ...newValueConstraintDraft(family),
+        id: SELF,
+        name: 'Annotated',
+      })),
+    ]) {
+      const draft: ValueConstraintDraft = { ...rules, language: 'en', annotations };
+      const json = valueConstraintToJson(draft);
+      expect(json['_annotations']).toEqual({
+        'https://datacite.com/doi': { '@id': 'https://doi.org/10.1234/abcd' },
+        'http://www.w3.org/2000/01/rdf-schema#comment': { '@value': 'Reviewed: yes, #1' },
+      });
+      expect(Object.entries(json['@context'] as object).at(-1)).toEqual(['_annotations', '@nest']);
+      expect(SchemaArtifactValidator.validate(json, 'value-constraint')).toMatchObject({ canSave: true, findings: [] });
+      expect(validateValueConstraintArtifact(json)).toMatchObject({ canSave: true, findings: [] });
+      for (const read of bothRoundTrips(draft)) {
+        expect(read.annotations).toEqual(annotations);
+        expect(valueConstraintToJson(read)).toEqual(json);
+        const cleared = valueConstraintToJson({ ...read, annotations: [] });
+        expect(cleared).not.toHaveProperty('_annotations');
+        expect(cleared['@context']).not.toHaveProperty('_annotations');
+        expect(SchemaArtifactValidator.validate(cleared, 'value-constraint').canSave).toBe(true);
+      }
+    }
   });
 
   it('distinguishes a saveable artifact, an incomplete name and structurally invalid rules', () => {
@@ -908,12 +1092,11 @@ describe('draft validation at the host boundary', () => {
     expect(referenceError({ id: ' ' + TUMOURS + ' ', version: ' 1.0.0 ' }, SELF)).toBeNull();
   });
 
-  it('preserves pins, prefixes, annotations and links when the host supplies JSON text', () => {
+  it('preserves pins, annotations and links when the host supplies JSON text', () => {
     const version = { id: 'a'.repeat(64), effectiveDate: '2026-06-01', declaredVersion: 'release-6' };
     const links = { landingPage: 'https://example.org/doid' };
     const draft = composedDraft({
       controlledTermSet: { constraints: [{ ...doid, version, links }], actions: [] },
-      prefixes: { example: 'https://example.org/' },
       annotations: [
         { name: 'https://example.org/ref', kind: 'iri', value: ROOT },
         { name: 'https://example.org/note', kind: 'literal', value: 'Note' },
@@ -922,9 +1105,6 @@ describe('draft validation at the host boundary', () => {
     const read = readValueConstraint(JSON.stringify(valueConstraintToJson(draft)));
     expect(read.controlledTermSet.constraints[0]).toMatchObject({ version, links });
     expect(read.annotations).toEqual(draft.annotations);
-    expect(read.prefixes).toEqual(draft.prefixes);
-    expect(readValueConstraint(valueConstraintToYaml(draft)).prefixes).toEqual(draft.prefixes);
-    expect(() => buildValueConstraint({ ...draft, prefixes: { example: 'not an IRI' } })).toThrow();
     expect(() =>
       buildValueConstraint({ ...draft, annotations: [{ name: '', kind: 'literal', value: 'note' }] }),
     ).toThrow('annotations.nameRequired');
@@ -1178,7 +1358,7 @@ describe('single-rule edits and boundary values', () => {
     expect(json['bibo:status']).toBe('bibo:draft');
     expect(json).not.toHaveProperty('_annotations');
     for (const read of bothRoundTrips(draft)) {
-      expect(read).toMatchObject({ status: 'bibo:draft', annotations: [], prefixes: {} });
+      expect(read).toMatchObject({ status: 'bibo:draft', annotations: [] });
       expect(read.controlledTermSet.constraints).toEqual([]);
       expect(read.exclude).toEqual({ terms: [], references: [], intersections: [] });
     }
@@ -1243,8 +1423,8 @@ describe('draft finding locations and operand identity', () => {
   });
 
   it('decodes repeated pointer escapes and rejects stray suffixes and noncanonical row indexes', () => {
-    const draft = composedDraft({ annotations: [{ name: 'a/b~c/d~e', kind: 'iri', value: ROOT }] });
-    const row = '/_annotations/a~1b~0c~1d~0e';
+    const draft = composedDraft({ annotations: [{ name: 'https://example.org/b~c/d~e', kind: 'iri', value: ROOT }] });
+    const row = '/_annotations/https:~1~1example.org~1b~0c~1d~0e';
     const two = iriDraft({ constraints: [melanoma, branch()], actions: [] });
     expect(locateFinding('/_valueConstraints/values/1', two)).toEqual({ setting: 'controlledTerms', tab: 'rules' });
     expect(locateFinding('/_valueConstraints/values/1.0', two)).toBeNull();
@@ -1487,14 +1667,15 @@ describe('draft finding locations and operand identity', () => {
       ] as Array<Record<string, unknown>>
     )[1]!['id'] = SELF;
     nestedSelf['schema:name'] = '\u001c';
-    nestedSelf['_annotations'] = { bad: { '@id': 'https:missing-host' } };
+    nestedSelf['_annotations'] = { 'https://example.org/bad': { '@id': 'https:missing-host' } };
+    (nestedSelf['@context'] as Record<string, unknown>)['_annotations'] = '@nest';
     const verdict = validateValueConstraintArtifact(nestedSelf);
     expect(verdict.structurallyValid).toBe(true);
     expect(verdict.canSave).toBe(false);
     expect(verdict.findings.map((f) => [f.code, f.path])).toEqual([
       ['missingName', '/schema:name'],
       ['selfReference', '/_valueConstraints/exclude/0/of/1'],
-      ['valueIri', '/_annotations/bad/@id'],
+      ['valueIri', '/_annotations/https:~1~1example.org~1bad/@id'],
     ]);
   });
 

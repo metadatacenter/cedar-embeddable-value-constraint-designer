@@ -1,0 +1,86 @@
+@if (exclusions().length) {
+<ul class="exclusion-list">
+  @for (iri of exclusions(); track iri + '\u0000' + $index) { @let name = nameOf(iri);
+  <li class="exclusion" [title]="iri">
+    @if (name) {
+    <span class="exclusion-name"
+      ><bdi>{{ name }}</bdi>&ngsp;<span class="exclusion-code">{{ localName(iri) }}</span></span
+    >
+    } @else {
+    <span class="exclusion-name exclusion-iri">{{ iri }}</span>
+    } @if (!readOnly()) {
+    <button
+      type="button"
+      class="exclusion-remove"
+      (click)="removed.emit(iri)"
+      [attr.aria-label]="localizer.t('table.removeExclusion', { term: name ?? iri })"
+      [title]="localizer.t('table.removeExclusionTitle')"
+    >
+      <cetp-icon name="delete" />
+    </button>
+    }
+  </li>
+  }
+</ul>
+} @else if (readOnly()) {
+<span>{{ localizer.t('table.noExclusions') }}</span>
+} @if (!readOnly()) {
+<div class="exclusion-add">
+  <input
+    #box
+    type="text"
+    autocomplete="off"
+    autocorrect="off"
+    autocapitalize="off"
+    spellcheck="false"
+    [attr.role]="named() ? 'combobox' : null"
+    [attr.aria-autocomplete]="named() ? 'list' : null"
+    [attr.aria-expanded]="named() ? open() : null"
+    [attr.aria-controls]="open() ? listId : null"
+    [attr.aria-activedescendant]="activeId()"
+    [attr.aria-label]="localizer.t(named() ? 'table.exclusionInputLabel' : 'table.exclusionAddressLabel')"
+    [attr.aria-invalid]="error() ? 'true' : null"
+    [attr.aria-describedby]="error() ? listId + '-error' : null"
+    [placeholder]="localizer.t(named() ? 'table.exclusionPlaceholder' : 'table.exclusionAddressPlaceholder')"
+    [value]="typed()"
+    (input)="type($event)"
+    (keydown)="press($event)"
+    (focus)="reopen()"
+    (blur)="close()"
+  />
+  <!-- Pressed with a pointer, the button leaves focus in the box, whose highlighted term it adds. -->
+  <button type="button" (mousedown)="$event.preventDefault()" (click)="add()">
+    {{ localizer.t('table.addExclusion') }}
+  </button>
+</div>
+@if (open()) {
+<div
+  #popup
+  popover="manual"
+  role="listbox"
+  class="suggestions"
+  [id]="listId"
+  [attr.aria-label]="localizer.t('table.exclusionInputLabel')"
+  (mousedown)="$event.preventDefault()"
+>
+  @for (hit of offered(); track hit.termIri; let i = $index) {
+  <!-- The box keeps focus, and its Enter key chooses the highlighted option. -->
+  <button
+    type="button"
+    role="option"
+    tabindex="-1"
+    class="suggestion"
+    [id]="optionId(i)"
+    [class.active]="i === active()"
+    [attr.aria-selected]="i === active()"
+    [title]="hit.termIri"
+    (click)="choose(hit)"
+  >
+    <bdi class="suggestion-name">{{ hit.termLabel }}</bdi>
+    <span class="exclusion-code">{{ localName(hit.termIri) }}</span>
+  </button>
+  }
+</div>
+} @if (error(); as key) {
+<p class="exclusion-error" role="alert" [id]="listId + '-error'">{{ localizer.t(key) }}</p>
+} }

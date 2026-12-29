@@ -1,9 +1,9 @@
+@use '@org.metadatacenter/cedar-design-tokens/authoring';
 @use '@org.metadatacenter/cedar-design-tokens/base';
 @use '@org.metadatacenter/cedar-design-tokens/spacing';
 @use '@org.metadatacenter/cedar-design-tokens/motion';
 @use '@org.metadatacenter/cedar-design-tokens/icon-contract';
 @use '@org.metadatacenter/cedar-design-tokens/controls';
-@use '@org.metadatacenter/cedar-design-tokens/authoring';
 @use '@org.metadatacenter/cedar-design-tokens/custom-properties';
 @use '@org.metadatacenter/cedar-design-tokens/patterns';
 @use './shared/scrolls';
@@ -61,10 +61,12 @@
   color: var(--_cetp-color-text);
 }
 
-// Declare shared CEDAR roles on direct shadow children rather than `:host` so an ancestor's
-// `--cedar-*` custom properties inherit into `--_cetp-*` above without creating a CSS cycle.
+// Every shared token on the root's children, with the value an ancestor sets for it where one does.
+@include custom-properties.inherit;
+
+// The roles the host contract covers follow it. Declared on the root's children rather than on
+// `:host`, they leave an ancestor's `--cedar-*` value to reach `--_cetp-*` above without a CSS cycle.
 :host > * {
-  @include custom-properties.declare;
   --cedar-color-primary: var(--_cetp-color-primary);
   --cedar-color-on-primary: var(--_cetp-color-on-primary);
   --cedar-text-title: var(--_cetp-color-heading);
@@ -86,6 +88,20 @@
 :host([cetp-table-mode]) {
   display: flex;
   flex-direction: column;
+}
+
+// In a host of fixed height the table gives way, so the search and an opened result keep the room
+// they are used in. It keeps enough for three rows. Open details need the table's whole share. A
+// percentage of a host with no fixed height is no limit, and the table's own cap holds there.
+:host([cetp-table-mode]) cetp-constraint-table {
+  display: flex;
+  flex-direction: column;
+  flex: 0 0 auto;
+  max-height: max(150px, min(50%, 100% - 350px));
+
+  &:has(.constraint-details:not([hidden])) {
+    max-height: none;
+  }
 }
 
 :host([cetp-table-mode]) .picker {
@@ -115,16 +131,23 @@
 
 @include base.no-monospace;
 
+// Every checkbox and radio button in the root, those of the constraint table included.
+input[type='checkbox'],
+input[type='radio'] {
+  @include controls.native-choice;
+  // The text fields' height and inset would stretch the focus ring past the box.
+  min-height: 0;
+  padding: 0;
+}
+
 .picker {
   position: relative;
   border: 0;
   border-bottom: 1px solid var(--_cetp-color-border);
-  padding: tokens.$space-3;
-  background: tokens.$surface-raised;
+  padding: var(--cedar-space-3);
+  background: var(--cedar-surface-raised);
 }
 
-// The two halves hang from the top, so their captions sit on one line. Aligned at the bottom, the
-// selection's caption rode above the search's by however tall its own contents happened to be.
 .bar {
   display: flex;
   gap: var(--cedar-space-3);
@@ -140,8 +163,7 @@ input[type='search'] {
   display: flex;
   flex-direction: column;
   gap: var(--cedar-space-1);
-  // Half the bar rather than all of it: the other half says what has been found. Both halves keep
-  // their width whether or not anything is selected, so marking a row does not move the input.
+  // Half the bar rather than all of it: the other half holds what narrows the search.
   flex: 1 1 50%;
   min-width: 0;
 
@@ -151,111 +173,17 @@ input[type='search'] {
   }
 }
 
-.chosen {
-  // Holding the space, saying nothing. `visibility` rather than a conditional, so the bar is the
-  // same height before and after a first selection.
-  &.awaiting {
-    visibility: hidden;
-  }
-
-  display: flex;
-  flex-direction: column;
-  gap: var(--cedar-space-1);
-  flex: 1 1 50%;
-  min-width: 0;
-  // Clear of the corner the dismiss now occupies.
-  padding-right: var(--cedar-space-6);
-
-  .phrase,
-  .about,
-  .selection-release,
-  .meaning,
-  .iri {
-    margin: 0;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
-
-  // Every line starts at the same place. The acronym carries a left margin in a result row, where it
-  // follows a label; here it opens the line, and the indent read as the source being a note on the
-  // term above rather than half of the constraint.
-  .who,
-  .selection-release > .from {
-    margin-left: 0;
-  }
-
-  // One line, with the whole of it on hover, and the line held whether or not there is one to show.
-  // A definition is prose: left to wrap it would set the bar's height from its longest sentence, and
-  // left to appear only when present it would move everything below it as the selection changed.
-  .meaning {
-    font-size: var(--_cetp-font-size-small);
-    color: var(--_cetp-color-muted);
-    @include patterns.relative-text-line($size: small, $single: true);
-    padding-bottom: var(--cedar-space-1);
-  }
-
-  // The IRI itself. The namespace gives way and the local name does not: an ellipsis at the end of
-  // the line would eat the only part of an IRI that identifies the term.
-  .iri {
-    display: flex;
-    // Tall enough for what is in it, and the same box as the line below.
-    font-size: var(--_cetp-font-size-small);
-    @include patterns.relative-text-line($size: small, $single: true);
-
-    code {
-      color: var(--_cetp-color-muted);
-    }
-
-    .ns {
-      min-width: 0;
-      overflow: hidden;
-      text-overflow: ellipsis;
-      white-space: nowrap;
-    }
-
-    // Held whole while the namespace is elided, and drawn no differently: an IRI is one string rather
-    // than a phrase with a stressed half.
-    .local {
-      flex: 0 0 auto;
-    }
-  }
-
-  // Sits on the input's baseline opposite it, rather than floating clear of its own caption.
-  .phrase {
-    padding: var(--cedar-space-2) 0 0;
-  }
-
-  .about {
-    @include spacing.apply(padding, compact-break);
-  }
-
-  // Why the selection cannot be recorded. Quiet, at the size of the rest of the bar's detail: it
-  // states a condition of the release the author chose, not a mistake they made, and the sentence
-  // it carries comes from the store.
-  .blocked {
-    @include spacing.apply(padding, compact-break);
-    font-size: var(--_cetp-font-size-small);
-    color: var(--_cetp-color-muted);
-  }
-
-  strong {
-    color: var(--_cetp-color-heading);
-    font-weight: var(--cedar-font-weight-medium);
-  }
-}
-
-// The search's caption and the selection's heading head the two halves of the bar, in the heading
-// that "Constraints" carries above them. Workspace's dialogs head each section the same way.
+// The search's caption, in the heading that "Constraints" carries above it. Workspace's dialogs head
+// each section the same way.
 .label {
   @include patterns.section-heading;
 }
 
 input {
-  min-height: tokens.$control-height-default;
-  padding: tokens.$space-2;
-  border: 1px solid tokens.$control-border-default;
-  border-radius: tokens.$radius;
+  min-height: var(--cedar-control-height-default);
+  padding: var(--cedar-space-2);
+  border: 1px solid var(--cedar-control-border-default);
+  border-radius: var(--cedar-radius);
   font: inherit;
   color: inherit;
   min-width: 0;
@@ -276,7 +204,7 @@ button {
   // attracting.
   padding: var(--cedar-space-1) var(--cedar-space-2);
   border: 1px solid var(--_cetp-color-primary);
-  border-radius: tokens.$radius;
+  border-radius: var(--cedar-radius);
   background: var(--_cetp-color-primary);
   --cedar-icon-color: var(--_cetp-color-on-primary);
   color: var(--_cetp-color-on-primary);
@@ -313,7 +241,7 @@ button {
   // all of it.
   .value {
     min-width: 0;
-    max-width: 24rem;
+    max-width: 384px;
     overflow: hidden;
     text-overflow: ellipsis;
   }
@@ -344,8 +272,9 @@ button {
   @include patterns.filter-popover(var(--_cetp-popover-available, 70vh));
   position: fixed;
   inset: var(--_cetp-popover-top, auto) auto var(--_cetp-popover-bottom, auto) var(--_cetp-popover-left, auto);
+  box-sizing: border-box;
   margin: 0;
-  width: min(32rem, calc(100vw - 2 * var(--cedar-space-4)));
+  width: min(512px, var(--_cetp-popover-max-width, calc(100vw - 2 * var(--cedar-space-4))));
   height: fit-content;
   // The menu surface sets its labels in the theme colour. These rows are the picker's own, in its
   // text colour, as they were before the panel floated.
@@ -360,11 +289,11 @@ button {
   input {
     flex: 1 1 auto;
     min-width: 0;
-    height: tokens.$control-height-default;
+    height: var(--cedar-control-height-default);
     padding: 0 var(--cedar-space-2);
-    border: 1px solid tokens.$control-border-default;
-    border-radius: tokens.$radius;
-    background: tokens.$surface-raised;
+    border: 1px solid var(--cedar-control-border-default);
+    border-radius: var(--cedar-radius);
+    background: var(--cedar-surface-raised);
     color: inherit;
 
     // The muted text role, at full strength. The browser's own grey is not a CEDAR colour.
@@ -385,7 +314,7 @@ button {
     min-height: spacing.$target-size-minimum;
     padding: 0 var(--cedar-space-2);
     border: 1px solid transparent;
-    border-radius: tokens.$radius;
+    border-radius: var(--cedar-radius);
     background: transparent;
     color: var(--_cetp-color-muted);
     font: inherit;
@@ -401,7 +330,7 @@ button {
       color: var(--_cetp-color-text);
       font-weight: var(--cedar-font-weight-medium);
       background: var(--_cetp-color-surface);
-      border-color: tokens.$control-border-default;
+      border-color: var(--cedar-control-border-default);
     }
   }
 }
@@ -477,7 +406,6 @@ button {
   }
 
   input[type='checkbox'] {
-    @include controls.native-choice;
     flex: none;
     width: var(--cedar-icon-size-small);
     height: var(--cedar-icon-size-small);
@@ -561,7 +489,7 @@ button {
   grid-column: 1 / -1;
   margin: 0;
   padding: var(--cedar-space-1) var(--cedar-space-1) 0;
-  min-height: 1.6rem;
+  min-height: var(--cedar-row-height-compact);
   color: var(--_cetp-color-muted);
   font-size: var(--_cetp-font-size-small);
   text-align: center;
@@ -581,7 +509,7 @@ button {
 
     &:not(.open) {
       content-visibility: auto;
-      contain-intrinsic-size: auto 2.25rem;
+      contain-intrinsic-size: auto 36px;
     }
   }
 }
@@ -652,31 +580,6 @@ button {
   }
 }
 
-// Dismissal. A glyph rather than a word: it is the one control on the bar that answers nothing, and
-// spelling it out gave it the weight of a choice next to the field it sits beside.
-// In the panel's corner, not in the bar's flow. The bar is as tall as the search field and the
-// phrase beside it, and a control that answers nothing was being centred against them — floating in
-// the middle of the panel with a hand's width of space beneath it.
-.dismiss {
-  position: absolute;
-  top: 0.35rem;
-  right: 0.35rem;
-  background: transparent;
-  border: none;
-  border-radius: tokens.$radius;
-  color: var(--_cetp-color-muted);
-  // As for the tree's twist: an unfilled button names its icon colour, or the icon stays white.
-  --cedar-icon-color: var(--_cetp-color-muted);
-  font-size: var(--_cetp-font-size);
-  line-height: var(--cedar-line-height-tight);
-  padding: var(--cedar-space-1) var(--cedar-space-1);
-
-  &:hover {
-    color: var(--_cetp-color-heading);
-    background: var(--_cetp-color-surface);
-  }
-}
-
 // How many releases the ontology has, next to the one on the row. Shown only where an author can
 // reach the others, so it reads as an invitation rather than as a fact about the corpus — and it
 // is the way in, because stepping one release at a time never says which release you reached.
@@ -688,7 +591,7 @@ button {
   gap: var(--cedar-space-1);
   background: transparent;
   border: none;
-  border-radius: tokens.$radius;
+  border-radius: var(--cedar-radius);
   color: var(--_cetp-color-primary);
   // As for the tree's twist: an unfilled button names its icon colour, or the caret stays white.
   --cedar-icon-color: var(--_cetp-color-primary);
@@ -725,10 +628,10 @@ button.of {
   list-style: none;
   margin: 0 0 var(--cedar-space-1);
   padding: var(--cedar-space-1) var(--cedar-space-1);
-  max-height: 14rem;
-  background: tokens.$surface-raised;
+  max-height: 224px;
+  background: var(--cedar-surface-raised);
   border: 1px solid var(--_cetp-color-border);
-  border-radius: tokens.$radius;
+  border-radius: var(--cedar-radius);
   @include scrolls.scrolls;
 }
 
@@ -740,7 +643,12 @@ button.of {
   color: var(--_cetp-color-muted);
   white-space: nowrap;
   content-visibility: auto;
-  contain-intrinsic-size: auto 1.5rem;
+  contain-intrinsic-size: auto #{spacing.$target-size-minimum};
+
+  // A deferred row clips what it draws to its own box, which cut the top and bottom off the ring.
+  &:focus-within {
+    content-visibility: visible;
+  }
 
   &.spine {
     color: var(--_cetp-color-text);
@@ -761,10 +669,10 @@ button.of {
   }
 
   > .twist {
-    flex: 0 0 tokens.$icon-size-small;
+    flex: 0 0 var(--cedar-icon-size-small);
     background: transparent;
     border: none;
-    border-radius: tokens.$radius;
+    border-radius: var(--cedar-radius);
     padding: 0;
     color: var(--_cetp-color-primary);
     // The base button sets its icons white for its primary fill, and the icon contract reads this
@@ -781,7 +689,7 @@ button.of {
     text-overflow: ellipsis;
     background: transparent;
     border: none;
-    border-radius: tokens.$radius;
+    border-radius: var(--cedar-radius);
     @include spacing.apply(padding, inline-mark);
     color: inherit;
     font-size: inherit;
@@ -821,7 +729,7 @@ button.of {
   margin: 0 0 var(--cedar-space-1) 0;
   padding: 0 var(--cedar-space-2) var(--cedar-space-1);
   background: var(--_cetp-color-surface);
-  border-radius: tokens.$radius;
+  border-radius: var(--cedar-radius);
   font-size: var(--_cetp-font-size-small);
 
   dt {
@@ -853,9 +761,9 @@ button.of {
 .history {
   grid-column: 1 / -1;
   background: var(--_cetp-color-surface);
-  border-radius: tokens.$radius;
+  border-radius: var(--cedar-radius);
   @include spacing.apply(margin, compact-status);
-  max-height: 11rem;
+  max-height: 176px;
   // A scroll container contributes no automatic minimum to a subgrid track. Give the
   // history its content height (bounded above) so following ontology rows cannot cover it.
   height: max-content;
@@ -972,7 +880,7 @@ button.of {
 
 .twist {
   color: var(--_cetp-color-muted);
-  width: tokens.$icon-size-small;
+  width: var(--cedar-icon-size-small);
 }
 
 .grow {
@@ -1109,7 +1017,7 @@ mark {
   color: var(--_cetp-color-muted);
   font-size: var(--_cetp-font-size-small);
   @include spacing.apply(padding, compact-cell);
-  border-radius: tokens.$radius;
+  border-radius: var(--cedar-radius);
   margin-right: var(--cedar-space-1);
 }
 
@@ -1119,7 +1027,7 @@ mark {
   color: var(--_cetp-color-heading);
   font-size: var(--_cetp-font-size-small);
   @include spacing.apply(padding, compact-cell);
-  border-radius: tokens.$radius;
+  border-radius: var(--cedar-radius);
   margin-right: var(--cedar-space-1);
 
   &.match {
@@ -1127,7 +1035,7 @@ mark {
   }
 
   &.warn {
-    background: tokens.$status-warning-surface;
+    background: var(--cedar-status-warning-surface);
     --cedar-icon-color: var(--_cetp-color-warning);
     color: var(--_cetp-color-warning);
   }
@@ -1137,6 +1045,7 @@ mark {
   // the term and the annotation, so this one carries the least padding that still keeps its text
   // off the edge.
   &.attached {
+    margin-inline-start: var(--cedar-space-1);
     padding-left: var(--cedar-space-1);
     padding-right: var(--cedar-space-1);
   }
@@ -1226,7 +1135,7 @@ $release-count-frame: 3 * tokens.$space-1 + tokens.$icon-size-small;
   padding-right: var(--cedar-space-1);
   // Rotate the same square shared icon without shifting the text column.
   display: inline-block;
-  transition: transform tokens.$motion-duration-fast tokens.$motion-ease-standard;
+  transition: transform var(--cedar-motion-duration-fast) var(--cedar-motion-ease-standard);
 
   &.open {
     transform: rotate(90deg);
@@ -1287,7 +1196,7 @@ $release-count-frame: 3 * tokens.$space-1 + tokens.$icon-size-small;
   &.pinned {
     background: var(--_cetp-selection-surface);
     color: var(--_cetp-color-heading);
-    border-radius: tokens.$radius;
+    border-radius: var(--cedar-radius);
     padding: 0 var(--cedar-space-1);
     font-weight: var(--cedar-font-weight-medium);
   }
@@ -1326,7 +1235,7 @@ $release-count-frame: 3 * tokens.$space-1 + tokens.$icon-size-small;
   z-index: var(--cedar-layer-sticky);
   padding: var(--cedar-space-3);
   border-top: 1px solid var(--_cetp-color-border);
-  background: tokens.$surface-raised;
+  background: var(--cedar-surface-raised);
 
   button {
     @include controls.secondary-action;
@@ -1339,6 +1248,35 @@ $release-count-frame: 3 * tokens.$space-1 + tokens.$icon-size-small;
   }
 }
 
+// The kind of constraint the open tab does not list.
+.use.other {
+  @include controls.secondary-action;
+  font-size: var(--_cetp-font-size);
+}
+
+// The question a first Done asks, beside the two buttons it is about.
+.open-notice {
+  flex: 0 1 auto;
+  min-width: 0;
+  margin: 0 auto 0 0;
+  color: var(--_cetp-color-warning);
+  font-size: var(--_cetp-font-size-small);
+  overflow-wrap: anywhere;
+
+  strong {
+    font-weight: var(--cedar-font-weight-medium);
+  }
+}
+
+.notice .retry,
+.tail .retry {
+  @include authoring.text-action;
+  margin-left: var(--cedar-space-1);
+  padding: 0;
+  font-size: inherit;
+  line-height: inherit;
+}
+
 .use:focus-visible {
   @include controls.focus-ring(var(--_cetp-color-primary));
 }
@@ -1347,10 +1285,13 @@ $release-count-frame: 3 * tokens.$space-1 + tokens.$icon-size-small;
   @include patterns.visually-hidden;
 }
 
-.picker.set-mode {
-  padding: var(--cedar-space-2) var(--cedar-space-3);
-  // The footer's rule closes the picker.
+// The footer's rule closes a picker that has one.
+:host([cetp-table-mode]) .picker {
   border-bottom: 0;
+}
+
+.picker {
+  padding: var(--cedar-space-2) var(--cedar-space-3);
   .bar {
     align-items: flex-end;
     row-gap: var(--cedar-space-2);
@@ -1383,9 +1324,9 @@ $release-count-frame: 3 * tokens.$space-1 + tokens.$icon-size-small;
   }
 }
 
-.picker.set-mode {
+.picker {
   .tree {
-    max-height: 8rem;
+    max-height: 128px;
   }
   .detail {
     padding-bottom: 0;
@@ -1395,18 +1336,10 @@ $release-count-frame: 3 * tokens.$space-1 + tokens.$icon-size-small;
   }
 }
 
-.selection-heading {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--cedar-space-2);
-  grid-column: 1 / -1;
-}
-
 .selection-detail {
   display: contents;
 }
-.set-mode .selection-detail {
+.picker .selection-detail {
   display: grid;
   grid-column: 1 / -1;
   grid-template-columns: minmax(0, 1fr) auto;
@@ -1417,17 +1350,29 @@ $release-count-frame: 3 * tokens.$space-1 + tokens.$icon-size-small;
     grid-column: 1;
     margin: 0;
   }
+  .detail-action {
+    grid-column: 2;
+    grid-row: 1;
+    display: grid;
+    justify-items: end;
+    gap: var(--cedar-space-1);
+    margin: 0 var(--cedar-space-1) 0 0;
+  }
   .use {
     grid-column: 2;
     grid-row: 1;
     margin: 0 var(--cedar-space-1) 0 0;
   }
+  .detail-action .use {
+    grid-area: auto;
+    margin: 0;
+  }
 }
 
-.set-mode .selection-detail:has(.hierarchy-choice) {
+.picker .selection-detail:has(.hierarchy-choice) {
   display: block;
 }
-.set-mode .hierarchy-choice {
+.picker .hierarchy-choice {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
   align-items: center;
@@ -1438,21 +1383,30 @@ $release-count-frame: 3 * tokens.$space-1 + tokens.$icon-size-small;
   .tree {
     margin: 0;
   }
-  .use {
+  // One button for each kind of constraint the term can become, the one the open tab lists first.
+  .offers {
+    display: grid;
     grid-column: 2;
     grid-row: 1;
+    gap: var(--cedar-space-2);
+    margin-right: var(--cedar-space-1);
+  }
+  .use {
+    grid-area: auto;
+    width: 100%;
     margin: 0;
   }
 }
-.set-mode > .blocked {
-  margin: var(--cedar-space-1) 0 0;
+.picker > .blocked {
+  @include spacing.apply(padding, compact-break);
+  margin: 0;
   font-size: var(--_cetp-font-size-small);
   color: var(--_cetp-color-muted);
 }
 
 .selection-error {
-  --cedar-icon-color: #{tokens.$status-error-text};
-  color: tokens.$status-error-text;
+  --cedar-icon-color: var(--cedar-status-error-text);
+  color: var(--cedar-status-error-text);
   margin: 0;
   padding: var(--cedar-space-1) var(--cedar-space-4);
 }
@@ -1463,31 +1417,31 @@ $release-count-frame: 3 * tokens.$space-1 + tokens.$icon-size-small;
   border-bottom: 1px solid var(--_cetp-color-border);
 }
 
-.selection-release > .release-part + .release-part::before {
-  content: ' · ';
-  white-space: pre;
-  font-style: normal;
-}
-
-.phrase strong {
-  font-weight: var(--cedar-font-weight-medium);
-}
-
 // Embedded width, rather than the browser width, decides when the two panes stack.
 @container (max-width: 480px) {
   .bar {
     flex-direction: column;
   }
+  // Two buttons beside the tree would leave it too little to read.
+  .picker .hierarchy-choice:has(.other) {
+    grid-template-columns: minmax(0, 1fr);
+    .offers {
+      display: flex;
+      flex-wrap: wrap;
+      grid-column: 1;
+      grid-row: 2;
+      margin: 0;
+    }
+    .use {
+      width: auto;
+    }
+  }
   .search,
-  .chosen,
   .bar > .narrowing {
     width: 100%;
     flex-basis: auto;
   }
-  .chosen.awaiting {
-    display: none;
-  }
-  .picker.set-mode {
+  .picker {
     .search,
     .bar > .narrowing {
       flex: 0 0 auto;
@@ -1517,6 +1471,9 @@ $release-count-frame: 3 * tokens.$space-1 + tokens.$icon-size-small;
 
 // On narrow hosts keep each value in the same column as its heading.
 @container (max-width: 640px) {
+  .releases-head {
+    position: static;
+  }
   .releases-head,
   .history .release {
     grid-template-columns: minmax(0, 1fr) 7.5em;
@@ -1577,7 +1534,8 @@ $release-count-frame: 3 * tokens.$space-1 + tokens.$icon-size-small;
   .children.branches .child > .of {
     grid-row: 3;
   }
-  .ontology-result {
+  .ontology-result,
+  .valueset-result {
     grid-template-columns: minmax(0, 1fr) auto;
     gap: var(--cedar-space-1) var(--cedar-space-2);
     > .opens {

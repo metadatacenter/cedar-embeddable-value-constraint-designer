@@ -1,6 +1,5 @@
 @use '@org.metadatacenter/cedar-design-tokens/patterns';
 @use '@org.metadatacenter/cedar-design-tokens/spacing';
-@use '@org.metadatacenter/cedar-design-tokens/tokens' as tokens;
 :host {
   display: block;
   grid-column: 1 / -1;
@@ -30,6 +29,7 @@ p {
   border: 0;
   background: transparent;
   color: var(--_cetp-color-primary);
+  --cedar-icon-color: var(--_cetp-color-primary);
   padding: 0 var(--cedar-space-1);
 }
 .releases {
@@ -64,7 +64,7 @@ code {
   list-style: none;
   margin: 0;
   padding: var(--cedar-space-1) var(--cedar-space-1);
-  max-height: 14rem;
+  max-height: 224px;
   overflow: auto;
   background: var(--cedar-surface-raised);
   border: 1px solid var(--_cetp-color-border);
@@ -77,7 +77,7 @@ code {
   gap: var(--cedar-space-1);
 }
 .twist {
-  flex: 0 0 tokens.$icon-size-small;
+  flex: 0 0 var(--cedar-icon-size-small);
   color: var(--_cetp-color-primary);
   font-size: var(--cedar-font-size-small);
 }
@@ -101,11 +101,10 @@ button.term:hover {
 .more > .term {
   min-height: spacing.$target-size-minimum;
 }
-span.term {
-  display: inline-flex;
-  align-items: center;
-}
-.self .term {
+// The property the detail is about. Pressing it does nothing, so it takes no pointer.
+.self .term,
+.self .term:hover {
+  cursor: default;
   background: var(--_cetp-selection-surface);
   color: var(--_cetp-color-heading);
   font-weight: var(--cedar-font-weight-medium);
@@ -127,7 +126,7 @@ button:disabled {
   overflow-wrap: anywhere;
 }
 [role='alert'] {
-  color: tokens.$status-error-text;
+  color: var(--cedar-status-error-text);
 }
 
 // A forced palette repaints the tint that marks the release being read, so it is outlined instead.

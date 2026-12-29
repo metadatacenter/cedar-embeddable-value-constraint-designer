@@ -22,7 +22,8 @@ env:
 jobs:
   test:
     runs-on: ubuntu-24.04-arm
-    timeout-minutes: 15
+    # A passing run takes up to 14 minutes. One with failures still runs every case, and each takes longer.
+    timeout-minutes: 30
 
     steps:
       - name: Check out CEVCD
@@ -43,6 +44,7 @@ jobs:
         run: npm ci
 
       - name: Install the browser test dependencies
+        id: install-browser
         run: |
           npm --prefix browser ci
           ./browser/node_modules/.bin/playwright install --with-deps chromium firefox webkit
@@ -55,10 +57,13 @@ jobs:
         run: npm run test:ci
 
       - name: Compare pinned CEE-style visual baselines
-        run: npm run test:visual
+        if: ${{ !cancelled() && steps.install-browser.outcome == 'success' }}
+        run: |
+          npm run check:fresh || (npm run build:production && npm run bundle)
+          npm run test:visual
 
       - name: Upload visual diagnostics
-        if: failure()
+        if: failure() || cancelled()
         uses: actions/upload-artifact@v4
         with:
           name: cevcd-browser-results

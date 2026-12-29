@@ -397,7 +397,7 @@ describe('performance caching and invalidation invariants', () => {
     });
     expect(accepted?.results.class?.collection.length).toBe(120);
 
-    const rejected = readSearchResponse({
+    const partial = readSearchResponse({
       query: 'term',
       sources: [{ sourceSystem: 'bioportal', sourceAcronym: 'DOID', served: 'local', pinnable: false }],
       results: {
@@ -410,7 +410,7 @@ describe('performance caching and invalidation invariants', () => {
         },
       },
     });
-    expect(rejected).toBeNull();
+    expect(partial?.results.class).toMatchObject({ collection: [validHits[0]], receivedCount: 2 });
 
     expect(
       validHierarchy(

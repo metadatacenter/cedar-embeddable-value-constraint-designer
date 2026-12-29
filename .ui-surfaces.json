@@ -81,6 +81,10 @@
         {
           "selector": ".child.marked",
           "role": "selection-tint"
+        },
+        {
+          "selector": ".tree .node.picked > .term",
+          "role": "selection-tint"
         }
       ]
     },
@@ -151,6 +155,73 @@
       "test": "browser/tests/surfaces.spec.ts"
     },
     {
+      "id": "cevcd.designer",
+      "name": "Value Constraint Designer",
+      "section": "Value Constraint Designer",
+      "contract": "page",
+      "scenario": "vc-designer",
+      "selector": "cedar-embeddable-value-constraint-designer .vc-shell",
+      "states": ["open"],
+      "source": [
+        {
+          "file": "src/app/designer/cedar-embeddable-value-constraint-designer.element.html",
+          "anchor": "<div class=\"vc-shell\""
+        }
+      ],
+      "test": "browser/tests/surfaces.spec.ts"
+    },
+    {
+      "id": "cevcd.designer-read-only",
+      "name": "Read-Only Value Constraint",
+      "section": "Value Constraint Designer",
+      "parent": "cevcd.designer",
+      "contract": "page",
+      "scenario": "vc-designer-read-only",
+      "selector": "cedar-embeddable-value-constraint-designer .vc-shell",
+      "states": ["open"],
+      "source": [
+        {
+          "file": "src/app/designer/cedar-embeddable-value-constraint-designer.element.html",
+          "anchor": "class=\"vc-settings-box vc-readonly-rules\""
+        }
+      ],
+      "test": "browser/tests/surfaces.spec.ts"
+    },
+    {
+      "id": "cevcd.rule-label",
+      "name": "Value constraint rule label",
+      "section": "Value Constraint Designer",
+      "parent": "cevcd.designer",
+      "contract": "authoring-label",
+      "scenario": "vc-designer",
+      "selector": "cedar-embeddable-value-constraint-designer .vc-rule-grid label:has(input[type=\"number\"], input[inputmode]) >> nth=0",
+      "states": ["open"],
+      "source": [
+        {
+          "file": "src/app/designer/cedar-embeddable-value-constraint-designer.element.html",
+          "anchor": "fieldSettings.text.minLength"
+        }
+      ],
+      "test": "browser/tests/surfaces.spec.ts"
+    },
+    {
+      "id": "cevcd.rule-control",
+      "name": "Value constraint rule control",
+      "section": "Value Constraint Designer",
+      "parent": "cevcd.designer",
+      "contract": "authoring-control",
+      "scenario": "vc-designer",
+      "selector": "cedar-embeddable-value-constraint-designer .vc-rule-grid input:not([type=\"checkbox\"]) >> nth=0",
+      "states": ["open"],
+      "source": [
+        {
+          "file": "src/app/designer/cedar-embeddable-value-constraint-designer.element.html",
+          "anchor": "fieldSettings.text.minLength"
+        }
+      ],
+      "test": "browser/tests/surfaces.spec.ts"
+    },
+    {
       "id": "cevcd.vc-switch-datatype",
       "name": "Switch Value Constraint Type",
       "section": "Value Constraint Designer",
@@ -194,6 +265,22 @@
         {
           "file": "src/app/designer/cedar-embeddable-value-constraint-designer.element.html",
           "anchor": "class=\"vc-confirm-dialog vc-term-dialog\""
+        }
+      ],
+      "test": "browser/tests/surfaces.spec.ts"
+    },
+    {
+      "id": "cevcd.vc-discard-question",
+      "name": "Discard Changed Terms",
+      "section": "Value Constraint Designer",
+      "contract": "dialog",
+      "scenario": "vc-discard-question",
+      "selector": "cedar-embeddable-value-constraint-designer dialog.vc-discard-question[open]",
+      "states": ["open"],
+      "source": [
+        {
+          "file": "src/app/designer/controls/discard-question.component.ts",
+          "anchor": "aria-labelledby=\"vc-discard-title\""
         }
       ],
       "test": "browser/tests/surfaces.spec.ts"

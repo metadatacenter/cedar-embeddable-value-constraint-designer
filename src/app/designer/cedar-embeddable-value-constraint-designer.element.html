@@ -63,24 +63,9 @@
           </div>
 
           <div class="vc-field-group vc-version-group">
-            @if (locked()) {
             <span class="vc-field-label">{{ 'containerEditor.version' | translate }}</span>
             <span class="vc-version-text">{{ draft().version || '0.0.1' }}</span>
-            } @else {
-            <label class="vc-field-label" for="vc-version-input">{{ 'containerEditor.version' | translate }}</label>
-            <div class="vc-version-value-row">
-              <input
-                id="vc-version-input"
-                type="text"
-                autocomplete="off"
-                spellcheck="false"
-                [value]="draft().version || '0.0.1'"
-                readonly
-                class="vc-input vc-input--fact"
-                [attr.aria-label]="'containerEditor.version' | translate"
-              />
-            </div>
-            } @if (publicationStatusLabel(draft().status); as status) {
+            @if (publicationStatusLabel(draft().status); as status) {
             <span
               class="publication-status"
               [class.vc-badge]="locked()"
@@ -156,7 +141,7 @@
       id="vc-tabpanel"
       [attr.aria-labelledby]="tabs().length > 1 ? 'vc-tab-' + activeTab() : null"
     >
-      @switch (activeTab()) { @case ('rules') { @if (locked()) {
+      @if (activeTab() === 'rules') { @if (locked()) {
       <p class="vc-family-current">
         <span class="vc-field-label">{{ 'valueConstraint.datatypeFamily' | translate }}</span>
         <span class="vc-badge">{{ 'valueConstraint.families.' + draft().family | translate }}</span>
@@ -177,23 +162,25 @@
           }
         </div>
       </div>
-      } @if (draft().family === 'iri') {
-      <!-- A published revision that only composes has no flat terms, and an empty table would say it has no constraints. -->
-      @if (!locked() || draft().controlledTermSet.constraints.length || !composes()) {
-      <cetp-term-picker
-        class="vc-term-picker"
-        [inline]="true"
-        [readOnly]="locked()"
-        [language]="language"
-        [terminologyBaseUrl]="terminologyBaseUrl()"
-        [termTypes]="controlledTermTypes"
-        [ontologyExclusions]="false"
-        [constraintSet]="pickerConstraintSet()"
-        (constraintsSelected)="onControlledTermsSelected($event)"
-      />
-      @if (controlledTermsError(); as message) {
-      <p class="ced-field-error" id="vc-controlledTerms-error" role="alert">{{ message }}</p>
-      } } @if (locked()) { @if (composes()) {
+      } } @if (draft().family === 'iri' && (!locked() || draft().controlledTermSet.constraints.length || !composes())) {
+      <!-- Keep the term picker mounted across tab switches so search query and sub-tab persist. -->
+      <div class="vc-rules-pane" [hidden]="activeTab() !== 'rules'">
+        <cetp-term-picker
+          class="vc-term-picker"
+          [inline]="true"
+          [readOnly]="locked()"
+          [language]="language"
+          [terminologyBaseUrl]="terminologyBaseUrl()"
+          [termTypes]="controlledTermTypes"
+          [ontologyExclusions]="false"
+          [constraintSet]="pickerConstraintSet()"
+          (constraintsSelected)="onControlledTermsSelected($event)"
+        />
+        @if (!locked()) { @if (controlledTermsError(); as message) {
+        <p class="ced-field-error" id="vc-controlledTerms-error" role="alert">{{ message }}</p>
+        } }
+      </div>
+      } @switch (activeTab()) { @case ('rules') { @if (draft().family === 'iri') { @if (locked()) { @if (composes()) {
       <div class="vc-composition vc-composition--readonly">
         @if (draft().references.length) {
         <section class="vc-composition-part" [attr.aria-label]="'valueConstraint.composition.references' | translate">
@@ -251,6 +238,7 @@
               <button
                 type="button"
                 class="vc-icon-btn"
+                data-vc-ref-remove="include"
                 [attr.aria-label]="'valueConstraint.composition.removeItem' | translate: { name: referenceName(ref) }"
                 [title]="'valueConstraint.composition.remove' | translate"
                 (click)="removeReference('include', $index)"
@@ -268,7 +256,12 @@
         >
           <div class="vc-intersection-header">
             <h3 class="vc-composition-heading">{{ 'valueConstraint.composition.allOf' | translate }}</h3>
-            <button type="button" class="vc-btn" (click)="removeIntersectionGroup('include', g)">
+            <button
+              type="button"
+              class="vc-btn"
+              data-vc-group-remove="include"
+              (click)="removeIntersectionGroup('include', g)"
+            >
               {{ 'valueConstraint.composition.removeGroupShort' | translate }}
             </button>
           </div>
@@ -287,6 +280,7 @@
               <button
                 type="button"
                 class="vc-icon-btn"
+                [attr.data-vc-operand-remove]="'include-' + g"
                 [attr.aria-label]="
                   'valueConstraint.composition.removeItem'
                     | translate
@@ -306,12 +300,15 @@
             }
           </ul>
           } @if (group.of.length < 2) {
-          <p class="ced-field-error">{{ 'valueConstraint.composition.errors.intersectionOperands' | translate }}</p>
+          <p class="ced-field-error" role="alert">
+            {{ 'valueConstraint.composition.errors.intersectionOperands' | translate }}
+          </p>
           }
           <div class="vc-composition-actions">
             <button
               type="button"
               class="vc-btn"
+              data-vc-action="choose-terms"
               (click)="openTermDialog({ scope: 'include', group: g }, $any($event.currentTarget))"
             >
               {{ 'valueConstraint.composition.chooseTerms' | translate }}
@@ -330,11 +327,17 @@
           <button
             type="button"
             class="vc-btn"
+            data-vc-action="add-ref-include"
             (click)="openReferenceDialog({ scope: 'include', group: null }, $any($event.currentTarget))"
           >
             {{ 'valueConstraint.composition.addReference' | translate }}
           </button>
-          <button type="button" class="vc-btn vc-btn--quiet" (click)="addIntersectionGroup($any($event.currentTarget))">
+          <button
+            type="button"
+            class="vc-btn vc-btn--quiet"
+            data-vc-action="add-group"
+            (click)="addIntersectionGroup($any($event.currentTarget))"
+          >
             {{ 'valueConstraint.composition.addGroup' | translate }}
           </button>
         </div>
@@ -360,6 +363,7 @@
               <button
                 type="button"
                 class="vc-icon-btn"
+                data-vc-ref-remove="exclude"
                 [attr.aria-label]="'valueConstraint.composition.removeItem' | translate: { name: referenceName(ref) }"
                 [title]="'valueConstraint.composition.remove' | translate"
                 (click)="removeReference('exclude', $index)"
@@ -374,6 +378,7 @@
                 <button
                   type="button"
                   class="vc-icon-btn"
+                  data-vc-group-remove="exclude"
                   [attr.aria-label]="'valueConstraint.composition.removeGroup' | translate: { number: $index + 1 }"
                   [title]="'valueConstraint.composition.remove' | translate"
                   (click)="removeIntersectionGroup('exclude', $index)"
@@ -401,6 +406,7 @@
             <button
               type="button"
               class="vc-btn"
+              data-vc-action="add-ref-exclude"
               (click)="openReferenceDialog({ scope: 'exclude', group: null }, $any($event.currentTarget))"
             >
               {{ 'valueConstraint.composition.exclude.addReference' | translate }}
@@ -503,6 +509,8 @@
                 [cevcdWholeNumber]="draft().minLength"
                 [attr.aria-invalid]="errorFor('minLength') ? 'true' : null"
                 [attr.aria-describedby]="errorFor('minLength') ? 'vc-minLength-error' : null"
+                (focus)="onSettingFocus('minLength')"
+                (blur)="onSettingBlur('minLength')"
                 (input)="onNumberInput('minLength', $any($event.target))"
               />
             </label>
@@ -523,6 +531,8 @@
                 [cevcdWholeNumber]="draft().maxLength"
                 [attr.aria-invalid]="errorFor('maxLength') ? 'true' : null"
                 [attr.aria-describedby]="errorFor('maxLength') ? 'vc-maxLength-error' : null"
+                (focus)="onSettingFocus('maxLength')"
+                (blur)="onSettingBlur('maxLength')"
                 (input)="onNumberInput('maxLength', $any($event.target))"
               />
             </label>
@@ -544,6 +554,8 @@
                 [placeholder]="'fieldSettings.text.regexPlaceholder' | translate"
                 [attr.aria-invalid]="errorFor('regex') ? 'true' : null"
                 [attr.aria-describedby]="errorFor('regex') ? 'vc-regex-error' : null"
+                (focus)="onSettingFocus('regex')"
+                (blur)="onSettingBlur('regex')"
                 (input)="onTextField('regex', $any($event.target).value)"
               ></textarea>
             </label>
@@ -586,6 +598,8 @@
                 [value]="draft().minValue"
                 [attr.aria-invalid]="errorFor('minValue') ? 'true' : null"
                 [attr.aria-describedby]="errorFor('minValue') ? 'vc-minValue-error' : null"
+                (focus)="onSettingFocus('minValue')"
+                (blur)="onSettingBlur('minValue')"
                 (input)="onTextField('minValue', $any($event.target).value)"
               />
             </label>
@@ -605,6 +619,8 @@
                 [value]="draft().maxValue"
                 [attr.aria-invalid]="errorFor('maxValue') ? 'true' : null"
                 [attr.aria-describedby]="errorFor('maxValue') ? 'vc-maxValue-error' : null"
+                (focus)="onSettingFocus('maxValue')"
+                (blur)="onSettingBlur('maxValue')"
                 (input)="onTextField('maxValue', $any($event.target).value)"
               />
             </label>
@@ -625,6 +641,8 @@
                 [cevcdWholeNumber]="draft().decimalPlaces"
                 [attr.aria-invalid]="errorFor('decimalPlaces') ? 'true' : null"
                 [attr.aria-describedby]="errorFor('decimalPlaces') ? 'vc-decimalPlaces-error' : null"
+                (focus)="onSettingFocus('decimalPlaces')"
+                (blur)="onSettingBlur('decimalPlaces')"
                 (input)="onNumberInput('decimalPlaces', $any($event.target))"
               />
             </label>
@@ -644,6 +662,8 @@
                 [placeholder]="'fieldSettings.numeric.unitPlaceholder' | translate"
                 [attr.aria-invalid]="errorFor('unit') ? 'true' : null"
                 [attr.aria-describedby]="errorFor('unit') ? 'vc-unit-error' : null"
+                (focus)="onSettingFocus('unit')"
+                (blur)="onSettingBlur('unit')"
                 (input)="onTextField('unit', $any($event.target).value)"
               />
             </label>
@@ -807,9 +827,17 @@
           <dt>{{ 'valueConstraint.metadata.datatype' | translate }}</dt>
           <dd>{{ 'valueConstraint.families.' + draft().family | translate }}</dd>
           <dt>{{ 'valueConstraint.metadata.createdOn' | translate }}</dt>
-          <dd>{{ draft().createdOn || ('valueConstraint.metadata.none' | translate) }}</dd>
+          <dd>
+            @if (draft().createdOn; as createdOn) {
+            <time [attr.datetime]="createdOn" [title]="createdOn">{{ formatTimestamp(createdOn) }}</time>
+            } @else { {{ 'valueConstraint.metadata.none' | translate }} }
+          </dd>
           <dt>{{ 'valueConstraint.metadata.lastUpdatedOn' | translate }}</dt>
-          <dd>{{ draft().lastUpdatedOn || ('valueConstraint.metadata.none' | translate) }}</dd>
+          <dd>
+            @if (draft().lastUpdatedOn; as lastUpdatedOn) {
+            <time [attr.datetime]="lastUpdatedOn" [title]="lastUpdatedOn">{{ formatTimestamp(lastUpdatedOn) }}</time>
+            } @else { {{ 'valueConstraint.metadata.none' | translate }} }
+          </dd>
           @if (locked()) {
           <dt>{{ 'valueConstraint.metadata.identifier' | translate }}</dt>
           <dd>{{ draft().schemaIdentifier || ('valueConstraint.metadata.none' | translate) }}</dd>
@@ -830,6 +858,8 @@
                 [value]="draft().schemaIdentifier"
                 [attr.aria-invalid]="errorFor('schemaIdentifier') ? 'true' : null"
                 [attr.aria-describedby]="errorFor('schemaIdentifier') ? 'vc-schemaIdentifier-error' : null"
+                (focus)="onSettingFocus('schemaIdentifier')"
+                (blur)="onSettingBlur('schemaIdentifier')"
                 (input)="onTextField('schemaIdentifier', $any($event.target).value)"
               />
             </label>
@@ -849,6 +879,8 @@
                 [placeholder]="'valueConstraint.metadata.languagePlaceholder' | translate"
                 [attr.aria-invalid]="errorFor('language') ? 'true' : null"
                 [attr.aria-describedby]="errorFor('language') ? 'vc-language-error' : null"
+                (focus)="onSettingFocus('language')"
+                (blur)="onSettingBlur('language')"
                 (input)="onTextField('language', $any($event.target).value)"
               />
             </label>
@@ -877,7 +909,7 @@
         </dl>
       </div>
       @if (diffTarget(); as target) {
-      <cevcd-version-diff [state]="versionDiff" [target]="target" />
+      <cevcd-version-diff [state]="versionDiff" [target]="target" [dirty]="isDirty" />
       } } }
     </div>
   </section>
@@ -910,10 +942,20 @@
     aria-labelledby="vc-reference-dialog-title"
     (cancel)="closeReferenceDialog()"
   >
-    <h3 id="vc-reference-dialog-title">
-      {{ (target.scope === 'exclude' && target.group === null ? 'valueConstraint.composition.dialog.excludeTitle' :
-      'valueConstraint.composition.dialog.referenceTitle') | translate }}
-    </h3>
+    <div class="vc-reference-dialog-heading">
+      <h3 id="vc-reference-dialog-title">
+        {{ (target.scope === 'exclude' && target.group === null ? 'valueConstraint.composition.dialog.excludeTitle' :
+        'valueConstraint.composition.dialog.referenceTitle') | translate }}
+      </h3>
+      <button
+        type="button"
+        class="vc-term-dialog-close"
+        [attr.aria-label]="'common.close' | translate"
+        (click)="closeReferenceDialog()"
+      >
+        <cetp-icon name="close" />
+      </button>
+    </div>
     @if (searchValueConstraints()) {
     <label class="vc-field-label" for="vc-reference-search"
       >{{ 'valueConstraint.composition.dialog.search' | translate }}</label
@@ -926,7 +968,7 @@
         spellcheck="false"
         [value]="referenceQuery()"
         [placeholder]="'valueConstraint.composition.dialog.searchPlaceholder' | translate"
-        (input)="referenceQuery.set($any($event.target).value)"
+        (input)="onReferenceQueryInput($any($event.target).value)"
         (keydown.enter)="runReferenceSearch(); $event.preventDefault()"
       />
       <button type="button" class="vc-btn" (click)="runReferenceSearch()">
@@ -964,8 +1006,22 @@
       </li>
       }
     </ul>
-    } } @else {
+    @if (referenceNextCursor()) {
+    <div class="vc-reference-more">
+      <button type="button" class="vc-btn" [disabled]="referenceLoadingMore()" (click)="runReferenceSearch(true)">
+        {{ (referenceLoadingMore() ? 'valueConstraint.composition.dialog.searching' :
+        'valueConstraint.composition.dialog.loadMore') | translate }}
+      </button>
+      @if (referenceLoadMoreFailed()) {
+      <span class="ced-field-error" role="alert"
+        >{{ 'valueConstraint.composition.dialog.loadMoreFailed' | translate }}</span
+      >
+      }
+    </div>
+    } } } @else {
     <p class="vc-muted">{{ 'valueConstraint.composition.dialog.manualHint' | translate }}</p>
+    @let versionError = referenceErrorKey() === 'valueConstraint.composition.errors.invalidVersion'; @let idError =
+    !!referenceErrorKey() && !versionError;
     <div class="vc-rule-grid vc-reference-manual">
       <label>
         {{ 'valueConstraint.composition.dialog.id' | translate }}
@@ -974,9 +1030,10 @@
           autocomplete="off"
           spellcheck="false"
           [value]="manualReferenceId()"
-          [attr.aria-invalid]="referenceErrorKey() ? 'true' : null"
-          [attr.aria-describedby]="referenceErrorKey() ? 'vc-reference-error' : null"
+          [attr.aria-invalid]="idError ? 'true' : null"
+          [attr.aria-describedby]="idError ? 'vc-reference-error' : null"
           (input)="manualReferenceId.set($any($event.target).value); referenceErrorKey.set(null)"
+          (keydown.enter)="addManualReference(); $event.preventDefault()"
         />
       </label>
       <label>
@@ -987,6 +1044,8 @@
           spellcheck="false"
           [value]="manualReferenceVersion()"
           [placeholder]="'valueConstraint.composition.dialog.versionPlaceholder' | translate"
+          [attr.aria-invalid]="versionError ? 'true' : null"
+          [attr.aria-describedby]="versionError ? 'vc-reference-error' : null"
           (input)="manualReferenceVersion.set($any($event.target).value); referenceErrorKey.set(null)"
           (keydown.enter)="addManualReference(); $event.preventDefault()"
         />
@@ -1012,12 +1071,24 @@
     class="vc-confirm-dialog vc-term-dialog"
     aria-labelledby="vc-term-dialog-title"
     (cancel)="onTermDialogCancel($event)"
+    (close)="onTermDialogClose($event)"
   >
-    <h3 id="vc-term-dialog-title">
-      {{ (target.group !== null ? 'valueConstraint.composition.dialog.groupTermsTitle' :
-      'valueConstraint.composition.dialog.excludeTermsTitle') | translate }}
-    </h3>
+    <div class="vc-term-dialog-heading">
+      <h3 id="vc-term-dialog-title">
+        {{ (target.group !== null ? 'valueConstraint.composition.dialog.groupTermsTitle' :
+        'valueConstraint.composition.dialog.excludeTermsTitle') | translate }}
+      </h3>
+      <button
+        type="button"
+        class="vc-term-dialog-close"
+        [attr.aria-label]="'common.close' | translate"
+        (click)="requestTermDialogClose()"
+      >
+        <cetp-icon name="close" />
+      </button>
+    </div>
     <cetp-term-picker
+      #termDialogPicker
       class="vc-term-picker"
       [language]="language"
       [terminologyBaseUrl]="terminologyBaseUrl()"
@@ -1026,8 +1097,17 @@
       [inactivePolicy]="false"
       [constraintSet]="termDialogSet()"
       (constraintsSelected)="onTermDialogSelected($event)"
+      (discardRequested)="requestTermDialogClose()"
       (cancelled)="closeTermDialog()"
     />
+    @if (discardingTerms()) {
+    <cevcd-discard-question
+      [message]="(target.group !== null ? 'valueConstraint.composition.dialog.discardGroupTerms' :
+        'valueConstraint.composition.dialog.discardExcludedTerms') | translate"
+      (kept)="discardingTerms.set(false)"
+      (discarded)="closeTermDialog()"
+    />
+    }
   </dialog>
   }
 </div>

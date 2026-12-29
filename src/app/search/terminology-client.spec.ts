@@ -203,7 +203,7 @@ it('still refuses an answer whose known kind is malformed', async () => {
           JSON.stringify({
             query: 'm',
             sources: [],
-            results: { class: { totalCount: 1, collection: [{ type: 'class', termIri: 'not an iri' }] } },
+            results: { class: { totalCount: 1, collection: [{ type: 'class', termIri: 'urn:m' }] } },
           }),
           { status: 200 },
         ),
@@ -520,7 +520,7 @@ it('refuses a property tree it cannot show, or one about another property', asyn
     { ...partTree, selected: { ...partTree.selected, property: { ...property, literals: [{ predicate: 'p' }] } } },
     { ...partTree, ancestors: [{ iri: 'urn:overlaps', label: 'overlaps' }] },
     { ...partTree, children: [{ ...partTree.children[0], label: null }] },
-    { ...partTree, children: [{ ...partTree.children[0], iri: 'not an iri' }] },
+    { ...partTree, children: [{ ...partTree.children[0], iri: 7 }] },
     { ...partTree, children: undefined },
     { ...partTree, currentOffset: -1 },
   ];
@@ -530,6 +530,10 @@ it('refuses a property tree it cannot show, or one about another property', asyn
   }
   recorder(() => partTree);
   expect(await outcome(configured().propertyHierarchy(partHit))).toEqual({ ...partTree, offset: 0 });
+  // A child whose address is no identifier is shown beside the others, and refused when picked.
+  const unnamed = { ...partTree, children: [{ ...partTree.children[0], iri: 'http://example.org/part of' }] };
+  recorder(() => unnamed);
+  expect(await outcome(configured().propertyHierarchy(partHit))).toEqual({ ...unnamed, offset: 0 });
 });
 
 it('refuses a property search whose page it cannot read, rather than showing part of it', async () => {

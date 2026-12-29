@@ -12,7 +12,7 @@ import {
   valueConstraintToJson,
   valueConstraintToYaml,
 } from './model/value-constraint-draft';
-import type { CevcdConfig, CevcdJsonObject } from '../cevcd-public-api';
+import type { CevcdConfig, CevcdJsonObject, CevcdValueConstraintSummary } from '../cevcd-public-api';
 import { cachedReferenceOutcome, clearReferenceIdentities } from './reference-identity';
 import type { BranchConstraint, ClassConstraint } from '../search/constraint-set';
 
@@ -219,11 +219,26 @@ describe('CedarEmbeddableValueConstraintDesignerElementComponent', () => {
     comp.newArtifact('boolean');
     comp.onNameChange('Flag');
     comp.addAnnotation();
-    comp.updateAnnotation(0, { name: 'rdfs:comment', kind: 'literal', value: 'Yes or no' });
+    comp.updateAnnotation(0, {
+      name: 'http://www.w3.org/2000/01/rdf-schema#comment',
+      kind: 'literal',
+      value: 'Yes or no',
+    });
+    comp.addAnnotation();
+    comp.updateAnnotation(1, { name: 'https://datacite.com/doi', kind: 'iri', value: 'https://doi.org/10.1234/abcd' });
     expect(comp.canSave).toBe(true);
     expect(comp.isDirty).toBe(true);
     expect(comp.draft().name).toBe('Flag');
-    expect(comp.draft().annotations).toHaveLength(1);
+    expect(comp.draft().annotations).toHaveLength(2);
+    const annotated = comp.currentArtifact!;
+    expect(annotated).toMatchObject({
+      '@context': { _annotations: '@nest' },
+      _annotations: {
+        'http://www.w3.org/2000/01/rdf-schema#comment': { '@value': 'Yes or no' },
+        'https://datacite.com/doi': { '@id': 'https://doi.org/10.1234/abcd' },
+      },
+    });
+    expect(comp.validateArtifact(annotated).canSave).toBe(true);
 
     const sourceYaml = valueConstraintToYaml({
       ...newValueConstraintDraft('text'),
@@ -778,7 +793,7 @@ describe('CedarEmbeddableValueConstraintDesignerElementComponent', () => {
       comp.referenceQuery.set(' tumour ');
       await comp.runReferenceSearch();
       fixture.detectChanges();
-      expect(queries).toEqual(['tumour']);
+      expect(queries).toEqual(['', 'tumour']);
       expect(comp.referenceResults().map((candidate) => candidate.unavailable)).toEqual([
         null,
         'notPublished',
@@ -1270,6 +1285,35 @@ describe('CedarEmbeddableValueConstraintDesignerElementComponent', () => {
         }
       });
 
+      it('states where an answer its own list defines comes from, and no BioPortal release', () => {
+        const iri = 'https://repo.metadatacenter.org/cadsr/value-domains/2015151/codes/Alive';
+        const cadsr: ClassConstraint = {
+          sourceType: 'ontology-term',
+          sourceId: iri,
+          label: 'ALIVE',
+          ontologyId: 'LOCAL',
+          source: 'LOCAL',
+          termType: 'Value',
+        };
+        const own: ClassConstraint = { ...cadsr, sourceId: 'https://example.org/values/other', label: 'Other' };
+        const fixture = createComponent();
+        excluding(fixture, [cadsr, own]);
+        const exclude = root(fixture).querySelector('details.vc-exclude')!;
+        expect(tableRows(exclude).map((row) => row.source)).toEqual(['caDSR', 'Defined in this list']);
+        expect(rows(fixture, 'details.vc-exclude').map((row) => row.details)).toEqual([
+          [
+            ['IRI', iri],
+            ['Source', 'caDSR'],
+          ],
+          [
+            ['IRI', own.sourceId],
+            ['Source', 'Defined in this list'],
+          ],
+        ]);
+        expect(removeNames(fixture)[0]).toContain('Source: caDSR');
+        expect(exclude.textContent).not.toMatch(/LOCAL|BioPortal|latest/);
+      });
+
       it('reads the facts from the term alone, keeping a legacy source name and inventing nothing', () => {
         // A legacy class stores its source as a display string.
         expect(
@@ -1463,11 +1507,54 @@ describe('CedarEmbeddableValueConstraintDesignerElementComponent', () => {
       const picker = dialog.querySelector('cetp-term-picker')!;
       picker.setAttribute('cetp-pending', '');
       expect(dialog.dispatchEvent(new Event('cancel', { cancelable: true }))).toBe(false);
+      fixture.detectChanges();
       expect(comp.termTarget()).toEqual({ scope: 'include', group: 0 });
+      expect(text(dialog.querySelector('[role=alertdialog] p'))).toBe(
+        'The terms you changed for the intersection group have not been applied.',
+      );
+      dialog.querySelector<HTMLElement>('[role=alertdialog] .keep')!.click();
+      fixture.detectChanges();
+      expect(dialog.querySelector('[role=alertdialog]')).toBeNull();
       picker.removeAttribute('cetp-pending');
       dialog.dispatchEvent(new Event('cancel', { cancelable: true }));
       expect(comp.termTarget()).toBeNull();
       expect(comp.draft().intersections).toEqual([]);
+    });
+
+    it('closes the term dialog from its close button, and asks first when terms have not been applied', () => {
+      const fixture = createComponent();
+      const comp = fixture.componentInstance;
+      savedDraft(fixture);
+      comp.openTermDialog({ scope: 'exclude', group: null });
+      comp.onTermDialogSelected({ constraints: [melanoma], actions: [] });
+      const dialog = () => root(fixture).querySelector('dialog.vc-term-dialog');
+      const press = (selector: string) => {
+        dialog()!.querySelector<HTMLElement>(selector)!.click();
+        fixture.detectChanges();
+      };
+
+      comp.openTermDialog({ scope: 'exclude', group: null });
+      fixture.detectChanges();
+      expect(dialog()!.querySelector('.vc-term-dialog-close')!.getAttribute('aria-label')).toBe('Close');
+      press('.vc-term-dialog-close');
+      expect(dialog()).toBeNull();
+
+      comp.openTermDialog({ scope: 'exclude', group: null });
+      fixture.detectChanges();
+      dialog()!.querySelector('cetp-term-picker')!.setAttribute('cetp-pending', '');
+      press('.vc-term-dialog-close');
+      expect(text(dialog()!.querySelector('[role=alertdialog] h4'))).toBe('Discard your changes?');
+      expect(text(dialog()!.querySelector('[role=alertdialog] p'))).toBe(
+        'The excluded terms you changed have not been applied.',
+      );
+      press('[role=alertdialog] .discard');
+      expect(dialog()).toBeNull();
+      expect(comp.draft().exclude.terms).toEqual([melanoma]);
+
+      // The question does not wait for the next dialog.
+      comp.openTermDialog({ scope: 'exclude', group: null });
+      fixture.detectChanges();
+      expect(dialog()!.querySelector('[role=alertdialog]')).toBeNull();
     });
 
     it('adds an intersection group, requires two operands, and removes operands and groups', () => {
@@ -1843,9 +1930,13 @@ describe('CedarEmbeddableValueConstraintDesignerElementComponent', () => {
       comp.newArtifact('boolean');
       comp.onNameChange('Flag');
       comp.addAnnotation();
-      comp.updateAnnotation(0, { name: 'rdfs:comment', value: 'Yes' });
+      comp.updateAnnotation(0, { name: 'http://www.w3.org/2000/01/rdf-schema#comment', value: 'Yes' });
       comp.addAnnotation();
-      comp.updateAnnotation(1, { name: 'rdfs:seeAlso', kind: 'iri', value: 'not an iri' });
+      comp.updateAnnotation(1, {
+        name: 'http://www.w3.org/2000/01/rdf-schema#seeAlso',
+        kind: 'iri',
+        value: 'not an iri',
+      });
       fixture.detectChanges();
       const shadow = shadowOf(fixture);
 
@@ -1868,6 +1959,87 @@ describe('CedarEmbeddableValueConstraintDesignerElementComponent', () => {
       const message = shadow.querySelector(`#${value.getAttribute('aria-describedby')}`);
       expect(words(message)).toBe('Annotation value must be a valid IRI.');
       expect(shadow.querySelector('#vc-annotation-0-value')!.hasAttribute('aria-invalid')).toBe(false);
+    });
+
+    it.each([
+      ['rdfs:comment', 'Annotation property must be an absolute IRI.', 'nameIri'],
+      ['ex:note', 'Annotation property must be an absolute IRI.', 'nameIri'],
+      ['note', 'Annotation property must be an absolute IRI.', 'nameIri'],
+      ['relative/path', 'Annotation property must be an absolute IRI.', 'nameIri'],
+      ['_:b0', 'Annotation property must be an absolute IRI.', 'nameIri'],
+      ['  ', 'Each annotation needs a name.', 'nameRequired'],
+    ])('refuses the annotation property %j at its input until it is an absolute IRI', async (name, message, code) => {
+      const fixture = createComponent();
+      const comp = fixture.componentInstance;
+      comp.newArtifact('boolean');
+      comp.onNameChange('Flag');
+      comp.selectTab('annotations');
+      comp.addAnnotation();
+      comp.updateAnnotation(0, { name: 'https://example.org/note', value: 'Yes' });
+      await settle(fixture);
+      const shadow = shadowOf(fixture);
+      const property = shadow.querySelector<HTMLInputElement>('#vc-annotation-0-name')!;
+      expect(property.hasAttribute('aria-invalid')).toBe(false);
+      expect(shadow.querySelector('#vc-annotation-0-name-error')).toBeNull();
+      expect(comp.canSave).toBe(true);
+
+      const type = (value: string) => {
+        property.value = value;
+        property.dispatchEvent(new Event('input'));
+        fixture.detectChanges();
+      };
+      type(name);
+      expect(comp.validationReport.issues).toEqual([
+        expect.objectContaining({
+          setting: 'annotation-0-name',
+          tab: 'annotations',
+          label: 'Annotation 1 property',
+          code,
+          message,
+        }),
+      ]);
+      expect(comp.canSave).toBe(false);
+      expect(comp.currentArtifact).toBeNull();
+      expect(property.getAttribute('aria-invalid')).toBe('true');
+      expect(property.getAttribute('aria-describedby')).toBe('vc-annotation-0-name-error');
+      expect(words(shadow.querySelector('#vc-annotation-0-name-error'))).toBe(message);
+      expect(shadow.querySelector('#vc-annotation-0-value')!.hasAttribute('aria-invalid')).toBe(false);
+
+      comp.selectTab('version');
+      fixture.detectChanges();
+      shadow.querySelector<HTMLButtonElement>('details.validation-summary li button')!.click();
+      await settle(fixture);
+      expect(comp.activeTab()).toBe('annotations');
+      expect(focused(fixture)).toBe(shadow.querySelector('#vc-annotation-0-name'));
+
+      comp.updateAnnotation(0, { name: 'https://example.org/note' });
+      fixture.detectChanges();
+      expect(comp.validationReport.issues).toEqual([]);
+      expect(comp.canSave).toBe(true);
+      expect(shadow.querySelector('#vc-annotation-0-name-error')).toBeNull();
+    });
+
+    it('asks for an absolute property IRI in both languages, in the row it has always had', () => {
+      const fixture = createComponent();
+      const comp = fixture.componentInstance;
+      comp.newArtifact('boolean');
+      comp.addAnnotation();
+      comp.updateAnnotation(0, { name: 'note', value: 'Yes' });
+      comp.selectTab('annotations');
+      const shadow = shadowOf(fixture);
+      for (const [language, label, error] of [
+        ['en', 'Property IRI', 'Annotation property must be an absolute IRI.'],
+        ['hu', 'Tulajdonság IRI', 'Az annotáció tulajdonságának abszolút IRI-nek kell lennie.'],
+      ] as const) {
+        comp.language = language;
+        fixture.detectChanges();
+        const row = shadow.querySelector('.vc-annotation-row')!;
+        expect([...row.children].map((control) => control.tagName)).toEqual(['INPUT', 'SELECT', 'INPUT', 'BUTTON']);
+        const property = row.querySelector('input')!;
+        expect(property.getAttribute('aria-label')).toBe(label);
+        expect(property.placeholder).toBe('https://example.org/property');
+        expect(words(shadow.querySelector('#vc-annotation-0-name-error'))).toBe(error);
+      }
     });
 
     it('states rule problems at their control in the active language, never as the model exception', () => {
@@ -1943,6 +2115,12 @@ describe('CedarEmbeddableValueConstraintDesignerElementComponent', () => {
       await settle(fixture);
       expect(comp.activeTab()).toBe('annotations');
       expect(focused(fixture)).toBe(shadow.querySelector('#vc-annotation-0-value'));
+
+      comp.selectTab('rules');
+      expect(comp.revealValidationFinding('/@context/_annotations')).toBe(true);
+      await settle(fixture);
+      expect(comp.activeTab()).toBe('annotations');
+      expect(focused(fixture)).toBe(shadow.querySelector('#vc-annotation-0-name'));
 
       expect(comp.revealValidationFinding('/_valueConstraints/minValue')).toBe(true);
       await settle(fixture);
@@ -2346,6 +2524,7 @@ describe('CedarEmbeddableValueConstraintDesignerElementComponent', () => {
           lang: 'en',
           valueConstraints: expect.objectContaining({ includeInactive: true }),
         }),
+        expect.any(AbortSignal),
       );
       expect(text(root(fixture).querySelector('.vc-preview-status'))).toBe('Showing 1–2 of 2 matching terms');
     });
@@ -2884,6 +3063,222 @@ describe('CedarEmbeddableValueConstraintDesignerElementComponent', () => {
           ],
         }));
         expect(() => fixture.detectChanges()).not.toThrow();
+      });
+
+      it('keeps preview fresh after saving unchanged rules at the same version', async () => {
+        const expand = vi.fn(async () => ({
+          status: 'complete',
+          total: 1,
+          members: [{ iri: 'urn:a', display: 'A' }],
+        }));
+        const fixture = createComponent();
+        const comp = fixture.componentInstance;
+        comp.config = { expandValueConstraint: expand } as never;
+        comp.newArtifact('iri');
+        comp.onNameChange('Unsaved coded');
+        comp.onControlledTermsSelected({
+          constraints: [
+            {
+              sourceType: 'ontology',
+              ontologyId: 'DOID',
+              ontologyName: 'Human Disease Ontology',
+              sourceSystem: 'bioportal',
+            },
+          ],
+          actions: [],
+        });
+        fixture.detectChanges();
+
+        await comp.preview.load(0);
+        expect(comp.preview.stale()).toBe(false);
+
+        const savedDoc = {
+          ...valueConstraintToJson(comp.draft()),
+          '@id': SELF,
+        } as CevcdJsonObject;
+        comp.loadArtifact(savedDoc, { preserveView: true });
+        fixture.detectChanges();
+        expect(comp.preview.stale()).toBe(false);
+      });
+
+      it('tracks unsavedChanges from coded rules alone, ignores 0-term new groups, preserves reference order, and pages reference search', async () => {
+        const fixture = createComponent();
+        const comp = fixture.componentInstance;
+        const refA = 'https://repo.metadatacenter.org/value-constraints/88888888-8888-4888-8888-888888888888';
+        const refB = 'https://repo.metadatacenter.org/value-constraints/99999999-9999-4999-8999-999999999999';
+        const pages = new Map<
+          string | undefined,
+          { results: CevcdValueConstraintSummary[]; nextCursor: string | null }
+        >([
+          [
+            undefined,
+            {
+              results: [{ id: refA, version: '1.0.0', name: 'Tumours', status: 'bibo:published', datatype: 'iri' }],
+              nextCursor: 'page-2',
+            },
+          ],
+          [
+            'page-2',
+            {
+              results: [{ id: refB, version: '2.0.0', name: 'Benign', status: 'bibo:published', datatype: 'iri' }],
+              nextCursor: null,
+            },
+          ],
+        ]);
+        comp.config = {
+          expandValueConstraint: vi.fn(async () => ({ status: 'complete', total: 1, members: [] })),
+          searchValueConstraints: vi.fn(
+            async (_q, opts) => pages.get(opts?.cursor) ?? { results: [], nextCursor: null },
+          ),
+        } as never;
+        savedDraft(fixture);
+        fixture.detectChanges();
+
+        comp.onDescriptionChange('Updated description only');
+        fixture.detectChanges();
+        const source = comp.previewSource();
+        expect(source && 'query' in source ? source.query.unsavedChanges : null).toBe(false);
+
+        comp.addIntersectionGroup();
+        comp.onTermDialogSelected({ constraints: [], actions: [] });
+        expect(comp.draft().intersections).toHaveLength(0);
+
+        const t1 = {
+          sourceType: 'ontology-term' as const,
+          sourceId: 'http://purl.obolibrary.org/obo/DOID_1',
+          sourceName: 'A',
+          ontologyId: 'DOID',
+          sourceSystem: 'bioportal',
+        };
+        const t2 = {
+          sourceType: 'ontology-term' as const,
+          sourceId: 'http://purl.obolibrary.org/obo/DOID_2',
+          sourceName: 'B',
+          ontologyId: 'DOID',
+          sourceSystem: 'bioportal',
+        };
+        comp.draft.update((d) => ({
+          ...d,
+          intersections: [
+            {
+              of: [
+                { kind: 'reference', reference: { id: refA, version: '1.0.0' } },
+                { kind: 'term', term: t1 },
+              ],
+            },
+          ],
+        }));
+        comp.openTermDialog({ scope: 'include', group: 0 });
+        comp.onTermDialogSelected({ constraints: [t1, t2], actions: [] });
+        expect(comp.draft().intersections[0]?.of.map((o) => o.kind)).toEqual(['reference', 'term', 'term']);
+
+        comp.openReferenceDialog({ scope: 'include', group: null });
+        await vi.waitFor(() => expect(comp.referenceResults()).toHaveLength(1));
+        expect(comp.referenceNextCursor()).toBe('page-2');
+        await comp.runReferenceSearch(true);
+        expect(comp.referenceResults().map((c) => c.summary.id)).toEqual([refA, refB]);
+        expect(comp.referenceNextCursor()).toBeNull();
+        comp.closeReferenceDialog();
+      });
+
+      it('surfaces emptyControlledTerms once a new controlled-term draft becomes dirty', () => {
+        const fixture = createComponent();
+        const comp = fixture.componentInstance;
+        comp.newArtifact('iri');
+        fixture.detectChanges();
+        expect(comp.shownErrors()).toEqual([]);
+
+        comp.onNameChange('Named but empty');
+        fixture.detectChanges();
+        expect(comp.shownErrors()).toEqual([expect.objectContaining({ code: 'emptyControlledTerms' })]);
+        expect(comp.controlledTermsError()).toContain('controlled-term source');
+      });
+
+      it('defers inline cross-field errors briefly while typing and reveals them after a pause or blur', async () => {
+        vi.useFakeTimers();
+        try {
+          const fixture = createComponent();
+          const comp = fixture.componentInstance;
+          comp.newArtifact('text');
+          comp.onNameChange('Code');
+          comp.onNumberInput('minLength', '10');
+          comp.onSettingFocus('maxLength');
+          comp.onNumberInput('maxLength', '5');
+          fixture.detectChanges();
+
+          expect(comp.validationReport.valid).toBe(false);
+          expect(comp.errorFor('maxLength')).toBeNull();
+
+          await vi.advanceTimersByTimeAsync(450);
+          fixture.detectChanges();
+          expect(comp.errorFor('maxLength')).toContain('maximum length');
+
+          comp.onNumberInput('maxLength', '2');
+          fixture.detectChanges();
+          expect(comp.errorFor('maxLength')).toBeNull();
+          comp.onSettingBlur('maxLength');
+          fixture.detectChanges();
+          expect(comp.errorFor('maxLength')).toContain('maximum length');
+        } finally {
+          vi.useRealTimers();
+        }
+      });
+
+      it('debounces live reference search on input and cancels pending timers on manual search', async () => {
+        vi.useFakeTimers();
+        try {
+          const queries: string[] = [];
+          const fixture = createComponent();
+          const comp = fixture.componentInstance;
+          comp.config = {
+            searchValueConstraints: (q) => {
+              queries.push(q);
+              return Promise.resolve([]);
+            },
+          };
+          savedDraft(fixture);
+          comp.openReferenceDialog({ scope: 'include', group: null });
+          expect(queries).toEqual(['']);
+          comp.onReferenceQueryInput('mammal');
+          expect(queries).toEqual(['']);
+          await vi.advanceTimersByTimeAsync(200);
+          expect(queries).toEqual(['', 'mammal']);
+
+          comp.onReferenceQueryInput('disease');
+          await comp.runReferenceSearch();
+          await vi.advanceTimersByTimeAsync(300);
+          expect(queries).toEqual(['', 'mammal', 'disease']);
+        } finally {
+          vi.useRealTimers();
+        }
+      });
+
+      it('renders draft version as static text and formats metadata timestamps with exact ISO title', () => {
+        const fixture = createComponent();
+        const comp = fixture.componentInstance;
+        const iso = '2026-12-27T17:20:00-08:00';
+        comp.loadArtifact({
+          ...valueConstraintToJson({
+            ...newValueConstraintDraft('text'),
+            name: 'With dates',
+            createdOn: iso,
+            lastUpdatedOn: iso,
+          }),
+          '@id': SELF,
+        } as CevcdJsonObject);
+        fixture.detectChanges();
+
+        const shadow = root(fixture);
+        expect(shadow.querySelector('#vc-version-input')).toBeNull();
+        expect(text(shadow.querySelector('.vc-version-text'))).toBe('0.0.1');
+
+        comp.selectTab('metadata');
+        fixture.detectChanges();
+        const times = shadow.querySelectorAll('time');
+        expect(times).toHaveLength(2);
+        expect(times[0]!.getAttribute('datetime')).toBe(iso);
+        expect(times[0]!.getAttribute('title')).toBe(iso);
+        expect(times[0]!.textContent?.trim()).not.toBe(iso);
       });
     });
   });

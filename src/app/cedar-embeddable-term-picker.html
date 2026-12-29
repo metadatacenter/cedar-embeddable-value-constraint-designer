@@ -24,7 +24,9 @@
   [errorRow]="draftErrorRow()"
   [obsoleteTerms]="obsoleteTerms()"
   [ontologyExclusions]="ontologyExclusions()"
-  [inactivePolicy]="inactivePolicy()"
+  [inactivePolicy]="inactivePolicy() && about() === 'constraints'"
+  [about]="about()"
+  [single]="maximumTerms() === 1"
   errorId="cetp-draft-error"
   (removed)="removeConstraint($event)"
   (actionRemoved)="removeAction($event)"
@@ -42,8 +44,8 @@
 }
 <cetp-font-registrar />
 
-<ng-template #stepper let-acronym let-system="system">
-  @if (isUnversioned(system)) {
+<ng-template #stepper let-acronym let-system="system" let-rowKey="rowKey">
+  @let historyKey = rowKey ?? acronym; @if (isUnversioned(system)) {
   <span class="version" [title]="'common.currentTerms' | translate">{{ 'common.unversioned' | translate }}</span>
   <span class="of"></span>
   } @else {
@@ -67,15 +69,15 @@
   <button
     type="button"
     class="of"
-    [attr.aria-expanded]="historyFor() === acronym"
+    [attr.aria-expanded]="isHistoryOpen(historyKey)"
     aria-description=""
     [title]="step.showAllReleasesTitle"
-    (click)="openHistory(acronym); $event.stopPropagation()"
+    (click)="openHistory(acronym, historyKey, system); $event.stopPropagation()"
   >
     {{ step.ofText }}
     <span class="sr-only">{{ step.releasesOfText }}</span
     ><span class="caret"
-      ><cetp-icon size="small" [name]="historyFor() === acronym ? 'chevron-up' : 'chevron-down'"
+      ><cetp-icon size="small" [name]="isHistoryOpen(historyKey) ? 'chevron-up' : 'chevron-down'"
     /></span>
   </button>
   } @else {
@@ -113,35 +115,39 @@
           -->
           @let focus = treeFocus(hit); @if (hierarchyOf(focus)) {
           <!--
-            The tree is one list, and its depth is drawn as an indent. Each entry also states its
-            level and its place among its siblings, so the shape can be heard as well as seen. It
-            stays a list. A tree role would replace its Tab stops with arrow keys.
+            A tree in the sense of the role: one Tab stop, whose arrow keys reach every term. The
+            depth is drawn as an indent, and each term states its level and its place among its
+            siblings, so the shape can be heard as well as seen.
           -->
+          @let rows = treeRows(focus); @let stop = treeStopOf(rows);
           <ol
             class="tree"
+            role="tree"
             [attr.aria-label]="localizer.t('detail.hierarchy')"
             (cetpNearEnd)="onTreeScroll($event, focus)"
           >
-            @for (row of treeRows(focus); track row.key) {
+            @for (row of rows; track row.key) {
             <li
               class="node"
+              role="none"
               [class.self]="row.self"
               [class.spine]="row.onSpine"
               [class.picked]="isPicked(row)"
               [style.--_cetp-tree-depth]="row.depth"
-              [attr.aria-level]="row.depth + 1"
-              [attr.aria-posinset]="row.position"
-              [attr.aria-setsize]="row.setSize"
             >
-              @if (row.hasChildren) { @let twistLabel = localizer.t(row.open ? 'tree.collapse' : 'tree.expand', { label:
-              row.label });
+              <!--
+                The twist is for a pointer. The keys open and close a term from the term itself, and
+                it says which it is, so the twist would only be heard twice.
+              -->
+              @if (row.hasChildren) {
               <button
                 type="button"
                 class="twist"
-                [attr.aria-expanded]="row.open"
-                [attr.aria-label]="twistLabel"
-                [title]="twistLabel"
-                (click)="toggleNode(row.acronym, row.iri)"
+                tabindex="-1"
+                aria-hidden="true"
+                [title]="localizer.t(row.open ? 'tree.collapse' : 'tree.expand', { label: row.label })"
+                (mousedown)="$event.preventDefault()"
+                (click)="toggleNode(row.acronym, row.iri); term.focus({ preventScroll: true })"
               >
                 <cetp-icon size="small" [name]="row.open ? 'chevron-down' : 'chevron-right'" />
               </button>
@@ -149,15 +155,29 @@
               <span class="twist"></span>
               }
               <!--
-                    A click selects the term, which the bar then states; opening a node is the
-                    twist's job. Selecting inside the tree leaves the panel where it is: the tree is
-                    where the term was found, and closing it would take the context with it.
+                    A click selects the term; opening a node is the twist's job. Selecting inside the
+                    tree leaves the panel where it is: the tree is where the term was found, and
+                    closing it would take the context with it.
                   -->
               <button
+                #term
                 type="button"
                 class="term"
-                [attr.aria-current]="isPicked(row) ? 'true' : null"
+                role="treeitem"
+                [attr.tabindex]="row.key === stop ? 0 : -1"
+                [attr.aria-level]="row.depth + 1"
+                [attr.aria-posinset]="row.position"
+                [attr.aria-setsize]="row.setSize"
+                [attr.aria-expanded]="row.hasChildren ? row.open : null"
+                [attr.aria-selected]="isPicked(row)"
+                [attr.aria-description]="
+                  row.open && row.total > row.shown
+                    ? localizer.t('tree.shownOf', { shown: row.shown, total: row.total })
+                    : null
+                "
                 [title]="localizer.t('tree.useHint', { iri: row.iri })"
+                (focus)="treeStop.set(row.key)"
+                (keydown)="treeKey($event, row)"
                 (click)="pickNode(hit, row)"
                 (dblclick)="chooseNode(hit, row)"
               >
@@ -199,18 +219,51 @@
           <span class="meta inline">{{ 'common.reading' | translate }}</span>
           }
         </div>
-        @if (tableMode()) {
-        <button
-          type="button"
-          class="use"
-          [disabled]="staleAnswer() || !!selectionBlocked()"
-          (click)="choose(picked() || hit)"
-        >
-          {{ 'common.select' | translate }}
-        </button>
-        }
+        @let subject = picked() || hit;
+        <div class="offers">
+          @for (kind of offeredKinds(subject); track kind) {
+          <button
+            type="button"
+            class="use"
+            [class.other]="!$first"
+            [title]="offerTitle(kind, subject)"
+            aria-description=""
+            [disabled]="staleAnswer() || !!selectionBlocked()"
+            (click)="choose(asKind(kind, subject))"
+          >
+            {{ offerLabel(kind) | translate }}
+          </button>
+          } @if (addedLabelFor(subject); as added) {
+          <span class="meta inline" role="status">{{ added }}</span>
+          }
+        </div>
       </dd>
-      } @if (hit.matchedLabels?.length) {
+      @if (!tableMode()) {
+      <!--
+        A picker choosing one term answers with it at once, so what identifies the term and what it
+        means are said here. The table says both in a chosen row's details.
+      -->
+      <dt>{{ 'table.identifier' | translate }}</dt>
+      <dd class="iri">{{ termIriOf(subject) }}</dd>
+      @if (definitionOf(subject); as definition) {
+      <dt>{{ 'table.definition' | translate }}</dt>
+      <dd>{{ definition }}</dd>
+      } @if (supersededRelease(subject); as release) {
+      <dt>{{ 'history.release' | translate }}</dt>
+      <dd>
+        {{ release }}
+        <span class="stale" [title]="'selection.supersededTitle' | translate"
+          >{{ 'selection.superseded' | translate }}</span
+        >
+      </dd>
+      } @if (isUnversioned(subject.sourceSystem)) {
+      <dt>{{ 'history.release' | translate }}</dt>
+      <dd>
+        <strong>{{ 'common.unversioned' | translate }}</strong>
+        {{ 'common.currentTerms' | translate }} {{ (subject.sourceAcronym === 'GAZ' ? 'common.gazCoverage' :
+        'common.hhearCoverage') | translate }}
+      </dd>
+      } } } @if (hit.matchedLabels?.length) {
       <dt>{{ 'detail.matched' | translate }}</dt>
       <dd>
         <!--
@@ -244,15 +297,20 @@
       </dd>
       }
     </dl>
-    @if (!tableMode() || (hit.type !== 'class' && hit.type !== 'branch')) {
-    <button
-      type="button"
-      class="use"
-      [disabled]="staleAnswer() || !!selectionBlocked()"
-      (click)="choose(picked() || hit)"
-    >
-      {{ (tableMode() ? 'common.select' : 'detail.useThisTerm') | translate }}
-    </button>
+    @if (hit.type !== 'class' && hit.type !== 'branch') { @let detailSubject = picked() || hit;
+    <div class="detail-action">
+      <button
+        type="button"
+        class="use"
+        [disabled]="staleAnswer() || !!selectionBlocked()"
+        (click)="choose(detailSubject)"
+      >
+        {{ 'common.select' | translate }}
+      </button>
+      @if (addedLabelFor(detailSubject); as added) {
+      <span class="meta inline" role="status">{{ added }}</span>
+      }
+    </div>
     }
   </div>
 </ng-template>
@@ -265,12 +323,12 @@
       and the effective date is what identifies a release to a person, so the panel shows both.
     -->
   <div class="history">
-    @let releases = historyOf(acronym); @if (releases.length) {
+    @let releases = historyOf(acronym, hit.sourceSystem); @if (releases.length) {
     <!--
           The heading stays put while the list moves under it, which is what says the list moves.
           It also names the hash column: a bare row of hex beside a date explains nothing.
         -->
-    @let provider = authorityOf(hit) || sourceSystemLabel(hit.sourceSystem);
+    @let provider = historySourceLabel(hit);
     <p class="releases-count">{{ localizer.plural('history.count', releases.length) }}</p>
     <p class="releases-head">
       <span class="declared">{{ 'history.release' | translate }}</span>
@@ -306,7 +364,8 @@
       </li>
       }
     </ol>
-    } @if (historyOf(acronym).length === 0) { @if (historyNoteOf(acronym); as note) {
+    } @if (historyOf(acronym, hit.sourceSystem).length === 0) { @if (historyNoteOf(acronym, hit.sourceSystem); as note)
+    {
     <p class="empty">@for (part of note; track $index) {<span [attr.lang]="part.lang">{{ part.text }}</span>}</p>
     } @else {
     <p class="empty">{{ 'history.reading' | translate }}</p>
@@ -339,9 +398,10 @@
             <span class="opener" [class.open]="markedKey() === row.key" aria-hidden="true"
               ><cetp-icon size="small" name="chevron-right"
             /></span>
-            <span class="who" [title]="row.hit.sourceAcronym">{{ row.hit.sourceAcronym }}</span>
+            <span class="who" [title]="row.who">{{ row.who }}</span>
+            @if (row.sourceName) {
             <span class="dim name" [title]="row.sourceName">· {{ row.sourceName }}</span>
-            @if (row.authority) {
+            } @if (row.authority) {
             <span class="meta inline dim from">· {{ row.authority }}</span>
             } @if (row.hit.imported) {
             <span class="meta inline dim">· {{ 'results.imported' | translate }}</span>
@@ -362,10 +422,10 @@
           <span class="meta inline" [title]="row.descendantsText">{{ row.descendantsText }}</span>
           }
           <ng-container
-            *ngTemplateOutlet="stepper; context: { $implicit: row.hit.sourceAcronym, system: row.hit.sourceSystem }"
+            *ngTemplateOutlet="stepper; context: { $implicit: row.hit.sourceAcronym, system: row.hit.sourceSystem, rowKey: row.key }"
           />
         </div>
-        @if (historyFor() === row.hit.sourceAcronym) {
+        @if (isHistoryOpen(row.key)) {
         <ng-container *ngTemplateOutlet="history; context: { $implicit: row.hit }" />
         } @if (markedKey() === row.key) {
         <ng-container *ngTemplateOutlet="detail; context: { $implicit: row.hit }" />
@@ -377,17 +437,16 @@
 </ng-template>
 
 @if (!readOnly()) {
-<section class="picker" [class.set-mode]="tableMode()" [attr.lang]="language()">
+<section class="picker" [attr.lang]="language()">
   <header class="bar">
     <!--
       The bar's two captions are drawn as section headings, and each is exposed as one. The
       search's caption is also the label of its field.
     -->
     <label class="search">
-      <span class="label" role="heading" aria-level="2"
-        >{{ (tableMode() ? 'bar.findConstraints' : 'bar.findTerms') | translate }}</span
-      >
+      <span class="label" role="heading" aria-level="2">{{ searchCaption() | translate }}</span>
       <input
+        #searchBox
         spellcheck="false"
         autocomplete="off"
         autocorrect="off"
@@ -397,128 +456,15 @@
         [placeholder]="(tableMode() ? 'bar.placeholderConstraints' : selectionMode() === 'term' ? 'bar.placeholderDefaultTerm' : 'bar.placeholderTerms') | translate"
         [value]="text()"
         (input)="onInput($event)"
+        (keydown.enter)="askAgain($event)"
       />
     </label>
-    @if (tableMode()) {
     <ng-container [ngTemplateOutlet]="narrowingRow" />
-    } @else {
-    <div class="chosen" [class.awaiting]="!selection()">
-      @if (selection(); as chosen) {
-      <!--
-          Named down to the kind. A constraint on one term and a constraint on everything under it
-          are different constraints, and the heading is where an author can see which they made
-          without re-reading the phrasing. It also retires the "Everything under" / "Every term in"
-          prefixes the phrase used to carry, which said the same thing twice.
-        -->
-      <!--
-          The heading names the selection and nothing else. Committing it is the row's own button,
-          beside the tree the term was picked in: two buttons reading "Select" a few lines apart
-          say the same thing twice, and the one up here is the further of the two from the term.
-        -->
-      <div class="selection-heading">
-        <span class="label" role="heading" aria-level="2">{{ 'selection.details.' + chosen.noun | translate }}</span>
-      </div>
-      <p class="phrase">
-        <strong [title]="chosen.what">{{ elide(chosen.what, 72, 20) }}</strong>
-      </p>
-      <!--
-          Said before the author tries to commit it, not after. A pinned constraint names a term, a
-          source and a release together, and a release that does not hold the term resolves to
-          nothing for whoever reads the template later — so the selection stays on screen, keeps its
-          release, and cannot be recorded until one of the two changes.
-        -->
-      @if (selectionBlocked(); as blocked) {
-      <p class="blocked" role="status" [attr.lang]="messageLanguage(blocked)">{{ localizer.say(blocked) }}</p>
-      }
-      <!--
-          The source and the release, under the term rather than beside it. Together they are the
-          constraint, and a term long enough to need eliding was pushing them off the line.
-
-          "latest" rather than the release latest currently resolves to: an unpinned constraint
-          records no version at all and freeze-on-publish resolves it at publish time, so naming
-          today's release would describe something the template will not say. A pinned one records
-          all three of declared version, effective date and content hash, so all three are here —
-          less whichever of the three the store never had, which is why a release that declares no
-          version does not print its date twice.
-        -->
-      <p class="about" [title]="sourceLine(chosen.source)">
-        <span class="who">{{ sourceLine(chosen.source) }}</span>
-      </p>
-      @if (isUnversioned(chosen.source.sourceSystem)) {
-      <p role="status">
-        {{ 'common.currentTerms' | translate }} {{ (chosen.source.sourceAcronym === 'GAZ' ? 'common.gazCoverage' :
-        'common.hhearCoverage') | translate }}
-      </p>
-      }
-      <p class="selection-release">
-        @if (authorityOf(chosen.source); as from) { <span class="release-part meta inline dim from">{{ from }}</span> }
-        @if (isUnversioned(chosen.source.sourceSystem)) {
-        <strong>{{ 'common.unversioned' | translate }}</strong>
-        } @else if (chosen.pinned) { @if (chosen.version) {
-        <span class="release-part meta inline">{{ chosen.version }}</span> } @if (chosen.effectiveDate &&
-        chosen.effectiveDate !== chosen.version) {
-        <span class="release-part meta inline">{{ chosen.effectiveDate }}</span> } @if (!chosen.version &&
-        !chosen.effectiveDate) { <em class="release-part meta inline">{{ 'common.pinned' | translate }}</em> } @if
-        (chosen.id) {
-        <span class="release-part meta inline"
-          ><code class="hash" [title]="chosen.id">{{ shortHash(chosen.id) }}</code></span
-        >
-        } @if (chosen.superseded) {
-        <span class="release-part meta inline stale" [title]="'selection.supersededTitle' | translate"
-          >{{ 'selection.superseded' | translate }}</span
-        >
-        } } @else {
-        <em class="release-part meta inline">{{ 'common.latest' | translate }}</em>
-        @if (sourceOf(chosen.source)?.version?.id; as hash) {
-        <span class="release-part meta inline"><code class="hash" [title]="hash">{{ shortHash(hash) }}</code></span> } }
-        @if (chosen.descendants) {
-        <span class="release-part meta inline">{{ localizer.plural('counts.descendants', chosen.descendants) }}</span>
-        }
-      </p>
-      <!--
-          What addresses the term, under the release that holds it. The label is what an author
-          recognises and this is what the field will hold, and two terms of one name are told apart by
-          nothing else. The namespace gives way to the ellipsis, never the local name.
-        -->
-      <p class="iri" [title]="chosen.iri ?? ''">
-        <code class="ns">{{ namespaceOf(chosen.iri ?? '') }}</code
-        ><code class="local">{{ localNameOf(chosen.iri ?? '') }}</code>
-      </p>
-      <!--
-          What the source says the term means, last in the summary and often nothing at all: half the
-          corpus asserts no definition, and a blank line reads as the end of the bar rather than as a
-          gap in the middle of it. One line, with the whole of it on hover.
-        -->
-      <p class="meaning" [title]="chosen.definition ?? ''">{{ chosen.definition }}</p>
-      } @else {
-      <span class="label">&nbsp;</span>
-      <p class="phrase">&nbsp;</p>
-      <p class="about">&nbsp;</p>
-      <p class="selection-release">&nbsp;</p>
-      <p class="iri">&nbsp;</p>
-      <p class="meaning">&nbsp;</p>
-      }
-    </div>
-    <!--
-      Dismissal, not an answer. It emits `cancelled` and nothing else, so a host that closes on it
-      closes with the field's constraints as they were. The label is the glyph, so it carries the
-      words for anyone who cannot see it.
-    -->
-    <button
-      type="button"
-      class="dismiss"
-      [title]="'bar.close' | translate"
-      [attr.aria-label]="'bar.close' | translate"
-      (click)="onCancel()"
-    >
-      <cetp-icon name="close" />
-    </button>
-    }
   </header>
 
-  @if (tableMode()) { @if (selectionBlocked(); as blocked) {
+  @if (selectionBlocked(); as blocked) {
   <p class="blocked" role="status" [attr.lang]="messageLanguage(blocked)">{{ localizer.say(blocked) }}</p>
-  } }
+  }
 
   <ng-template #narrowingRow>
     @if (fieldScope(); as scope) {
@@ -534,8 +480,8 @@
       <span class="chip within" [title]="constraintUri(constraint)"
         ><span class="kind">{{ constraintKind(constraint) | translate }}</span> {{ constraintLabel(constraint) }}
         <span class="source"
-          >· {{ constraintAcronym(constraint) }}@if (isUnversioned(constraint.sourceSystem)) { · {{ 'common.unversioned'
-          | translate }} } @else if (constraint.version; as version) { · {{ version.declaredVersion ??
+          >· {{ scopeSource(constraint) }}@if (isUnversioned(constraint.sourceSystem)) { · {{ 'common.unversioned' |
+          translate }} } @else if (constraint.version; as version) { · {{ version.declaredVersion ??
           shortHash(version.id) }} }</span
         ></span
       >
@@ -698,13 +644,15 @@
         } @else if (findingNames()) {
         <p class="empty">{{ 'narrowing.looking' | translate }}</p>
         } @else if (nameLookupError(); as failure) {
-        <p class="empty">{{ localizer.say(failure) }}</p>
+        <p class="empty" role="alert" [attr.lang]="messageLanguage(failure)">{{ localizer.say(failure) }}</p>
         } @else {
         <p class="empty">{{ 'narrowing.noneByThatName' | translate }}</p>
         } } @else if (candidates().length > 0) {
         <p class="empty">{{ 'narrowing.noneByThatName' | translate }}</p>
         } @else if (loadingCandidates()) {
         <p class="empty">{{ 'narrowing.looking' | translate }}</p>
+        } @else if (candidatesError(); as failure) {
+        <p class="empty" role="alert" [attr.lang]="messageLanguage(failure)">{{ localizer.say(failure) }}</p>
         } @else if (rankedForText()) {
         <p class="empty">{{ 'narrowing.noneHoldsMatch' | translate }}</p>
         } } @for (row of reservedRows(); track row) {
@@ -720,9 +668,6 @@
     </section>
     } }
   </ng-template>
-  @if (!tableMode()) {
-  <ng-container [ngTemplateOutlet]="narrowingRow" />
-  }
   <!--
     The ARIA tabs pattern with manual activation. The shown tab is the only Tab stop, the arrow keys
     and Home and End move focus along the strip, and Enter or Space shows the focused tab. Showing a
@@ -773,9 +718,14 @@
     The server's sentences and reasons are marked as English, so a picker in another language does
     not read them as its own.
   -->
-  @if (error(); as message) {
-  <p class="notice" [attr.lang]="messageLanguage(message)">{{ localizer.say(message) }}</p>
-  } @for (source of unavailable(); track sourceKeyOf(source)) {
+  @if (error(); as message) { @if (!loadMoreError() || loadMoreError()?.kind !== activeTab()) {
+  <p class="notice">
+    <span [attr.lang]="messageLanguage(message)">{{ localizer.say(message) }}</span>
+    @if (askable()) {
+    <button type="button" class="retry" (click)="tryAgain($event)">{{ 'status.tryAgain' | translate }}</button>
+    }
+  </p>
+  } } @for (source of unavailable(); track sourceKeyOf(source)) {
   <p class="notice">
     @for (part of unsearched(source); track $index) {<span [attr.lang]="part.lang">{{ part.text }}</span>}
   </p>
@@ -872,8 +822,8 @@
         class="hit"
         [style.--_cetp-grid-rows]="
           1 +
-          (historyFor() === row.hit.sourceAcronym ? 1 : 0) +
-          (markedKey() === row.key ? (tableMode() ? 1 : 2) : 0)
+          (isHistoryOpen(row.key) ? 1 : 0) +
+          (markedKey() === row.key ? 1 : 0)
         "
       >
         <!-- eslint-disable-next-line @angular-eslint/template/click-events-have-key-events, @angular-eslint/template/interactive-supports-focus -- the row's name is its keyboard route, and a click on the row does what a click on the name does -->
@@ -908,10 +858,10 @@
           </button>
           <span class="meta inline">{{ row.countText }}</span>
           <ng-container
-            *ngTemplateOutlet="stepper; context: { $implicit: row.hit.sourceAcronym, system: row.hit.sourceSystem }"
+            *ngTemplateOutlet="stepper; context: { $implicit: row.hit.sourceAcronym, system: row.hit.sourceSystem, rowKey: row.key }"
           />
         </div>
-        @if (historyFor() === row.hit.sourceAcronym) {
+        @if (isHistoryOpen(row.key)) {
         <ng-container *ngTemplateOutlet="history; context: { $implicit: row.hit }" />
         } @if (markedKey() === row.key) {
         <ng-container *ngTemplateOutlet="detail; context: { $implicit: row.hit }" />
@@ -962,11 +912,12 @@
                 <span class="opener" [class.open]="markedKey() === hitKey" aria-hidden="true"
                   ><cetp-icon size="small" name="chevron-right"
                 /></span>
+                <!-- A gap sets the parts apart on screen. The spaces set them apart in the text, and a flex row draws none. -->
                 <span class="who" [title]="hit.sourceAcronym">{{ hit.sourceAcronym }}</span>
-                @if (sourceNameIfDistinct(hit); as name) {
-                <span class="dim name" [title]="name">· {{ name }}</span>
-                } @if (authorityOf(hit); as from) {
-                <span class="meta inline dim from">· {{ from }}</span>
+                @if (sourceNameIfDistinct(hit); as name) { &ngsp;<span class="dim name" [title]="name"
+                  >· {{ name }}</span
+                >
+                } @if (authorityOf(hit); as from) { &ngsp;<span class="meta inline dim from">· {{ from }}</span>
                 }
               </button>
               <!--
@@ -985,7 +936,7 @@
               [hit]="hit"
               [stale]="staleAnswer()"
               [allowVersions]="!effectiveSources().length"
-              (focused)="setPick($event)"
+              (focused)="propertyRead($event)"
               (chosen)="choose($event)"
               (releases)="noteReleases(hit, $event)"
             />
@@ -1005,13 +956,13 @@
         class="hit"
         [style.--_cetp-grid-rows]="
           1 +
-          (historyFor() === row.hit.sourceAcronym ? 1 : 0) +
-          (markedKey() === row.key ? (tableMode() ? 1 : 2) : 0)
+          (isHistoryOpen(row.key) ? 1 : 0) +
+          (markedKey() === row.key ? 1 : 0)
         "
       >
         <!-- eslint-disable-next-line @angular-eslint/template/click-events-have-key-events, @angular-eslint/template/interactive-supports-focus -- the row's name is its keyboard route, and a click on the row does what a click on the name does -->
         <div
-          class="row oneline pick"
+          class="row oneline pick valueset-result"
           [class.marked]="pickedKey() === row.key"
           (click)="mark(row.hit); opens.focus({ preventScroll: true })"
           (dblclick)="choose(row.hit)"
@@ -1040,10 +991,10 @@
           </button>
           <span class="meta inline">{{ row.valuesText }}</span>
           <ng-container
-            *ngTemplateOutlet="stepper; context: { $implicit: row.hit.sourceAcronym, system: row.hit.sourceSystem }"
+            *ngTemplateOutlet="stepper; context: { $implicit: row.hit.sourceAcronym, system: row.hit.sourceSystem, rowKey: row.key }"
           />
         </div>
-        @if (historyFor() === row.hit.sourceAcronym) {
+        @if (isHistoryOpen(row.key)) {
         <ng-container *ngTemplateOutlet="history; context: { $implicit: row.hit }" />
         } @if (markedKey() === row.key) {
         <ng-container *ngTemplateOutlet="detail; context: { $implicit: row.hit }" />
@@ -1061,8 +1012,11 @@
       the box around it.
     -->
     <p class="tail">
-      @if (appendingTo() === activeTab()) { {{ 'status.readingMore' | translate }} } @else if (isExhausted(activeTab())
-      && pageOf(activeTab()) > 1) { {{ 'status.noMore' | translate }} }
+      @if (appendingTo() === activeTab()) { {{ 'status.readingMore' | translate }} } @else if (loadMoreError(); as
+      pageFailure) { @if (pageFailure.kind === activeTab()) {
+      <span [attr.lang]="messageLanguage(pageFailure.message)">{{ localizer.say(pageFailure.message) }}</span>
+      <button type="button" class="retry" (click)="retryLoadMore()">{{ 'status.tryAgain' | translate }}</button>
+      } } @else if (isExhausted(activeTab()) && pageOf(activeTab()) > 1) { {{ 'status.noMore' | translate }} }
     </p>
   </div>
 </section>
@@ -1073,6 +1027,9 @@
   sizes, away from where an author finishes choosing.
 -->
 <footer class="actions" [attr.lang]="language()">
+  @if (openNotice(); as open) {
+  <p class="open-notice">{{ open.before }}<strong dir="auto">{{ open.label }}</strong>{{ open.after }}</p>
+  }
   <button type="button" (click)="onCancel()">{{ 'table.cancel' | translate }}</button>
   <button type="button" class="primary" (click)="applyConstraints()">{{ 'table.done' | translate }}</button>
 </footer>

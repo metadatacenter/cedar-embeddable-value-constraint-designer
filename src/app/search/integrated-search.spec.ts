@@ -587,3 +587,108 @@ describe('two sources that share an acronym', () => {
     ]);
   });
 });
+
+describe('searching within a field bound to a composed value constraint', () => {
+  const composedSet: ControlledTermSet = {
+    constraints: [],
+    actions: [],
+    includeInactive: true,
+    composed: {
+      values: [
+        {
+          type: 'branch',
+          sourceSystem: 'bioportal',
+          sourceAcronym: 'NCIT',
+          sourceName: 'NCI Thesaurus',
+          termBaseIri: 'http://ncicb.nci.nih.gov/xml/owl/EVS/Thesaurus.owl#C14234',
+          termBaseLabel: 'Mammalia',
+          termMaxDepth: 0,
+          version: { id: 'ncit-hash', declaredVersion: '26.07d' },
+        },
+        {
+          type: 'reference',
+          id: 'https://repo.metadatacenter.org/value-constraints/11111111-1111-4111-8111-111111111111',
+          version: '1.0.0',
+          resolved: {
+            values: [
+              {
+                type: 'intersection',
+                of: [
+                  {
+                    type: 'branch',
+                    sourceSystem: 'bioportal',
+                    sourceAcronym: 'DOID',
+                    sourceName: 'Human Disease Ontology',
+                    termBaseIri: 'http://purl.obolibrary.org/obo/DOID_4',
+                    termBaseLabel: 'disease',
+                  },
+                ],
+              },
+            ],
+          },
+        },
+      ],
+      exclude: [
+        {
+          type: 'class',
+          sourceSystem: 'bioportal',
+          sourceAcronym: 'NCIT',
+          termIri: 'http://ncicb.nci.nih.gov/xml/owl/EVS/Thesaurus.owl#C14225',
+          termLabel: 'Human',
+          termType: 'class',
+        },
+      ],
+    },
+  };
+
+  it('extracts searchable atomic constraints from composed rules and forwards values and exclude verbatim', () => {
+    const searchable = searchableConstraints(composedSet);
+    expect(searchable).toHaveLength(2);
+    expect(searchable.map((c) => c.sourceType)).toEqual(['ontology-branch', 'ontology-branch']);
+
+    const request = integratedSearchRequest('mouse', composedSet, 25, 0);
+    expect(request).toEqual({
+      inputText: 'mouse',
+      limit: 25,
+      offset: 0,
+      valueConstraints: {
+        ontologies: [],
+        branches: [],
+        classes: [],
+        valueSets: [],
+        actions: [],
+        includeInactive: true,
+        values: composedSet.composed!.values,
+        exclude: composedSet.composed!.exclude,
+      },
+    });
+  });
+
+  it('resolves source names and systems for composed search hits', () => {
+    const answer = integratedSearchResponse(
+      {
+        totalCount: 1,
+        collection: [
+          {
+            '@id': 'http://ncicb.nci.nih.gov/xml/owl/EVS/Thesaurus.owl#C14238',
+            prefLabel: 'Mouse',
+            source: 'https://data.bioontology.org/ontologies/NCIT',
+          },
+        ],
+      },
+      'mouse',
+      composedSet,
+      25,
+      0,
+    );
+    expect(answer?.sources).toEqual([
+      {
+        sourceSystem: 'bioportal',
+        sourceAcronym: 'NCIT',
+        sourceName: 'NCI Thesaurus',
+        served: 'local',
+        pinnable: false,
+      },
+    ]);
+  });
+});

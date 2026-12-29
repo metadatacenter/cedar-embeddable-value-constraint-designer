@@ -159,6 +159,8 @@ export interface ValueSetHit extends HitBase {
 export type PropertyKind = 'object' | 'datatype' | 'annotation';
 export interface PropertyHit extends HitBase {
   readonly type: 'property';
+  /** The ontology's own name, where the server records one. A property search answers with no source blocks. */
+  readonly sourceName?: string;
   readonly termIri: string;
   readonly termLabel: string;
   readonly propertyKind: PropertyKind;
@@ -322,35 +324,6 @@ export interface TreeRow {
   readonly setSize: number;
   /** In a scoped tree: whether this node is one of the query's matches or a step on the way to one. */
   readonly match?: boolean;
-}
-
-/** What a marked row would put on the field, said in a phrase. */
-export interface Selection {
-  /**
-   * What kind of thing was chosen, for the heading over the summary.
-   *
-   * A constraint on one term and a constraint on everything under it are different constraints, and
-   * a heading reading only "Selected" left that to be inferred from the phrasing below it.
-   */
-  readonly noun: 'term' | 'branch' | 'ontology' | 'valueSet' | 'property';
-  readonly what: string;
-  /** How much a branch or a value set brings with it. Absent for a term, an ontology, and a property. */
-  readonly descendants?: number | undefined;
-  readonly acronym: string;
-  /** The source the chosen thing comes from, by the system and acronym that address it. */
-  readonly source: { readonly sourceSystem: string; readonly sourceAcronym: string };
-  readonly version: string;
-  /** Whether the author chose that release, rather than it being whatever is current. */
-  readonly pinned: boolean;
-  /** The rest of what a pinned constraint records: the release's date and its content hash. */
-  readonly effectiveDate?: string | undefined;
-  readonly id?: string | undefined;
-  /** Whether a later extraction of the pinned release's bytes has since corrected it. */
-  readonly superseded?: boolean | undefined;
-  /** What the source says the chosen term means, where it says anything. */
-  readonly definition?: string | undefined;
-  /** What addresses it: the term's or property's IRI, a branch's or value set's base IRI, or the ontology's IRI. */
-  readonly iri?: string | undefined;
 }
 
 /** Picker surface where a shadow-logged selection occurred. */

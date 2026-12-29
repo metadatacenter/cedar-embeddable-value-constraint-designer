@@ -208,9 +208,9 @@ describe('picker state transition matrix', () => {
         const { picker } = setup();
         const old = deferred<HierarchyOutcome>();
         client.hierarchy.mockReturnValueOnce(old.promise);
-        picker['pinned'].set(new Map([['TEST', { id: 'old' }]]));
+        picker['setPins'](new Map([['TEST', { id: 'old' }]]));
         const before = picker['readHierarchy'](term);
-        picker['pinned'].set(new Map([['TEST', { id: 'new' }]]));
+        picker['setPins'](new Map([['TEST', { id: 'new' }]]));
         const currentTree = {
           ...tree,
           path: Array.from({ length: depth }, (_, i) => ({ termIri: `urn:parent:${i}`, termLabel: `Parent ${i}` })),
@@ -249,11 +249,10 @@ describe('picker state transition matrix', () => {
     expect(picker['descendantsOf'](branch)).toBe(12220);
 
     client.hierarchy.mockResolvedValue({ kind: 'found', hierarchy: { ...tree, descendantCount: 12000 } });
-    picker['pinned'].set(new Map([['TEST', { id: 'older' }]]));
+    picker['setPins'](new Map([['TEST', { id: 'older' }]]));
     TestBed.tick();
     await vi.waitFor(() => expect(picker['descendantsOf'](branch)).toBe(12000));
     expect(client.hierarchy).toHaveBeenCalledWith('TEST', 'urn:term', 'older', expect.any(AbortSignal));
-    expect(picker['selection']()?.descendants, 'the selected branch says the same').toBe(12000);
     fixture.destroy();
   });
 
@@ -289,7 +288,7 @@ describe('picker state transition matrix', () => {
         hierarchy: { ...tree, termIri: iri, path: [{ termIri: `urn:${parent}`, termLabel: parent }] },
       };
     });
-    picker['pinned'].set(new Map([['TEST', { id: 'older' }]]));
+    picker['setPins'](new Map([['TEST', { id: 'older' }]]));
     TestBed.tick();
     await vi.waitFor(() => expect(picker['distinguisher']([a, b], a)).toBe('under Cardiovascular'));
     expect(picker['distinguisher']([a, b], b)).toBe('under Digestive');
@@ -313,9 +312,10 @@ describe('picker state transition matrix', () => {
       results: { class: { collection: [single, ...twins], totalCount: 4, countCapped: false, page: 1, pageSize: 25 } },
     });
     await picker['run']('term');
-    picker['pinned'].set(new Map([['TEST', { id: 'older' }]]));
+    const older = new Map([['TEST', { id: 'older' }]]);
     picker['activeTab'].set('class');
     picker['toggle']('Single', [single]);
+    picker['setPins'](older);
     TestBed.tick();
     // A row with no twin shows nothing its release changes, but opening the group picks it, and a
     // pick in a pinned source is recorded only once its release is known to hold it.
@@ -325,6 +325,7 @@ describe('picker state transition matrix', () => {
     expect(client.hierarchy).toHaveBeenCalledWith('TEST', 'urn:single', 'older', expect.any(AbortSignal));
 
     picker['toggle']('Twin', twins);
+    picker['setPins'](older);
     TestBed.tick();
     // The first twin is both the pick and a twin, and is read once for the two.
     await vi.waitFor(() => expect(client.hierarchy).toHaveBeenCalledTimes(3));
@@ -334,16 +335,85 @@ describe('picker state transition matrix', () => {
     fixture.destroy();
   });
 
+  it('keeps a chosen release to the group it was chosen in, and to the answer', async () => {
+    const { fixture, picker } = setup();
+    const named = (iri: string, label: string): ClassHit => ({ ...term, termIri: iri, termLabel: label });
+    const asthma = named('urn:asthma', 'Asthma');
+    const influenza = named('urn:influenza', 'Influenza');
+    client.search.mockResolvedValue({
+      query: 'term',
+      sources: [],
+      results: {
+        class: { collection: [asthma, influenza], totalCount: 2, countCapped: false, page: 1, pageSize: 25 },
+      },
+    });
+    await picker['run']('term');
+    picker['activeTab'].set('class');
+    picker['toggle']('Asthma', [asthma]);
+    picker['pinTo'](asthma, { id: 'older' }, 1);
+    await vi.waitFor(() => expect(picker['unrecordable'](asthma)).toBeNull());
+    expect(picker['pinOf'](asthma)).toEqual({ id: 'older' });
+
+    picker['toggle']('Influenza', [influenza]);
+    TestBed.tick();
+    expect(picker['picked']()).toEqual(influenza);
+    expect(picker['pinOf'](influenza)).toBeUndefined();
+    expect(client.hierarchy).not.toHaveBeenCalledWith('TEST', 'urn:influenza', 'older', expect.anything());
+
+    // The group it was chosen in still has it, open or closed, and its tree needs no second read.
+    picker['toggle']('Asthma', [asthma]);
+    TestBed.tick();
+    expect(picker['pinOf'](asthma)).toEqual({ id: 'older' });
+    expect(picker['unrecordable'](asthma)).toBeNull();
+    picker['toggle']('Asthma', [asthma]);
+    TestBed.tick();
+    expect(picker['pinOf'](asthma)).toEqual({ id: 'older' });
+    expect(client.hierarchy.mock.calls.filter(([, iri]) => iri === 'urn:asthma')).toHaveLength(1);
+
+    await picker['run']('term');
+    picker['toggle']('Asthma', [asthma]);
+    expect(picker['pinOf'](asthma)).toBeUndefined();
+    fixture.destroy();
+  });
+
+  it('reads the tree again for a row whose read another group interrupted', async () => {
+    const { fixture, picker } = setup();
+    const asthma: ClassHit = { ...term, termIri: 'urn:asthma', termLabel: 'Asthma' };
+    const influenza: ClassHit = { ...term, termIri: 'urn:influenza', termLabel: 'Influenza' };
+    client.search.mockResolvedValue({
+      query: 'term',
+      sources: [],
+      results: {
+        class: { collection: [asthma, influenza], totalCount: 2, countCapped: false, page: 1, pageSize: 25 },
+      },
+    });
+    await picker['run']('term');
+    picker['activeTab'].set('class');
+    picker['toggle']('Asthma', [asthma]);
+    let answer: (() => void) | undefined;
+    const found = await client.hierarchy('TEST', 'urn:asthma', 'older', new AbortController().signal);
+    client.hierarchy.mockImplementationOnce(() => new Promise((resolve) => (answer = () => resolve(found))));
+    picker['pinTo'](asthma, { id: 'older' }, 1);
+    picker['toggle']('Influenza', [influenza]);
+    TestBed.tick();
+    answer?.();
+    await Promise.resolve();
+    picker['toggle']('Asthma', [asthma]);
+    TestBed.tick();
+    await vi.waitFor(() => expect(picker['unrecordable'](asthma)).toBeNull());
+    fixture.destroy();
+  });
+
   for (const kind of ['absent', 'failed'] as const) {
     it(`blocks an unverified pinned term and can retry ${kind}`, async () => {
       const { picker } = setup();
-      picker['pinned'].set(new Map([['TEST', { id: 'release' }]]));
+      picker['setPins'](new Map([['TEST', { id: 'release' }]]));
       expect(picker['unrecordable'](term)).not.toBeNull();
       client.hierarchy.mockResolvedValueOnce({ kind, reason: 'cannot verify' });
       await picker['readHierarchy'](term);
       expect(picker['unrecordable'](term)).toBe('cannot verify');
       // Failed reads are retryable; absence requires choosing a different release.
-      if (kind === 'absent') picker['pinned'].set(new Map([['TEST', { id: 'other' }]]));
+      if (kind === 'absent') picker['setPins'](new Map([['TEST', { id: 'other' }]]));
       await picker['readHierarchy'](term);
       expect(picker['unrecordable'](term)).toBeNull();
     });
@@ -377,7 +447,7 @@ describe('picker state transition matrix', () => {
     fixture.detectChanges();
     const emitted = vi.fn();
     picker.selected.subscribe(emitted);
-    picker['pinned'].set(new Map([['TEST', { id: 'old' }]]));
+    picker['setPins'](new Map([['TEST', { id: 'old' }]]));
     const absent = deferred<HierarchyOutcome>();
     client.hierarchy.mockReturnValueOnce(absent.promise);
     picker['mark'](valueSet);
@@ -418,7 +488,7 @@ describe('picker state transition matrix', () => {
 
   it('lets a pinned value set be retried after a read that failed', async () => {
     const { picker } = setup();
-    picker['pinned'].set(new Map([['TEST', { id: 'release' }]]));
+    picker['setPins'](new Map([['TEST', { id: 'release' }]]));
     client.hierarchy.mockResolvedValueOnce({ kind: 'failed', reason: 'offline' });
     await picker['readValueSet'](valueSet);
     expect(picker['unrecordable'](valueSet)).toBe('offline');

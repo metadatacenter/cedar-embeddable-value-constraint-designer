@@ -64,6 +64,16 @@ designer.config = {
 ></cedar-embeddable-term-picker>
 ```
 
+The picker has no close button, so the dialog that holds it supplies one. Three events tell the host what the author wants:
+
+| Event                 | Meaning                                                                     |
+| --------------------- | --------------------------------------------------------------------------- |
+| `constraintsSelected` | Done was pressed. `event.detail` holds the constraint set to store.         |
+| `cancelled`           | Cancel was pressed, or Escape with nothing to lose. Close the dialog.       |
+| `discardRequested`    | Escape was pressed on edits that have not been applied. Ask before closing. |
+
+The picker carries the `cetp-pending` attribute while it holds such edits. A host's own close button can read the attribute to decide whether to ask.
+
 ## Coordinated Host Build
 
 The package also ships `./integration` (`integration.mjs`), an AOT-compiled ES module with host fonts and externalized shared Angular, RxJS, translation, and model dependencies for coordinated host builds such as `cedar-template-designer`.

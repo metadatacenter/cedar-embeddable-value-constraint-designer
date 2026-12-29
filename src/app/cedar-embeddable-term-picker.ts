@@ -3,20 +3,25 @@ import { elideText, hasFewerGraphemes, searchKey, splitMatch } from './search/te
 import { Icon } from './icon';
 import { NearEnd } from './near-end';
 import { PickerCoordinator } from './search/picker-coordinator';
-import { displayConstraints, validateConstraints } from './search/constraint-validation';
+import { displayConstraints, validateConstraints, validIri } from './search/constraint-validation';
 import { hierarchyRows, nodeToExtend } from './search/hierarchy-rows';
 import { ConstraintTableComponent } from './search/constraint-table';
+import { readClassRecord } from './search/constraint-metadata';
 import { searchableConstraints } from './search/integrated-search';
 import {
   constraintKind,
   constraintLabel,
   constraintUri,
+  answerRegistry,
   constraintAcronym,
   constraintIdentity,
   scopedTermKey,
+  definedByTheList,
   servedAcronym,
 } from './search/constraint-presentation';
 import { focusLost } from './search/focus-lost';
+import { moveInTree } from './search/tree-keys';
+import { scrollRootsAround } from './search/scroll-roots';
 import {
   MAX_CACHED_TREES,
   NARROWING_PAGE,
@@ -99,7 +104,6 @@ import {
   SearchQuery,
   SearchResponse,
   SearchSelection,
-  Selection,
   SourceSelector,
   SourceBlock,
   TAB_ORDER,
@@ -152,6 +156,9 @@ const PAGE_SIZE = 25;
 /** How many of them the narrowing panel shows before its list scrolls. */
 const NARROWING_ROWS = 10;
 
+/** The least height the narrowing panel is kept to a dialog for: its finder, a few rows and its buttons. */
+const NARROWING_ROOM = 280;
+
 /** How many of a term's other names a panel shows before saying how many are left. */
 const NAME_LIMIT = 8;
 
@@ -189,6 +196,14 @@ function sameContent<T>(a: T, b: T): boolean {
   return a === b || JSON.stringify(a) === JSON.stringify(b);
 }
 
+/** What the table holds, which decides the words around it. */
+type PickerSubject = 'constraints' | 'properties' | 'types';
+const SUBJECTS: readonly PickerSubject[] = ['constraints', 'properties', 'types'];
+
+function subjectOf(value: unknown): PickerSubject | undefined {
+  return SUBJECTS.find((subject) => subject === value);
+}
+
 /** A mode as the input reads it, with anything that is not one of the three read as the default. */
 function selectionModeOf(value: unknown): SelectionMode {
   return SELECTION_MODES.find((mode) => mode === value) ?? 'constraints';
@@ -204,6 +219,9 @@ function labelled(id: string, known: VersionInfo | undefined): VersionInfo {
 }
 
 /** Trims a search query under CEDAR blankness rules so control-only padding counts as empty. */
+/** What a group holds where no release was chosen in it: one value, so that reading it changes nothing. */
+const NO_PINS: ReadonlyMap<string, VersionInfo> = new Map();
+
 const trimmedQuery = (value: string): string => (TextPolicy.isBlank(value) ? '' : value.trim());
 
 /**
@@ -249,6 +267,8 @@ interface StepperVM {
 interface ChildVM {
   readonly hit: ClassHit | BranchHit;
   readonly key: string;
+  /** The source as the row states it: its acronym, or where a term the field's list defines comes from. */
+  readonly who: string;
   readonly sourceName: string;
   readonly authority: string;
   readonly apart: string;
@@ -285,6 +305,13 @@ interface ValueSetVM {
   readonly matched: string;
   readonly valuesText: string;
 }
+
+/** The two constraints a term can become. */
+type TermKind = 'class' | 'branch';
+const ONLY_TERM: readonly TermKind[] = ['class'];
+const ONLY_BRANCH: readonly TermKind[] = ['branch'];
+const TERM_FIRST: readonly TermKind[] = ['class', 'branch'];
+const BRANCH_FIRST: readonly TermKind[] = ['branch', 'class'];
 
 @Component({
   // Distinct from CETP_TAG so CEVCD can compose this component inside its template without
@@ -370,6 +397,23 @@ export class CedarEmbeddableTermPicker {
    * otherwise fell between modes, offering every kind and emitting single picks with no table.
    */
   readonly selectionMode = input<SelectionMode, unknown>('constraints', { transform: selectionModeOf });
+  /**
+   * What the table is a list of, for the words around it: `constraints`, `properties` or `types`.
+   *
+   * Left out, a picker offering properties alone speaks of properties and any other speaks of
+   * constraints. A host choosing an artifact's types says so, since those are terms like any other.
+   */
+  readonly subject = input<PickerSubject | undefined, unknown>(undefined, { transform: subjectOf });
+  protected readonly about = computed<PickerSubject>(() => {
+    const kinds = this.tabs();
+    return this.subject() ?? (kinds.length === 1 && kinds[0] === 'property' ? 'properties' : 'constraints');
+  });
+  /** What the search box finds, said as its caption. */
+  protected readonly searchCaption = computed(() => {
+    if (!this.tableMode()) return 'bar.findTerms';
+    const about = this.about();
+    return about === 'constraints' ? 'bar.findConstraints' : `subject.${about}.find`;
+  });
   /** Inline authoring mode hides the Cancel/Done footer and emits `constraintsSelected` live on edit. */
   readonly inline = input(false, { transform: booleanAttribute });
   /** Read-only display mode shows only the constraint table without search or editing controls. */
@@ -502,7 +546,9 @@ export class CedarEmbeddableTermPicker {
     const issue = this.validationReport()[0];
     if (!issue) return null;
     if (issue.code === 'maximum')
-      return phrase(countKey('errors.tooManyToApply', this.maximumTerms() ?? 0), { maximum: this.maximumTerms() });
+      return phrase(countKey(this.limitKey('tooManyToApply'), this.maximumTerms() ?? 0), {
+        maximum: this.maximumTerms(),
+      });
     return phrase(
       issue.code === 'shape'
         ? 'errors.constraintShape'
@@ -535,7 +581,6 @@ export class CedarEmbeddableTermPicker {
   protected readonly constraintLabel = constraintLabel;
   protected readonly constraintUri = constraintUri;
   protected readonly constraintKind = constraintKind;
-  protected readonly constraintAcronym = constraintAcronym;
 
   /**
    * The depth of one branch constraint, which is the only field a row edits.
@@ -569,6 +614,12 @@ export class CedarEmbeddableTermPicker {
         return { ...c, operator };
       }),
     }));
+  }
+
+  /** The sentence about the most the table can hold, in the words of what it holds. */
+  private limitKey(name: 'tooManyToAdd' | 'tooManyToApply'): string {
+    const about = this.about();
+    return about === 'constraints' ? `errors.${name}` : `subject.${about}.${name}`;
   }
 
   /** Whether the set admits obsolete and retired terms. False is what a set stating nothing means, so it is left unstated. */
@@ -641,10 +692,69 @@ export class CedarEmbeddableTermPicker {
     this.announcement.set([passage(this.localizer.t('table.actionRemoved', { number: index + 1 }))]);
   }
 
+  private readonly constraintTable = viewChild(ConstraintTableComponent);
+
   protected applyConstraints(): void {
-    if (!this.state.active || this.configurationError() || this.validationReport().length) return;
+    if (!this.state.active || this.configurationError()) return;
+    // An exclusion typed and not yet added is part of what the author is finishing.
+    if (this.constraintTable()?.addTypedExclusions() === false) return;
+    if (this.validationReport().length) return;
+    const waiting = this.openNotAdded();
+    if (waiting !== null && this.askedAbout() !== this.subjectKey(waiting)) {
+      this.askedAbout.set(this.subjectKey(waiting));
+      const { before, label, after } = this.openNotice()!;
+      this.announcement.set([passage(before + label + after)]);
+      return;
+    }
     this.constraintsSelected.emit(plainCopy(this.draft()));
   }
+
+  /** What this answer's results were added as. One taken out of the table again was not forgotten. */
+  private readonly addedHere = linkedSignal<SearchResponse | null, ReadonlySet<string>>({
+    source: () => this.response(),
+    computation: () => new Set(),
+  });
+
+  /** The open result Done has already spoken of, so that a second Done leaves without it. */
+  private readonly askedAbout = signal<string | null>(null);
+
+  /**
+   * The open result that was not added, or null where there is none to speak of.
+   *
+   * An author who opens a result and presses Done can take the open row for the choice. Nothing is
+   * said of a result the table already names, of one that cannot be added, or when the table is full.
+   */
+  private readonly openNotAdded = computed<Hit | null>(() => {
+    const picked = this.picked();
+    if (picked === null || this.marked() === null || !this.tableMode() || this.inline()) return null;
+    if (this.staleAnswer() || this.selectionBlocked() !== null) return null;
+    const { constraints } = this.draft();
+    const maximum = this.maximumTerms();
+    if (maximum !== undefined && constraints.length >= maximum) return null;
+    if (this.addedHere().has(this.subjectKey(picked))) return null;
+    const named = constraints.some(
+      (c) =>
+        constraintAcronym(c) === picked.sourceAcronym &&
+        (picked.type === 'ontology' ? c.sourceType === 'ontology' : constraintUri(c) === this.termIriOf(picked)),
+    );
+    return named ? null : picked;
+  });
+
+  /** What Done says of an open result that was not added, once it has been pressed. */
+  protected readonly openNotice = computed(() => {
+    const hit = this.openNotAdded();
+    if (hit === null || this.askedAbout() !== this.subjectKey(hit)) return null;
+    const label =
+      hit.type === 'ontology'
+        ? this.sourceName(hit)
+        : hit.type === 'class' || hit.type === 'property'
+          ? hit.termLabel
+          : hit.type === 'valueSet'
+            ? valueSetName(hit)
+            : hit.termBaseLabel;
+    const [before, after] = this.around('table.openNotAdded', 'label', { source: hit.sourceAcronym });
+    return { before, label, after };
+  });
 
   /** Optional fixed search scope supplied by a host's field constraint. */
   readonly sources = input<readonly SourceSelector[], readonly SourceSelector[]>([], { transform: plainCopy });
@@ -670,7 +780,12 @@ export class CedarEmbeddableTermPicker {
       // A constraint the set repeats is searched and shown once; two pins of one ontology stay two.
       const constraints = [...new Map(searchableConstraints(set).map((c) => [constraintIdentity(c), c])).values()];
       return constraints.length
-        ? { constraints, actions: set.actions, ...(set.includeInactive === true ? { includeInactive: true } : {}) }
+        ? {
+            constraints,
+            actions: set.actions,
+            ...(set.includeInactive === true ? { includeInactive: true } : {}),
+            ...(set.composed?.values?.length ? { composed: set.composed } : {}),
+          }
         : null;
     },
     { equal: sameContent },
@@ -776,6 +891,13 @@ export class CedarEmbeddableTermPicker {
   readonly cancelled = output<void>();
 
   /**
+   * Emitted when the author asks to leave with Escape while edits have not been applied.
+   *
+   * The picker stays open. A host that closes on `cancelled` can ask whether the edits may go.
+   */
+  readonly discardRequested = output<void>();
+
+  /**
    * Escape leaves the picker, which a modal host will expect and an inline one does no harm by.
    *
    * Not while an input method is composing: there Escape dismisses the candidate window, and an
@@ -791,9 +913,9 @@ export class CedarEmbeddableTermPicker {
    * the picker on screen after a cancel, and its query then reads the same in every browser.
    *
    * Escape does not leave a table whose edits have not been applied, since a host closes on
-   * `cancelled` and the edits go with it. The picker uses the key and stays open, and Cancel
-   * discards the edits. A composing Escape is then kept from the host too, which could close on it,
-   * and its default is left to the input method.
+   * `cancelled` and the edits go with it. The picker uses the key, stays open and emits
+   * `discardRequested`, and Cancel discards the edits. A composing Escape is then kept from the
+   * host too, which could close on it, and its default is left to the input method.
    */
   @HostListener('keydown', ['$event'])
   protected onKeydown(event: KeyboardEvent): void {
@@ -810,8 +932,8 @@ export class CedarEmbeddableTermPicker {
     if (this.readOnly()) return;
     event.stopPropagation();
     event.preventDefault();
-    if (this.hasUnappliedEdits()) return;
-    this.cancelled.emit();
+    if (this.hasUnappliedEdits()) this.discardRequested.emit();
+    else this.cancelled.emit();
   }
 
   /**
@@ -821,7 +943,11 @@ export class CedarEmbeddableTermPicker {
    * back to the host's set has none either.
    */
   protected readonly hasUnappliedEdits = computed(
-    () => this.tableMode() && !this.inline() && !this.readOnly() && !sameContent(this.draft(), this.constraintSet()),
+    () =>
+      this.tableMode() &&
+      !this.inline() &&
+      !this.readOnly() &&
+      (this.constraintTable()?.hasTypedExclusions() === true || !sameContent(this.draft(), this.constraintSet())),
   );
 
   /** Closes the open details or release history the key was pressed in, saying whether it did. */
@@ -906,6 +1032,7 @@ export class CedarEmbeddableTermPicker {
   // under the new query, field constraints or terminology server.
   protected readonly staleAnswer = computed(() => this.answered() !== null && !this.answerIsCurrent());
   protected readonly error = signal<Message | null>(null);
+  protected readonly loadMoreError = signal<{ readonly kind: SearchKind; readonly message: Message } | null>(null);
   protected readonly searching = signal(false);
 
   /**
@@ -1045,6 +1172,7 @@ export class CedarEmbeddableTermPicker {
 
   /** Whether a ranking is on its way, which the panel says rather than claiming no ontology matched. */
   protected readonly loadingCandidates = signal(false);
+  protected readonly candidatesError = signal<Message | null>(null);
   private candidateTicket = 0;
 
   /** What the panel has ticked, which becomes the filter on Apply and is dropped on Cancel. */
@@ -1144,8 +1272,20 @@ export class CedarEmbeddableTermPicker {
    * unpinned constraint at publish time, so latest keeps meaning latest until the template is
    * published. An entry appears only when the author steps off latest, which is the difference
    * between accepting the default and choosing today's version.
+   *
+   * Held for the group of rows it was chosen in, and dropped with the answer. Held for the ontology
+   * alone, a MONDO release chosen for "asthma" was still in force when "influenza" was opened, and
+   * went on the field with a term the author had chosen no release for.
    */
-  private readonly pinned = signal<ReadonlyMap<string, VersionInfo>>(new Map());
+  private readonly pinsByGroup = signal<ReadonlyMap<string, ReadonlyMap<string, VersionInfo>>>(new Map());
+  /** The label last opened on each tab. A closed group keeps its releases, since its pick is still in the bar. */
+  private readonly lastOpened = signal<Readonly<Partial<Record<SearchKind, string>>>>({});
+  private readonly pinGroup = computed(() => `${this.activeTab()}\u0000${this.lastOpened()[this.activeTab()] ?? ''}`);
+  private readonly pinned = computed(() => this.pinsByGroup().get(this.pinGroup()) ?? NO_PINS);
+
+  private setPins(pins: ReadonlyMap<string, VersionInfo>): void {
+    this.pinsByGroup.update((groups) => new Map(groups).set(this.pinGroup(), pins));
+  }
 
   /**
    * The releases each source's property panel read, so that a property chosen at one records that
@@ -1288,6 +1428,7 @@ export class CedarEmbeddableTermPicker {
       this.candidatesInFlight?.abort();
       this.following.set(null);
       this.appendingTo.set(null);
+      this.loadMoreError.set(null);
     });
 
     // A host that names a terminology server does so before the first search, and
@@ -1295,7 +1436,7 @@ export class CedarEmbeddableTermPicker {
     // it once at construction.
     effect(() => {
       this.client.setBaseUrl(this.terminologyBaseUrl());
-      this.pinned.set(new Map());
+      this.pinsByGroup.set(new Map());
       this.propertyReleases.set(new Map());
     });
 
@@ -1317,12 +1458,13 @@ export class CedarEmbeddableTermPicker {
     // A row names its source's release, and some of what it shows belongs to that release: a branch
     // counts what lies under it there (`descendantsOf`), and a row with a twin from its own ontology
     // is told apart by its parent there (`parentOf`). The search read the current release, so such a
-    // row of a pinned source reads its own release as its group opens. The marked row reads it anyway.
+    // row of a pinned source reads its own release as its group opens. The marked row and the picked
+    // one read it anyway, unless another group was opened while they did.
     effect(() => {
       const label = this.expanded();
       const pins = this.pinned();
       const tab = this.activeTab();
-      if (label === null || pins.size === 0) return;
+      if (label === null) return;
       const hits: readonly (ClassHit | BranchHit)[] =
         tab === 'branch'
           ? (this.branchGroups().find((candidate) => candidate.label === label)?.hits ?? [])
@@ -1332,8 +1474,11 @@ export class CedarEmbeddableTermPicker {
       untracked(() => {
         for (const hit of hits) {
           const shown = hit.type === 'branch' || CedarEmbeddableTermPicker.twinsOf(hits, hit).length > 1;
-          if (shown && pins.has(hit.sourceAcronym)) void this.readHierarchy(hit);
+          const unread = this.isMarked(hit) && this.hierarchyOutcomeOf(hit) === undefined;
+          if (unread || (shown && pins.has(hit.sourceAcronym))) void this.readHierarchy(hit);
         }
+        const picked = this.picked();
+        if (picked?.type === 'class' && pins.has(picked.sourceAcronym)) void this.readHierarchy(picked);
       });
     });
     effect(() => {
@@ -1393,12 +1538,8 @@ export class CedarEmbeddableTermPicker {
       const tabs = this.tabs();
       if (!tabs.includes(untracked(() => this.activeTab()))) this.activeTab.set(tabs[0] ?? 'class');
       const query = this.queryText();
-      const sources = this.effectiveSources();
-      const belowFloor =
-        query.length > 0 &&
-        hasFewerGraphemes(query, MIN_CORPUS_QUERY) &&
-        this.narrowedTo().length === 0 &&
-        sources.length === 0;
+      this.effectiveSources();
+      const belowFloor = this.belowFloor();
       clearTimeout(this.debounce);
       // A query too short to send or empty is not searched, so nothing is under way while
       // the picker waits to say so. The search the last query had in the air was cancelled with it.
@@ -1438,6 +1579,7 @@ export class CedarEmbeddableTermPicker {
     this.candidates.set([]);
     this.candidateSources.set(new Map());
     this.candidatesFor.set(null);
+    this.candidatesError.set(null);
   }
 
   /**
@@ -1452,6 +1594,8 @@ export class CedarEmbeddableTermPicker {
     delete this.pageSeenKeys.ontology;
     delete this.pageSeenKeys.property;
     delete this.pageSeenKeys.valueSet;
+    this.pinsByGroup.set(new Map());
+    this.lastOpened.set({});
     this.histories.set(new Map());
     this.hierarchies.set(new Map());
     this.hierarchyReads.clear();
@@ -1460,6 +1604,7 @@ export class CedarEmbeddableTermPicker {
     this.drainedNodes.clear();
     this.openNodes.set(new Set());
     this.historyFor.set(null);
+    this.loadMoreError.set(null);
     this.selectionProblem.set(null);
     this.picksByTab.set({});
     this.marked.set(null);
@@ -1530,6 +1675,7 @@ export class CedarEmbeddableTermPicker {
     if (!this.state.active) return;
     const operation = this.state.begin('search', () => this.question());
     this.appendingTo.set(null);
+    this.loadMoreError.set(null);
     if (query.length === 0 || this.configurationError() || !this.tabs().length) {
       if (query.length === 0) this.clearCandidates();
       this.settle(null);
@@ -1775,7 +1921,7 @@ export class CedarEmbeddableTermPicker {
             ? ''
             : hit.matchCount === 0
               ? noTermsMatch
-              : this.localizer.plural('counts.terms', hit.matchCount),
+              : this.localizer.plural('counts.matchingTerms', hit.matchCount),
       };
     });
   });
@@ -1850,7 +1996,14 @@ export class CedarEmbeddableTermPicker {
 
   /** The key a term's tree, or the check of a value set, is held under at a release. */
   private heldKey(hit: Hit, release: string | undefined): string {
-    return `${this.keyOf(hit)}\u0000${release ?? ''}`;
+    return `${this.subjectKey(hit)}\u0000${release ?? ''}`;
+  }
+
+  /** Identifies what a result is about. A term and the branch under it are one subject, with one hierarchy. */
+  private subjectKey(hit: Hit): string {
+    return hit.type === 'class' || hit.type === 'branch'
+      ? JSON.stringify(['term', sourceKey(hit), this.termIriOf(hit)])
+      : this.keyOf(hit);
   }
 
   /** A page of results, from within the field's constraints where the host gave them. */
@@ -1978,6 +2131,7 @@ export class CedarEmbeddableTermPicker {
     this.candidates.set([]);
     this.candidateSources.set(new Map());
     this.candidatesFor.set(null);
+    this.candidatesError.set(null);
     await this.loadCandidates();
   }
 
@@ -2015,20 +2169,12 @@ export class CedarEmbeddableTermPicker {
   /**
    * Places the panel again whenever anything that holds its chip scrolls.
    *
-   * A scroll event does not leave the shadow root it happens in, so a listener on the document alone
-   * missed the picker's own scrolling and any in a host's shadow root, such as the designer's dialog,
-   * and the panel stayed where the chip had been. Each enclosing root is listened to in its own right.
+   * Each enclosing root is listened to in its own right. With a listener on the document alone, the
+   * panel stayed where the chip had been.
    */
   private followScrolls(from: Node): void {
     this.stopFollowingScrolls();
-    const roots: (Document | ShadowRoot)[] = [];
-    let root = from.getRootNode();
-    while (root instanceof ShadowRoot) {
-      roots.push(root);
-      root = root.host.getRootNode();
-    }
-    // A detached tree ends in no document, and the page's own is the one that scrolls.
-    roots.push(root instanceof Document ? root : document);
+    const roots = scrollRootsAround(from);
     for (const root of roots) root.addEventListener('scroll', this.placeOnScroll, { capture: true, passive: true });
     this.scrollRoots = roots;
   }
@@ -2056,10 +2202,14 @@ export class CedarEmbeddableTermPicker {
     if (!popover || !chip) return;
     const anchor = chip.getBoundingClientRect();
     const gap = parseFloat(getComputedStyle(popover).getPropertyValue('--cedar-space-2')) || 8;
-    const left = Math.max(gap, Math.min(anchor.left, window.innerWidth - popover.offsetWidth - gap));
-    // Each side's room runs from the gap beside the chip to the gap at the window's edge.
-    const below = window.innerHeight - anchor.bottom - 2 * gap;
-    const above = anchor.top - 2 * gap;
+    const frame = this.narrowingFrame(chip, anchor);
+    const maxWidth = Math.max(0, frame.right - frame.left - 2 * gap);
+    popover.style.setProperty('--_cetp-popover-max-width', `${maxWidth}px`);
+    const width = Math.min(popover.offsetWidth, maxWidth);
+    const left = Math.max(frame.left + gap, Math.min(anchor.left, frame.right - width - gap));
+    // Each side's room runs from the gap beside the chip to the gap at the frame's edge.
+    const below = frame.bottom - anchor.bottom - 2 * gap;
+    const above = anchor.top - frame.top - 2 * gap;
     if (above > below) {
       popover.style.removeProperty('--_cetp-popover-top');
       popover.style.setProperty('--_cetp-popover-bottom', `${window.innerHeight - anchor.top + gap}px`);
@@ -2069,6 +2219,37 @@ export class CedarEmbeddableTermPicker {
     }
     popover.style.setProperty('--_cetp-popover-left', `${left}px`);
     popover.style.setProperty('--_cetp-popover-available', `${Math.max(0, above > below ? above : below)}px`);
+  }
+
+  /**
+   * The part of the window the panel may cover: what the boxes around the picker show of it, down to
+   * its Cancel and Done. The panel is in the top layer, which nothing clips, so in a dialog it ran
+   * past the dialog's edge and over both buttons.
+   *
+   * The whole window where that leaves the panel too little to work in, as in a host that keeps the
+   * picker in a short scrolling box.
+   */
+  private narrowingFrame(
+    chip: HTMLElement,
+    anchor: DOMRect,
+  ): { top: number; bottom: number; left: number; right: number } {
+    const page = { top: 0, bottom: window.innerHeight, left: 0, right: window.innerWidth };
+    const frame = { ...page };
+    let node: Node | null = chip;
+    while (node) {
+      if (node instanceof HTMLElement && node !== chip && getComputedStyle(node).overflowY !== 'visible') {
+        const box = node.getBoundingClientRect();
+        frame.top = Math.max(frame.top, box.top);
+        frame.bottom = Math.min(frame.bottom, box.bottom);
+        frame.left = Math.max(frame.left, box.left);
+        frame.right = Math.min(frame.right, box.right);
+      }
+      node = node instanceof ShadowRoot ? node.host : node.parentNode;
+    }
+    const actions = this.host.nativeElement.shadowRoot?.querySelector('footer.actions')?.getBoundingClientRect();
+    if (actions && actions.top > anchor.bottom) frame.bottom = Math.min(frame.bottom, actions.top);
+    const room = Math.max(frame.bottom - anchor.bottom, anchor.top - frame.top);
+    return room < NARROWING_ROOM ? page : frame;
   }
 
   /** Escape closes the panel and nothing else, and Tab stays inside it, as Workspace's filters do. */
@@ -2162,6 +2343,7 @@ export class CedarEmbeddableTermPicker {
     const signal = controller.signal;
     const ticket = ++this.candidateTicket;
     this.rankingFor = key;
+    this.candidatesError.set(null);
     this.loadingCandidates.set(true);
     let page;
     try {
@@ -2180,7 +2362,9 @@ export class CedarEmbeddableTermPicker {
       }
       controller.abort();
       operation.fail();
-      this.error.set(messageOf(failure, phrase('errors.searchFailed')));
+      const message = messageOf(failure, phrase('errors.searchFailed'));
+      this.candidatesError.set(message);
+      this.error.set(message);
       return;
     } finally {
       // A later load owns the flag once it has started; this one only clears its own.
@@ -2315,6 +2499,10 @@ export class CedarEmbeddableTermPicker {
     }
     const operation = this.state.begin('page', () => this.question());
     const page = this.pageOf(kind) + 1;
+    if (this.loadMoreError()?.kind === kind) {
+      this.loadMoreError.set(null);
+      this.error.set(null);
+    }
     this.searching.set(true);
     this.appendingTo.set(kind);
     if (asked) this.announcement.set([passage(this.localizer.t('status.readingMore'))]);
@@ -2393,7 +2581,9 @@ export class CedarEmbeddableTermPicker {
         return;
       }
       failed = true;
-      this.error.set(messageOf(failure, phrase('errors.searchFailed')));
+      const message = messageOf(failure, phrase('errors.searchFailed'));
+      this.loadMoreError.set({ kind, message });
+      this.error.set(message);
     } finally {
       if (operation.current() && !signal?.aborted) this.appendingTo.set(null);
       // The superseding search set `searching` for its own query and owns it now; clearing it here
@@ -2428,8 +2618,34 @@ export class CedarEmbeddableTermPicker {
     return this.sourceIndex().byAcronym.get(acronym);
   }
 
+  /** The source a constraint of the field names, as its chip states it. */
+  protected scopeSource(c: ControlledTermConfig): string {
+    return definedByTheList(c) ? this.listSource(constraintUri(c)) : constraintAcronym(c);
+  }
+
+  private listSource(termIri: string): string {
+    return answerRegistry(termIri) ?? this.localizer.t('common.definedInList');
+  }
+
+  /**
+   * The source of a term the field's own list defines, or null for a term from a vocabulary. The
+   * field's constraint decides, since a hit of either kind can carry the acronym `LOCAL`.
+   */
+  protected listSourceOf(hit: Hit): string | null {
+    if (hit.type !== 'class') return null;
+    const listed = this.fieldScope()?.constraints.some(
+      (c) => definedByTheList(c) && constraintUri(c) === hit.termIri && constraintAcronym(c) === hit.sourceAcronym,
+    );
+    return listed ? this.listSource(hit.termIri) : null;
+  }
+
   protected sourceName(source: SourceRef): string {
-    return this.sourceOf(source)?.sourceName ?? source.sourceAcronym;
+    return this.recordedName(source) ?? source.sourceAcronym;
+  }
+
+  /** The name an answer gives a source. A property states its own, since its search returns no sources. */
+  private recordedName(source: SourceRef | PropertyHit): string | undefined {
+    return this.sourceOf(source)?.sourceName ?? ('sourceName' in source ? source.sourceName : undefined);
   }
 
   /**
@@ -2449,24 +2665,18 @@ export class CedarEmbeddableTermPicker {
    * row shows.
    *
    * The row shows the source and the kind of property, and the property's label is on the group
-   * above it, so the name carries both. The row's own words come last and in the order shown, so
-   * speech input reaches the row by what it says.
+   * above it, so the name carries both. The row's line stands in it unbroken and as shown, so speech
+   * input reaches the row by what it says.
    */
   protected propertyRowName(hit: PropertyHit): string {
-    return [
-      this.localizer.t('results.propertyIn', { label: hit.termLabel, acronym: hit.sourceAcronym }),
-      this.sourceNameIfDistinct(hit),
-      this.authorityOf(hit),
-      this.localizer.t(`results.propertyKind.${hit.propertyKind}`),
-    ]
-      .filter((part) => part !== '')
-      .join(', ');
+    const property = this.localizer.t('results.propertyIn', { label: hit.termLabel, source: this.propertyLine(hit) });
+    return `${property}, ${this.localizer.t(`results.propertyKind.${hit.propertyKind}`)}`;
   }
 
   /** The name only when it says more than the acronym, so a row never reads "BERO BERO". */
   protected sourceNameIfDistinct(source: SourceRef): string {
     const acronym = source.sourceAcronym;
-    const name = this.sourceOf(source)?.sourceName;
+    const name = this.recordedName(source);
     return name === undefined || name === acronym ? '' : name;
   }
 
@@ -2503,7 +2713,8 @@ export class CedarEmbeddableTermPicker {
     const map = new Map<string, VersionInfo | undefined | typeof CedarEmbeddableTermPicker.AMBIGUOUS_RELEASE>();
     for (const c of scope.constraints) {
       const acronym = servedAcronym(constraintAcronym(c));
-      if (!acronym) continue;
+      // An answer its own list defines has no release, so its row names none.
+      if (!acronym || definedByTheList(c)) continue;
       if (!map.has(acronym)) {
         map.set(acronym, c.version);
       } else {
@@ -2564,24 +2775,35 @@ export class CedarEmbeddableTermPicker {
     return this.pinned().has(acronym);
   }
 
+  private historyKey(acronym: string, system?: string): string {
+    const provider = systemOf(system);
+    return provider === DEFAULT_SOURCE_SYSTEM ? acronym : `${provider}\u0000${acronym}`;
+  }
+
   /**
    * Reads a source's releases, newest first, fetched once per ontology rather than with every
    * search. Returns null where a newer question superseded the read. An answer with no releases is
    * not kept, so opening the history again asks again.
    */
-  private async loadHistory(acronym: string): Promise<readonly VersionInfo[] | null> {
-    const held = this.histories().get(acronym);
+  private async loadHistory(acronym: string, system?: string): Promise<readonly VersionInfo[] | null> {
+    const key = this.historyKey(acronym, system);
+    const held = this.histories().get(key);
     if (held) {
       return held;
     }
-    const operation = this.state.begin(`history:${acronym}`, () => this.question());
+    const operation = this.state.begin(`history:${key}`, () => this.question());
+    const provider = systemOf(system);
+    const sourceSelector: SourceSelector =
+      provider === DEFAULT_SOURCE_SYSTEM
+        ? { sourceAcronym: acronym }
+        : { sourceAcronym: acronym, sourceSystem: provider };
     let response: SearchResponse;
     try {
       response = await this.client.search(
         {
           query: this.text().trim(),
           types: ['ontology'],
-          sources: [{ sourceAcronym: acronym }],
+          sources: [sourceSelector],
           includeVersions: true,
           pageSize: 1,
         },
@@ -2594,8 +2816,11 @@ export class CedarEmbeddableTermPicker {
     }
     if (!operation.current()) return null;
     operation.finish();
-    const history = response.sources.find((s) => s.sourceAcronym === acronym)?.versions ?? [];
-    if (history.length) this.histories.update((map) => new Map(map).set(acronym, history));
+    const matched =
+      response.sources.find((s) => s.sourceAcronym === acronym && sameSystem(s.sourceSystem, provider)) ??
+      response.sources.find((s) => s.sourceAcronym === acronym);
+    const history = matched?.versions ?? [];
+    if (history.length) this.histories.update((map) => new Map(map).set(key, history));
     return history;
   }
 
@@ -2606,23 +2831,66 @@ export class CedarEmbeddableTermPicker {
    * A failed read says so in the history rather than in the notice above the results, which speaks
    * for the search.
    */
-  private readonly historyEnd = signal<{ readonly acronym: string; readonly failure: Message | null } | null>(null);
+  private readonly historyEnd = signal<{
+    readonly key: string;
+    readonly acronym: string;
+    readonly failure: Message | null;
+  } | null>(null);
 
   /** What the history says in place of its releases once its read has ended without any. */
-  protected historyNoteOf(acronym: string): readonly Passage[] | null {
+  protected historyNoteOf(acronym: string, system?: string): readonly Passage[] | null {
     const end = this.historyEnd();
-    if (end?.acronym !== acronym) return null;
+    if (end?.key !== this.historyKey(acronym, system)) return null;
     return end.failure === null
       ? [passage(this.localizer.t('history.none', { acronym }))]
       : this.within('history.failed', 'reason', end.failure);
   }
 
-  protected historyOf(acronym: string): readonly VersionInfo[] {
-    return this.histories().get(acronym) ?? [];
+  protected historySourceLabel(hit: Hit): string {
+    const system = sourceSystemLabel(hit.sourceSystem);
+    const authority = this.authorityOf(hit);
+    return authority && authority.toLowerCase() !== system.toLowerCase() ? `${system} (${authority})` : system;
   }
 
-  protected isHistoryOpen(acronym: string): boolean {
-    return this.historyFor() === acronym;
+  protected addedLabelFor(subject: Hit): string | null {
+    if (!this.tableMode() || !this.addedHere().has(this.subjectKey(subject))) return null;
+    const uri = this.termIriOf(subject);
+    const expectedVersion = subject.type === 'property' ? subject.versionId : (this.pinOf(subject)?.id ?? null);
+    const present = this.draft().constraints.some((c) => {
+      if (!sameSystem(c.sourceSystem, subject.sourceSystem)) return false;
+      if (constraintAcronym(c) !== subject.sourceAcronym) return false;
+      if ((c.version?.id ?? null) !== expectedVersion) return false;
+      switch (subject.type) {
+        case 'ontology':
+          return c.sourceType === 'ontology';
+        case 'branch':
+          return c.sourceType === 'ontology-branch' && constraintUri(c) === uri;
+        case 'valueSet':
+          return c.sourceType === 'value-set' && constraintUri(c) === uri;
+        case 'property':
+          return c.sourceType === 'ontology-property' && constraintUri(c) === uri;
+        case 'class':
+          return (c.sourceType === 'ontology-term' || c.sourceType === 'ontology-branch') && constraintUri(c) === uri;
+      }
+    });
+    if (!present) return null;
+    const label =
+      subject.type === 'class' || subject.type === 'property'
+        ? subject.termLabel
+        : subject.type === 'branch'
+          ? subject.termBaseLabel
+          : subject.type === 'valueSet'
+            ? valueSetName(subject)
+            : (this.sourceOf(subject)?.sourceName ?? subject.sourceAcronym);
+    return this.localizer.t('table.added', { label });
+  }
+
+  protected historyOf(acronym: string, system?: string): readonly VersionInfo[] {
+    return this.histories().get(this.historyKey(acronym, system)) ?? [];
+  }
+
+  protected isHistoryOpen(rowKey: string): boolean {
+    return this.historyFor() === rowKey;
   }
 
   /**
@@ -2635,29 +2903,29 @@ export class CedarEmbeddableTermPicker {
   protected gridRowsOf(hits: readonly (OntologyHit | ValueSetHit)[]): number {
     const detail = this.tableMode() ? 1 : 2;
     return hits.reduce(
-      (rows, hit) => rows + 1 + (this.isHistoryOpen(hit.sourceAcronym) ? 1 : 0) + (this.isMarked(hit) ? detail : 0),
+      (rows, hit) => rows + 1 + (this.isHistoryOpen(this.keyOf(hit)) ? 1 : 0) + (this.isMarked(hit) ? detail : 0),
       0,
     );
   }
 
   /** Opens the full history under the row, or closes it if this row already has it open. */
-  protected async openHistory(acronym: string): Promise<void> {
-    if (this.historyFor() === acronym) {
+  protected async openHistory(acronym: string, rowKey = acronym, system?: string): Promise<void> {
+    if (this.historyFor() === rowKey) {
       this.historyFor.set(null);
       return;
     }
-    this.historyFor.set(acronym);
+    this.historyFor.set(rowKey);
     this.historyEnd.set(null);
     let failure: Message | null = null;
     try {
-      const history = await this.loadHistory(acronym);
+      const history = await this.loadHistory(acronym, system);
       if (history === null || history.length) return;
     } catch (error) {
       failure = messageOf(error, phrase('errors.searchFailed'));
     }
-    if (!this.state.active || this.historyFor() !== acronym) return;
-    this.historyEnd.set({ acronym, failure });
-    this.announcement.set(this.historyNoteOf(acronym) ?? []);
+    if (!this.state.active || this.historyFor() !== rowKey) return;
+    this.historyEnd.set({ key: this.historyKey(acronym, system), acronym, failure });
+    this.announcement.set(this.historyNoteOf(acronym, system) ?? []);
   }
 
   /** Which release the row is currently reading: the pinned one, else the current one. */
@@ -2713,15 +2981,13 @@ export class CedarEmbeddableTermPicker {
         this.hierarchyReads.delete(key);
       }
     }
-    this.pinned.update((map) => {
-      const updated = new Map(map);
-      if (index === 0) {
-        updated.delete(acronym);
-      } else {
-        updated.set(acronym, version);
-      }
-      return updated;
-    });
+    const updated = new Map(this.pinned());
+    if (index === 0) {
+      updated.delete(acronym);
+    } else {
+      updated.set(acronym, version);
+    }
+    this.setPins(updated);
     // Choosing a release opens the row it belongs to. The release list can be opened from the row's
     // own count without marking it, and a version chosen with no hierarchy on screen shows an author
     // nothing of what they changed — which is the whole of what a release means to a term.
@@ -2743,7 +3009,7 @@ export class CedarEmbeddableTermPicker {
 
   private constraintVersion(constraint: ControlledTermConfig): VersionInfo | undefined {
     if (constraint.version?.id) return constraint.version;
-    const acronym = this.constraintAcronym(constraint);
+    const acronym = constraintAcronym(constraint);
     const source = this.sourceOf({ sourceSystem: constraint.sourceSystem, sourceAcronym: acronym });
     return source ? source.version : this.observedVersions().get(this.hashKey(constraint.sourceSystem, acronym));
   }
@@ -2824,6 +3090,69 @@ export class CedarEmbeddableTermPicker {
     this.text.set((event.target as HTMLInputElement).value);
   }
 
+  /** Whether the text is too short to search every ontology with. */
+  private readonly belowFloor = computed(() => {
+    const query = this.queryText();
+    return (
+      query.length > 0 &&
+      hasFewerGraphemes(query, MIN_CORPUS_QUERY) &&
+      this.narrowedTo().length === 0 &&
+      this.effectiveSources().length === 0
+    );
+  });
+
+  /**
+   * Enter asks a failed search again. The text has not changed, so nothing else would, and an
+   * author had to edit it and change it back.
+   */
+  protected askAgain(event: Event): void {
+    if ((event as KeyboardEvent).isComposing || this.readOnly() || !this.askable()) return;
+    const pageFailure = this.loadMoreError();
+    if (pageFailure && pageFailure.kind === this.activeTab()) {
+      this.retryLoadMore();
+      return;
+    }
+    clearTimeout(this.debounce);
+    void this.run(this.queryText());
+  }
+
+  /** Retries only the failed next page, preserving results already loaded above it. */
+  protected retryLoadMore(): void {
+    const pageFailure = this.loadMoreError();
+    if (!pageFailure) return;
+    this.loadMoreError.set(null);
+    this.error.set(null);
+    void this.loadMore(pageFailure.kind, true);
+  }
+
+  /** Whether a search failed that asking again could answer. One that is too short or has no server could not. */
+  protected readonly askable = computed(
+    () =>
+      this.error() !== null &&
+      !this.searching() &&
+      !this.belowFloor() &&
+      this.configurationError() === null &&
+      serverBase(this.terminologyBaseUrl()) !== null,
+  );
+
+  /** The same, from the notice's own button. The button leaves with the notice, so focus goes to the search box. */
+  protected tryAgain(event: Event): void {
+    this.searchBox()?.nativeElement.focus();
+    this.askAgain(event);
+  }
+
+  private readonly searchBox = viewChild<ElementRef<HTMLInputElement>>('searchBox');
+
+  /**
+   * Puts the keyboard in the search box, for the element's own `focus()`. A host that opens the
+   * picker in a dialog calls it before the picker has drawn, so it waits for the box.
+   */
+  readonly focusSearch = (options?: FocusOptions): void => {
+    const box = this.searchBox()?.nativeElement;
+    if (box) box.focus(options);
+    else afterNextRender(() => this.searchBox()?.nativeElement.focus(options), { injector: this.injector });
+  };
+
   /**
    * Opens a folded label, or closes it, and selects the first row it opens onto.
    *
@@ -2836,6 +3165,7 @@ export class CedarEmbeddableTermPicker {
     const opening = this.expanded() !== label;
     const tab = this.activeTab();
     this.expandedByTab.update((open) => ({ ...open, [tab]: opening ? label : null }));
+    if (opening) this.lastOpened.update((opened) => ({ ...opened, [tab]: label }));
     const first = hits[0];
     if (opening && first !== undefined && !hits.some((hit) => this.isSelected(hit))) {
       this.setPick(first);
@@ -2890,27 +3220,6 @@ export class CedarEmbeddableTermPicker {
   protected localNameOf(iri: string): string {
     const cut = Math.max(iri.lastIndexOf('/'), iri.lastIndexOf('#'));
     return cut < 0 ? iri : iri.slice(cut + 1);
-  }
-
-  /**
-   * The IRI that addresses the chosen thing, as a constraint records it.
-   *
-   * A term or a property is addressed by its own IRI, a branch or a value set by the root everything
-   * under it hangs from, and an ontology by the ontology's IRI. An author reads the label and the
-   * constraint stores this IRI, so the bar shows both rather than leaving the second to be inferred
-   * from the first.
-   */
-  private iriOf(hit: Hit): string {
-    switch (hit.type) {
-      case 'class':
-      case 'property':
-        return hit.termIri;
-      case 'branch':
-      case 'valueSet':
-        return hit.termBaseIri;
-      default:
-        return this.sourceIriOf(hit);
-    }
   }
 
   /** The ontology's own IRI, which an ontology constraint records in place of a term's. */
@@ -3048,7 +3357,9 @@ export class CedarEmbeddableTermPicker {
         hasReleases = true;
       }
       const source = this.sourceOf(hit);
-      const sourceName = source?.sourceName ?? hit.sourceAcronym;
+      const listSource = this.listSourceOf(hit);
+      const who = listSource ?? hit.sourceAcronym;
+      const sourceName = listSource === null ? (source?.sourceName ?? hit.sourceAcronym) : '';
       const authority = providerLabel(source?.authorityLabel ?? source?.authority ?? '');
       const twins = CedarEmbeddableTermPicker.twinsOf(hits, hit);
       let apart = '';
@@ -3068,7 +3379,7 @@ export class CedarEmbeddableTermPicker {
           ? this.localizer.t('detail.replacedBy', { term: hit.replacedBy.termLabel ?? hit.replacedBy.termIri })
           : '';
       const line = CedarEmbeddableTermPicker.line(
-        [hit.sourceAcronym],
+        [who],
         hit.type === 'class' ? [sourceName, authority, apart, replacedByText] : [sourceName, authority, apart],
       );
       const descendantsText =
@@ -3076,6 +3387,7 @@ export class CedarEmbeddableTermPicker {
       rows.push({
         hit,
         key: this.keyOf(hit),
+        who,
         sourceName,
         authority,
         apart,
@@ -3181,96 +3493,84 @@ export class CedarEmbeddableTermPicker {
   }
 
   /**
-   * What the marked row would put on the field, said in a phrase.
-   *
-   * A row is dense with the evidence for choosing it and says nothing about the choice itself. The
-   * summary is the other half: the kind of constraint, the thing it names, and the release it would
-   * be recorded at — the sentence an author is about to commit to.
+   * The name of a pinned release that a later reading of the same source has corrected, or null.
+   * The pin still resolves, so it is said rather than changed underneath the author.
    */
-  protected readonly selection = computed<Selection | null>(() => {
-    const hit = this.picked();
-    if (hit === null) {
-      return null;
-    }
-    const acronym = hit.sourceAcronym;
+  protected supersededRelease(hit: Hit): string | null {
     const pinned = this.pinOf(hit);
-    const version = this.nameOf(pinned ?? this.sourceOf(hit)?.version);
-    // The date and the hash only where one was chosen: they are what a pinned constraint records
-    // beside the declared version, and an unpinned one records none of the three.
-    const of = {
-      effectiveDate: pinned?.effectiveDate,
-      id: pinned?.id,
-      definition: hit.type === 'class' ? hit.definition : undefined,
-      iri: this.iriOf(hit),
-      // A pin can name an extraction a later one has corrected. It still resolves, so this is
-      // something to say rather than something to fix underneath the author.
-      superseded: this.sourceOf(hit)?.version?.superseded === true,
-      source: { sourceSystem: hit.sourceSystem, sourceAcronym: acronym },
-    };
-    switch (hit.type) {
-      case 'ontology':
-        return {
-          noun: 'ontology',
-          what: this.sourceName(hit) || acronym,
-          acronym,
-          version,
-          pinned: pinned !== undefined,
-          ...of,
-        };
-      case 'branch':
-        return {
-          noun: 'branch',
-          what: hit.termBaseLabel,
-          descendants: this.descendantsOf(hit),
-          acronym,
-          version,
-          pinned: pinned !== undefined,
-          ...of,
-        };
-      case 'valueSet':
-        return {
-          noun: 'valueSet',
-          what: valueSetName(hit),
-          descendants: hit.termCount,
-          acronym,
-          version,
-          pinned: pinned !== undefined,
-          ...of,
-        };
-      default:
-        return {
-          noun: hit.type === 'property' ? 'property' : 'term',
-          what: hit.termLabel,
-          acronym,
-          version,
-          pinned: pinned !== undefined,
-          ...of,
-        };
-    }
-  });
+    const version = this.sourceOf(hit)?.version;
+    return pinned && version?.superseded === true ? this.nameOf(pinned) : null;
+  }
+
+  /** What the source says a term means, where it says anything. */
+  protected definitionOf(hit: Hit): string | undefined {
+    return hit.type === 'class' ? hit.definition : undefined;
+  }
 
   /**
    * Marks a row, or closes the one already marked.
    *
    * The panel a mark opens has no dismissal of its own, and a tree deep enough to fill the list is
    * exactly when an author wants it gone. Clicking the row again is where they will try, so that is
-   * what closes it. The selection survives: closing the panel says nothing about what was chosen,
-   * and the bar goes on stating it.
+   * what closes it. The selection survives: closing the panel says nothing about what was chosen.
    */
   protected mark(hit: Hit): void {
     if (this.isMarked(hit)) {
-      // Closes the panel and leaves the row selected: the bar goes on naming it, and so does the row.
+      // Closes the panel and leaves the row selected.
       this.marked.set(null);
       this.setPick(hit);
       return;
     }
     this.marked.set(hit);
     this.setPick(hit);
+    this.treeStop.set(null);
+    this.reveal();
     if (hit.type === 'class' || hit.type === 'branch') {
-      void this.readHierarchy(hit);
+      void this.readHierarchy(hit).then(() => {
+        if (this.state.active && this.marked() === hit) this.reveal();
+      });
     } else if (hit.type === 'valueSet') {
       void this.readValueSet(hit);
     }
+  }
+
+  /** Picks the property an open detail has read, which gives the detail its full height. */
+  protected propertyRead(hit: PropertyHit | null): void {
+    this.setPick(hit);
+    if (hit !== null) this.reveal();
+  }
+
+  /**
+   * Scrolls the opened row and what it opened into view, in the picker's own boxes and no further.
+   * A host that limits the picker's height can make the element itself one of them.
+   *
+   * A row low in a short list opened below the fold, and its button with it. Each box moves only as
+   * far as the row needs. The page around the picker stays where the author has it.
+   */
+  private reveal(): void {
+    afterNextRender(
+      () => {
+        const root = this.host.nativeElement.shadowRoot ?? this.host.nativeElement;
+        const opened =
+          root.querySelector('.results .selection-detail')?.closest('.hit > *, li') ??
+          root.querySelector('.results cetp-property-detail')?.closest('li');
+        const row = opened?.querySelector('.row.marked, .child.marked, .marked') ?? opened;
+        if (!opened || !row) return;
+        for (const box of [
+          root.querySelector('.results'),
+          root.querySelector('section.picker'),
+          this.host.nativeElement,
+        ]) {
+          if (!box) continue;
+          const view = box.getBoundingClientRect();
+          const top = Math.min(row.getBoundingClientRect().top, opened.getBoundingClientRect().top) - view.top;
+          const bottom = opened.getBoundingClientRect().bottom - view.bottom;
+          if (bottom > 0) box.scrollTop += Math.min(bottom, top);
+          else if (top < 0) box.scrollTop += top;
+        }
+      },
+      { injector: this.injector },
+    );
   }
 
   /**
@@ -3667,7 +3967,7 @@ export class CedarEmbeddableTermPicker {
     // under the same key the panel looks it up by. Fetching it directly here left the re-rooted
     // panel waiting on a read that had already happened and been thrown away.
     const operation = this.state.begin('follow', () => this.treeQuestion(acronym));
-    const trackedKey = this.keyOf(picked);
+    const trackedKey = this.subjectKey(picked);
     this.following.set(trackedKey);
     try {
       await this.readHierarchy(picked);
@@ -3822,10 +4122,13 @@ export class CedarEmbeddableTermPicker {
     if (this.configurationError()) return this.configurationError();
     const vocabulary = this.vocabulary();
     if (hit && vocabulary && !vocabulary.has(hit.sourceAcronym)) return phrase('errors.outsideFieldVocabulary');
+    if (hit && hit.type !== 'ontology' && !validIri('termIri' in hit ? hit.termIri : hit.termBaseIri)) {
+      return phrase('errors.unusableAddress');
+    }
     if (hit === null || (hit.type !== 'class' && hit.type !== 'branch' && hit.type !== 'valueSet')) {
       return null;
     }
-    if (this.following() === this.keyOf(hit)) {
+    if (this.following() === this.subjectKey(hit)) {
       return phrase('errors.checkingRelease');
     }
     if (!this.releaseOf(hit)) {
@@ -3838,7 +4141,66 @@ export class CedarEmbeddableTermPicker {
 
   /** The same, for whatever is currently selected, which is what the bar is about. */
   protected selectionBlocked(): Message | null {
-    return this.unrecordable(this.picked());
+    const picked = this.picked();
+    const kind = picked === null ? undefined : this.offeredKinds(picked)[0];
+    return this.unrecordable(picked !== null && kind !== undefined ? this.asKind(kind, picked) : picked);
+  }
+
+  /**
+   * What a term can be chosen as: the term alone, or it and everything under it.
+   *
+   * The kind the open tab lists comes first, wherever in the tree the term was picked. A term with
+   * nothing under it is offered alone, unless the host takes branches only.
+   */
+  protected offeredKinds(hit: Hit): readonly TermKind[] {
+    if (hit.type !== 'class' && hit.type !== 'branch') return [];
+    const enabled = this.tabs();
+    if (!enabled.includes('branch')) return ONLY_TERM;
+    if (!enabled.includes('class')) return ONLY_BRANCH;
+    if (!this.hasSubtypes(hit)) return ONLY_TERM;
+    return this.activeTab() === 'branch' ? BRANCH_FIRST : TERM_FIRST;
+  }
+
+  private hasSubtypes(hit: ClassHit | BranchHit): boolean {
+    return (
+      (hit.type === 'branch' ? hit.descendantCount > 0 : hit.hasChildren || hit.descendantCount > 0) ||
+      (this.hierarchyOf(hit)?.descendantCount ?? 0) > 0
+    );
+  }
+
+  /** The words on the button that adds a term as `kind`. They name the kind only where there are two to choose from. */
+  protected offerLabel(kind: TermKind): string {
+    const both = this.tabs().includes('class') && this.tabs().includes('branch');
+    return both ? (kind === 'branch' ? 'detail.selectBranch' : 'detail.selectTerm') : 'common.select';
+  }
+
+  /** What the button would allow, said in full for its title. */
+  protected offerTitle(kind: TermKind, hit: Hit): string {
+    const label = hit.type === 'branch' ? hit.termBaseLabel : hit.type === 'class' ? hit.termLabel : '';
+    return this.localizer.t(kind === 'branch' ? 'detail.selectBranchTitle' : 'detail.selectTermTitle', { label });
+  }
+
+  /** The same term as the other kind of constraint. Any other result is returned as it is. */
+  protected asKind(kind: TermKind, hit: Hit): Hit {
+    if (kind === hit.type || (hit.type !== 'class' && hit.type !== 'branch')) return hit;
+    const shared = {
+      sourceSystem: hit.sourceSystem,
+      sourceAcronym: hit.sourceAcronym,
+      obsolete: hit.obsolete,
+      descendantCount: this.hierarchyOf(hit)?.descendantCount ?? hit.descendantCount,
+      ...(hit.links === undefined ? {} : { links: hit.links }),
+      ...(hit.names === undefined ? {} : { names: hit.names }),
+    };
+    return hit.type === 'class'
+      ? { ...shared, type: 'branch', termBaseIri: hit.termIri, termBaseLabel: hit.termLabel }
+      : {
+          ...shared,
+          type: 'class',
+          termType: 'class',
+          termIri: hit.termBaseIri,
+          termLabel: hit.termBaseLabel,
+          hasChildren: this.hasSubtypes(hit),
+        };
   }
 
   protected isPicked(row: TreeRow): boolean {
@@ -3848,16 +4210,36 @@ export class CedarEmbeddableTermPicker {
     );
   }
 
+  /** The term of the open tree that focus last stood on, which Tab comes back to. */
+  protected readonly treeStop = signal<string | null>(null);
+
+  /** The one term of a tree that Tab stops at: where focus was, else the term picked, else the row's own. */
+  protected treeStopOf(rows: readonly TreeRow[]): string | undefined {
+    const last = this.treeStop();
+    const stop =
+      rows.find((row) => row.key === last) ??
+      rows.find((row) => this.isPicked(row)) ??
+      rows.find((row) => row.self) ??
+      rows[0];
+    return stop?.key;
+  }
+
+  protected treeKey(event: KeyboardEvent, row: TreeRow): void {
+    moveInTree(event, () => void this.toggleNode(row.acronym, row.iri));
+  }
+
   /** Chooses a term reached by browsing rather than by searching. */
   protected chooseNode(hit: Hit, row: TreeRow): void {
     if (this.staleAnswer()) return;
-    const node = this.nodeAsHit(hit, row);
+    const term = this.nodeAsHit(hit, row);
+    const kind = this.offeredKinds(term)[0];
+    const node = kind === undefined ? term : this.asKind(kind, term);
     // A double-click arrives while its first click is still reading the term at a pinned release,
     // and a term there is recorded only once that read finds it. It waits for the read rather than
     // being refused as still checking, which did nothing an author could see.
     if (this.releaseOf(node) && this.hierarchyOutcomeOf(node) === undefined) {
       const asked = this.treeQuestion(node.sourceAcronym);
-      void this.readHierarchy(node).then(() => {
+      void this.readHierarchy(term).then(() => {
         if (this.state.active && this.treeQuestion(node.sourceAcronym) === asked) this.choose(node);
       });
       return;
@@ -3941,37 +4323,68 @@ export class CedarEmbeddableTermPicker {
       );
       return;
     }
-    const maximum = this.maximumTerms();
-    if (maximum !== undefined && this.draft().constraints.length >= maximum) {
-      this.selectionProblem.set(phrase(countKey('errors.tooManyToAdd', maximum), { maximum }));
-      return;
-    }
     this.selectionProblem.set(null);
     const source = this.sourceOf(hit);
     const config = toControlledTermConfig({
       ...hit,
       version,
-      sourceName: source?.sourceName,
+      sourceName: this.recordedName(hit),
       sourceIri: source?.sourceIri,
     });
     if (this.draft().constraints.some((c) => c && constraintIdentity(c) === constraintIdentity(config))) {
       this.selectionProblem.set(phrase('errors.alreadyInTable'));
       return;
     }
+    // After the check above: a full table that already holds the choice has nothing to remove for it.
+    const maximum = this.maximumTerms();
+    if (maximum !== undefined && this.draft().constraints.length >= maximum) {
+      this.selectionProblem.set(phrase(countKey(this.limitKey('tooManyToAdd'), maximum), { maximum }));
+      return;
+    }
     this.recordHitSelection(hit);
+    this.addedHere.update((added) => new Set(added).add(this.subjectKey(hit)));
     if (hit.type === 'class' && hit.obsolete) {
-      const keys = this.obsoleteKeysOf(hit);
-      this.pickedObsolete.update((seen) => {
-        const next = new Set(seen);
-        for (const key of keys) next.add(key);
-        return next;
-      });
+      this.notePickedObsolete(this.obsoleteKeysOf(hit));
+      if (version?.id) void this.checkObsoleteAt(hit, version.id);
     }
     this.editDraft((d) => ({
       ...d,
       constraints: [...d.constraints, config],
     }));
     this.announcement.set([passage(this.localizer.t('table.added', { label: this.constraintLabel(config) }))]);
+    this.showAdded();
+  }
+
+  /** Scrolls the table to the row just added, which joins it at the end and below the fold of a long one. */
+  private showAdded(): void {
+    afterNextRender(
+      () => {
+        const root = this.host.nativeElement.shadowRoot ?? this.host.nativeElement;
+        const table = root.querySelector('cetp-constraint-table .constraint-set');
+        const row = [...(table?.querySelectorAll('.constraint-toggle') ?? [])].at(-1)?.closest('tr');
+        if (!table || !row) return;
+        table.scrollTop += Math.max(0, row.getBoundingClientRect().bottom - table.getBoundingClientRect().bottom);
+      },
+      { injector: this.injector },
+    );
+  }
+
+  private notePickedObsolete(keys: readonly string[]): void {
+    this.pickedObsolete.update((seen) => new Set([...seen, ...keys]));
+  }
+
+  /**
+   * Warns about a term added at an older release where that release calls it obsolete too.
+   *
+   * The search says what the current release says. A term retired since is live in the release the
+   * constraint names, so that release is asked. An unanswered question leaves the row without a
+   * warning until its details open, which ask the same.
+   */
+  private async checkObsoleteAt(hit: ClassHit, release: string): Promise<void> {
+    const key = scopedTermKey(hit.sourceSystem, hit.sourceAcronym, release, hit.termIri);
+    if (this.pickedObsolete().has(key)) return;
+    const record = await readClassRecord(this.client, hit, hit.termIri, release).catch(() => null);
+    if (record?.hit?.obsolete === true && this.state.active) this.notePickedObsolete([key]);
   }
 
   /** Shadow-logs a committed class, branch, or ontology pick together with its shown position. */

@@ -1,11 +1,13 @@
 {
   "common": {
     "unversioned": "Verzió nélküli",
-    "currentTerms": "A választható kifejezések közzététel után változhatnak.",
+    "currentTerms": "A választható fogalmak közzététel után változhatnak.",
     "gazCoverage": "Az ágak csak az alosztályokat követik, a földrajzi elhelyezkedést nem.",
     "hhearCoverage": "A lefedettség részleges. Egyes intézmények és szülőkapcsolatok hiányoznak.",
     "latest": "legújabb",
+    "definedInList": "Ebben a listában meghatározva",
     "select": "Kiválasztás",
+    "close": "Bezárás",
     "reading": "beolvasás…",
     "pinned": "rögzített",
     "publicationStatus": "Közzétételi állapot",
@@ -46,7 +48,10 @@
     "deprecated": "Elavult",
     "replacedBy": "helyettesítője: {{term}}",
     "noReplacement": "a forrás nem nevez meg helyettesítőt",
-    "useThisTerm": "Fogalom használata"
+    "selectTerm": "Fogalom kiválasztása",
+    "selectBranch": "Ág kiválasztása",
+    "selectTermTitle": "Csak ez a fogalom megengedett: {{label}}.",
+    "selectBranchTitle": "Ez a fogalom és az alatta lévők megengedettek: {{label}}."
   },
   "history": {
     "count": {
@@ -67,8 +72,7 @@
     "findConstraints": "Fogalmak, ágak vagy ontológiák keresése",
     "placeholderDefaultTerm": "Alapértelmezett fogalom keresése",
     "placeholderTerms": "Fogalom keresése",
-    "placeholderConstraints": "Keresés",
-    "close": "Bezárás választás nélkül"
+    "placeholderConstraints": "Keresés"
   },
   "selection": {
     "heading": {
@@ -79,14 +83,7 @@
       "property": "Kiválasztott tulajdonság"
     },
     "supersededTitle": "Ugyanezen forrásbájtoknak létezik egy későbbi beolvasása. Ez a rögzítés továbbra is feloldható.",
-    "superseded": "felülírt",
-    "details": {
-      "term": "Fogalom részletei",
-      "branch": "Ág részletei",
-      "ontology": "Ontológia részletei",
-      "valueSet": "Értékkészlet részletei",
-      "property": "Tulajdonság részletei"
-    }
+    "superseded": "felülírt"
   },
   "narrowing": {
     "searchingOnly": "Keresés csak ezekben:",
@@ -128,7 +125,8 @@
     "results": "Találatok: {{counts}}.",
     "readingMore": "további találatok beolvasása…",
     "noMore": "nincs több találat",
-    "unavailable": "{{acronym}}: a keresés nem terjedt ki erre a forrásra — {{reason}}. A fogalmai ezért hiányoznak a találatok közül, nem azért, mert a szótárban nem szerepelnek."
+    "unavailable": "{{acronym}}: a keresés nem terjedt ki erre a forrásra — {{reason}}. A fogalmai ezért hiányoznak a találatok közül, nem azért, mert a szótárban nem szerepelnek.",
+    "tryAgain": "Újra"
   },
   "counts": {
     "descendants": {
@@ -153,9 +151,9 @@
         "many": "{{branches}} ág {{count}} ontológiában"
       }
     },
-    "terms": {
-      "one": "{{count}} fogalom",
-      "many": "{{count}} fogalom"
+    "matchingTerms": {
+      "one": "{{count}} egyező fogalom",
+      "many": "{{count}} egyező fogalom"
     },
     "values": {
       "one": "{{count}} érték",
@@ -171,7 +169,7 @@
     "noBranches": "Nincs egyező ág. Az ág olyan fogalom, amelynek leszármazottai vannak.",
     "noTermsMatch": "nincs egyező fogalom",
     "noOntologies": "Egyik szótár neve sem ez, és egyikben sincs egyező fogalom.",
-    "propertyIn": "{{label}} ({{acronym}})",
+    "propertyIn": "{{label}} ({{source}})",
     "propertyKind": {
       "object": "objektumtulajdonság",
       "datatype": "adattípus-tulajdonság",
@@ -181,7 +179,7 @@
     "noValueSets": "Nincs egyező értékkészlet."
   },
   "errors": {
-    "terminologyNotConfigured": "A kifejezéskeresés a terminologyBaseUrl beállításáig nem érhető el.",
+    "terminologyNotConfigured": "A fogalomkeresés a terminologyBaseUrl beállításáig nem érhető el.",
     "terminologyBaseUrl": "A terminologyBaseUrl értéke http vagy https URL, illetve például /terminology/ alakú útvonal legyen, hitelesítő adatok, lekérdezés és töredék nélkül.",
     "maximumTerms": "A maximumTerms értéke pozitív egész szám legyen; korlát nélküli működéshez hagyja el.",
     "termTypes": "A termTypes értéke a class, branch, ontology, valueSet és property értékekből álló tömb legyen.",
@@ -194,27 +192,28 @@
       "many": "Legfeljebb {{maximum}} fogalmat választhat ki. Újabb kiválasztásához távolítson el egy bejegyzést a táblázatból."
     },
     "corpusQueryTooShort": {
-      "one": "A teljes gyűjteményben való kereséshez legalább {{count}} karakter szükséges. Rövidebb kereséshez szűkítsen egy ontológiára.",
-      "many": "A teljes gyűjteményben való kereséshez legalább {{count}} karakter szükséges. Rövidebb kereséshez szűkítsen egy ontológiára."
+      "one": "Az összes ontológiában való kereséshez írjon be legalább {{count}} karaktert, vagy válasszon egy ontológiát a rövidebb kereséshez.",
+      "many": "Az összes ontológiában való kereséshez írjon be legalább {{count}} karaktert, vagy válasszon egy ontológiát a rövidebb kereséshez."
     },
     "searchFailed": "A keresés sikertelen.",
     "typeNotEnabled": "Ez a fogalomtípus nincs engedélyezve.",
     "outsideFieldVocabulary": "A mező szótárából válasszon fogalmat.",
+    "unusableAddress": "Ez a fogalom nem adható hozzá, mert az ontológiája érvénytelen webes azonosítót ad meg hozzá.",
     "alreadyInTable": "Ez a kiválasztás már szerepel a táblázatban.",
     "serverAnswered": "A terminológiai szerver {{status}} állapotkóddal válaszolt.",
     "propertySearchFailed": "A tulajdonságkeresés sikertelen.",
     "propertyLookupFailed": "A tulajdonság lekérdezése sikertelen ({{status}}).",
     "termNotHeld": "A tárban nincs ilyen fogalom: {{iri}} ({{acronym}}).",
     "propertyUnreadable": "Ez a tulajdonság nem olvasható be.",
-    "constraintShape": "A megadott korlátozáskészlet hiányos. Töltse be újra a gazdaalkalmazásból.",
-    "invalidConstraint": "A(z) {{number}}. korlátozás érvénytelen vagy nem engedélyezett. Javítsa a mélységét, vagy törölje és válassza ki újra.",
+    "constraintShape": "A megadott megkötéskészlet hiányos. Töltse be újra a gazdaalkalmazásból.",
+    "invalidConstraint": "A(z) {{number}}. megkötés érvénytelen vagy nem engedélyezett. Javítsa a mélységét, vagy törölje és válassza ki újra.",
     "invalidAction": "A(z) {{number}}. művelet érvénytelen. Alkalmazás előtt törölje.",
-    "checkingRelease": "Annak ellenőrzése, hogy a kiadás tartalmazza-e a kifejezést.",
-    "invalidResponse": "A terminológiai kiszolgáló hiányos választ adott. Próbálja újra.",
+    "checkingRelease": "Annak ellenőrzése, hogy a kiadás tartalmazza-e a fogalmat.",
+    "invalidResponse": "A terminológiai szerver hiányos választ adott. Próbálja újra.",
     "sources": "A megadott szótári hatókör érvénytelen.",
     "fieldConstraints": "A megadott keresési megkötések érvénytelenek.",
-    "unreachable": "A terminológiai kiszolgáló nem érhető el. Ellenőrizze a kapcsolatot, és próbálja újra.",
-    "timedOut": "A terminológiai kiszolgáló {{seconds}} másodpercen belül nem válaszolt. Próbálja újra."
+    "unreachable": "A terminológiai szerver nem érhető el. Ellenőrizze a kapcsolatot, és próbálja újra.",
+    "timedOut": "A terminológiai szerver {{seconds}} másodpercen belül nem válaszolt. Próbálja újra."
   },
   "table": {
     "label": "Mezőmegkötések",
@@ -242,13 +241,13 @@
       "one": "{{count}} kizárva",
       "many": "{{count}} kizárva"
     },
-    "exclusionInputLabel": "Kizárandó fogalom IRI-je",
-    "exclusionPlaceholder": "Fogalom IRI",
+    "exclusionInputLabel": "Kizárandó fogalom",
+    "exclusionPlaceholder": "Kizárandó fogalom keresése",
     "addExclusion": "Kizárás",
-    "removeExclusion": "Kizárás eltávolítása: {{iri}}",
+    "removeExclusion": "Kizárás eltávolítása: {{term}}",
     "removeExclusionTitle": "Kizárás eltávolítása",
-    "exclusionInvalid": "Adjon meg érvényes abszolút fogalom-IRI-t.",
-    "exclusionDuplicate": "Ez a fogalom-IRI már ki van zárva.",
+    "exclusionInvalid": "Válasszon egy fogalmat a listából, vagy adja meg a webcímét.",
+    "exclusionDuplicate": "Ez a fogalom már ki van zárva.",
     "done": "Kész",
     "cancel": "Mégse",
     "savedActions": {
@@ -273,6 +272,10 @@
       "descendantOf": "Csak a leszármazottak (a gyökér nélkül)",
       "descendantLeaf": "Csak a levélfogalmak"
     },
+    "branchDepthBadge": {
+      "one": "{{count}} szint",
+      "many": "{{count}} szint"
+    },
     "branchScopeBadge": {
       "descendantOf": "Csak leszármazottak",
       "descendantLeaf": "Csak levélfogalmak"
@@ -283,7 +286,11 @@
     "obsoleteWarning": {
       "one": "Elavultként jelölt fogalom: {{labels}}. Ez a megkötés kizárja az elavult fogalmakat.",
       "many": "Elavultként jelölt fogalmak: {{labels}}. Ez a megkötés kizárja az elavult fogalmakat."
-    }
+    },
+    "openNotAdded": "{{label}} ({{source}}) meg van nyitva, de nincs hozzáadva. Válassza ki, vagy nyomja meg újra a Kész gombot, ha nélküle fejezi be.",
+    "exclusionAddressLabel": "A kizárandó fogalom webcíme",
+    "exclusionAddressPlaceholder": "A fogalom webcíme",
+    "exclusionAddressInvalid": "Adja meg egy fogalom webcímét."
   },
   "property": {
     "details": "Tulajdonság részletei",
@@ -376,9 +383,16 @@
   },
   "annotations": {
     "nameRequired": "Minden annotációnak nevet kell adni.",
+    "nameIri": "Az annotáció tulajdonságának abszolút IRI-nek kell lennie.",
     "nameUnique": "Az annotációk nevének egyedinek kell lennie.",
+    "contextNest": "Ha vannak annotációk, a @context elemben az _annotations értékének @nest kell lennie.",
     "valueRequired": "Az annotáció értékének megadása kötelező.",
     "valueIri": "Az annotáció értékének érvényes IRI-nek kell lennie."
+  },
+  "discardQuestion": {
+    "title": "Elveti a módosításokat?",
+    "discard": "Módosítások elvetése",
+    "keep": "Szerkesztés folytatása"
   },
   "valueConstraint": {
     "label": "Értékmegkötés-tervező",
@@ -425,8 +439,8 @@
     "annotations": {
       "rowKey": "{{number}}. annotáció tulajdonsága",
       "rowValue": "{{number}}. annotáció értéke",
-      "key": "Annotációs tulajdonság",
-      "keyPlaceholder": "Tulajdonság IRI vagy CURIE",
+      "key": "Tulajdonság IRI",
+      "keyPlaceholder": "https://example.org/property",
       "kind": "Annotációs érték típusa",
       "literal": "Szöveges érték",
       "iri": "IRI-hivatkozás",
@@ -527,6 +541,8 @@
         "searchAction": "Keresés",
         "searching": "Keresés…",
         "searchFailed": "A keresés nem sikerült. Próbálja újra.",
+        "loadMore": "Továbbiak betöltése",
+        "loadMoreFailed": "Nem sikerült további értékmegkötéseket betölteni. Próbálja újra.",
         "noResults": "Nincs egyező értékmegkötés.",
         "select": "Kiválasztás",
         "selectItem": "{{name}} kiválasztása, {{version}} verzió",
@@ -535,7 +551,9 @@
         "version": "Verzió",
         "versionPlaceholder": "pl. 1.0.0",
         "add": "Hivatkozás hozzáadása",
-        "cancel": "Mégse"
+        "cancel": "Mégse",
+        "discardExcludedTerms": "A módosított kizárt fogalmak még nem léptek érvénybe.",
+        "discardGroupTerms": "A metszetcsoport módosított fogalmai még nem léptek érvénybe."
       },
       "errors": {
         "intersectionOperands": "Egy metszetcsoportnak legalább két operandusra van szüksége.",
@@ -548,37 +566,37 @@
       }
     },
     "preview": {
-      "intro": "A szabályok által megengedett kifejezések, ahogyan a terminológiai szerver kibontja őket.",
-      "filter": "Kifejezések szűrése",
+      "intro": "A szabályok által megengedett fogalmak, ahogyan a terminológiai szerver kibontja őket.",
+      "filter": "Fogalmak szűrése",
       "filterPlaceholder": "Címke, kód vagy IRI",
-      "activeOnly": "Csak aktív kifejezések",
+      "activeOnly": "Csak aktív fogalmak",
       "refresh": "Frissítés",
-      "loading": "Kifejezések betöltése…",
+      "loading": "Fogalmak betöltése…",
       "stale": "A szabályok megváltoztak az előnézet betöltése óta. Frissítse az előnézetet.",
       "notConfigured": "Az előnézethez terminológiai szerver szükséges, de nincs beállítva.",
-      "invalidRules": "Adjon meg legalább egy érvényes kontrollált kifejezésre vonatkozó szabályt, hogy megtekinthesse az általa megengedett kifejezéseket.",
-      "failed": "A kifejezéseket nem sikerült betölteni. Próbálja újra.",
-      "failedStatus": "A kifejezéseket nem sikerült betölteni (HTTP {{status}}). Próbálja újra.",
-      "unavailable": "A terminológiai szerver nem tudja felsorolni a szabályok által megengedett kifejezéseket.",
+      "invalidRules": "Adjon meg legalább egy érvényes ellenőrzött fogalomra vonatkozó szabályt, hogy megtekinthesse az általa megengedett fogalmakat.",
+      "failed": "A fogalmakat nem sikerült betölteni. Próbálja újra.",
+      "failedStatus": "A fogalmakat nem sikerült betölteni (HTTP {{status}}). Próbálja újra.",
+      "unavailable": "A terminológiai szerver nem tudja felsorolni a szabályok által megengedett fogalmakat.",
       "range": {
-        "one": "{{from}}–{{to}}. megjelenítve, összesen {{total}} egyező kifejezés",
-        "many": "{{from}}–{{to}}. megjelenítve, összesen {{total}} egyező kifejezés"
+        "one": "{{from}}–{{to}}. megjelenítve, összesen {{total}} egyező fogalom",
+        "many": "{{from}}–{{to}}. megjelenítve, összesen {{total}} egyező fogalom"
       },
-      "none": "Nincs egyező kifejezés.",
-      "capped": "A szerver a(z) {{limit}} kifejezéses biztonsági korlátnál megállt. Az ezen túli egyező kifejezéseket nem sorolta fel.",
-      "tableLabel": "Kibontott kifejezések",
-      "pages": "A kibontott kifejezések oldalai",
+      "none": "Nincs egyező fogalom.",
+      "capped": "A szerver a(z) {{limit}} fogalmas biztonsági korlátnál megállt. Az ezen túli egyező fogalmakat nem sorolta fel.",
+      "tableLabel": "Kibontott fogalmak",
+      "pages": "A kibontott fogalmak oldalai",
       "previous": "Előző",
       "next": "Következő",
       "downloadCsv": "CSV letöltése",
       "downloadJson": "JSON letöltése",
       "exporting": "A letöltés előkészítése…",
       "exportTruncated": {
-        "one": "A letöltés az első {{rows}} kifejezést tartalmazza az összesen {{total}} egyező kifejezésből.",
-        "many": "A letöltés az első {{rows}} kifejezést tartalmazza az összesen {{total}} egyező kifejezésből."
+        "one": "A letöltés az első {{rows}} fogalmat tartalmazza az összesen {{total}} egyező fogalomból.",
+        "many": "A letöltés az első {{rows}} fogalmat tartalmazza az összesen {{total}} egyező fogalomból."
       },
-      "exportCapped": "A letöltés az első {{rows}} egyező kifejezést tartalmazza. A szerver a(z) {{limit}} kifejezéses biztonsági korlátnál megállt, ezért több kifejezés is egyezhet.",
-      "exportUnavailable": "A terminológiai szerver nem tudja felsorolni a kifejezéseket a letöltéshez.",
+      "exportCapped": "A letöltés az első {{rows}} egyező fogalmat tartalmazza. A szerver a(z) {{limit}} fogalmas biztonsági korlátnál megállt, ezért több fogalom is egyezhet.",
+      "exportUnavailable": "A terminológiai szerver nem tudja felsorolni a fogalmakat a letöltéshez.",
       "exportFailed": "A letöltést nem sikerült előkészíteni. Próbálja újra."
     },
     "terms": {
@@ -595,20 +613,61 @@
     "diff": {
       "heading": "Változások az előző verzióhoz képest",
       "compare": "Összehasonlítás az előző verzióval",
+      "unsavedNotice": "Ez az összehasonlítás a legutóbb mentett változatot tükrözi, és nem tartalmazza a nem mentett módosításokat.",
       "comparing": "Verziók összehasonlítása…",
       "failed": "A verziókat nem sikerült összehasonlítani. Próbálja újra.",
       "unavailable": "A terminológiai szerver nem tudja összehasonlítani ezeket a verziókat.",
-      "capped": "Valamelyik verzió több kifejezést enged meg, mint a szerver biztonsági korlátja, ezért az összehasonlítás hiányos.",
+      "capped": "Valamelyik verzió több fogalmat enged meg, mint a szerver biztonsági korlátja, ezért az összehasonlítás hiányos.",
       "truncated": "Szakaszonként az első {{shown}} változás látható. A számok minden változást tartalmaznak.",
-      "noChanges": "Nem változtak sem a megengedett kifejezések, sem a címkék.",
-      "beforeTotal": "Kifejezések az előző verzióban",
-      "afterTotal": "Kifejezések ebben a verzióban",
-      "empty": "Nincs felsorolt kifejezés.",
+      "noChanges": "Nem változtak sem a megengedett fogalmak, sem a címkék.",
+      "beforeTotal": "Fogalmak az előző verzióban",
+      "afterTotal": "Fogalmak ebben a verzióban",
+      "empty": "Nincs felsorolt fogalom.",
       "sections": {
         "added": "Hozzáadva ({{count}})",
         "removed": "Eltávolítva ({{count}})",
         "newlyObsolete": "Újonnan elavult ({{count}})",
         "labelsChanged": "Megváltozott címkék ({{count}})"
+      }
+    }
+  },
+  "subject": {
+    "properties": {
+      "heading": {
+        "one": "Kiválasztott tulajdonság",
+        "many": "Kiválasztott tulajdonságok"
+      },
+      "term": "Tulajdonság",
+      "empty": "Nincs kiválasztott tulajdonság. Kiválasztásához keressen alább.",
+      "find": "Tulajdonságok keresése",
+      "removeConstraint": "{{number}}. tulajdonság eltávolítása",
+      "removeConstraintTitle": "Tulajdonság eltávolítása",
+      "tooManyToAdd": {
+        "one": "Legfeljebb {{maximum}} tulajdonságot választhat ki. Másik kiválasztásához távolítsa el a táblázatból.",
+        "many": "Legfeljebb {{maximum}} tulajdonságot választhat ki. Másik kiválasztásához távolítson el egyet a táblázatból."
+      },
+      "tooManyToApply": {
+        "one": "Legfeljebb {{maximum}} tulajdonságot válasszon ki. A folytatás előtt távolítson el bejegyzéseket a táblázatból.",
+        "many": "Legfeljebb {{maximum}} tulajdonságot válasszon ki. A folytatás előtt távolítson el bejegyzéseket a táblázatból."
+      }
+    },
+    "types": {
+      "heading": {
+        "one": "Kiválasztott típus",
+        "many": "Kiválasztott típusok"
+      },
+      "term": "Típus",
+      "empty": "Nincs kiválasztott típus. Hozzáadáshoz keressen alább.",
+      "find": "Típusok keresése",
+      "removeConstraint": "{{number}}. típus eltávolítása",
+      "removeConstraintTitle": "Típus eltávolítása",
+      "tooManyToAdd": {
+        "one": "Legfeljebb {{maximum}} típust választhat ki. Másik kiválasztásához távolítsa el a táblázatból.",
+        "many": "Legfeljebb {{maximum}} típust választhat ki. Másik kiválasztásához távolítson el egyet a táblázatból."
+      },
+      "tooManyToApply": {
+        "one": "Legfeljebb {{maximum}} típust válasszon ki. A folytatás előtt távolítson el bejegyzéseket a táblázatból.",
+        "many": "Legfeljebb {{maximum}} típust válasszon ki. A folytatás előtt távolítson el bejegyzéseket a táblázatból."
       }
     }
   }

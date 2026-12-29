@@ -29,10 +29,12 @@ const maps: Record<'en' | 'hu', Flat> = { en: flatten(en), hu: flatten(hu) };
 const reference = maps.en;
 
 /**
- * Hungarian values that are the English verbatim on purpose. Empty today; an entry names the key
- * and says why the two languages write it alike.
+ * Hungarian values that are the English verbatim on purpose. An entry names the key and says why the
+ * two languages write it alike.
  */
-const SAME_IN_BOTH: Readonly<Record<string, string>> = {};
+const SAME_IN_BOTH: Readonly<Record<string, string>> = {
+  'valueConstraint.annotations.keyPlaceholder': 'An example IRI, which no language translates.',
+};
 
 /** The placeholders a value interpolates, which every translation of it must keep. */
 function placeholders(value: string): string[] {
