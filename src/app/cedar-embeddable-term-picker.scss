@@ -1535,8 +1535,7 @@ $release-count-frame: 3 * tokens.$space-1 + tokens.$icon-size-small;
   .children.branches .child > .of {
     grid-row: 3;
   }
-  .ontology-result,
-  .valueset-result {
+  .ontology-result {
     grid-template-columns: minmax(0, 1fr) auto;
     gap: var(--cedar-space-1) var(--cedar-space-2);
     > .opens {

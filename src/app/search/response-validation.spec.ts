@@ -20,7 +20,6 @@ const hits = {
   class: { ...base, type: 'class', termIri: 'urn:term', termLabel: 'term' },
   property: { ...base, type: 'property', termIri: 'urn:p', termLabel: 'p', versionId: 'v', propertyKind: 'datatype' },
   branch: { ...base, type: 'branch', termBaseIri: 'urn:root', termBaseLabel: 'root' },
-  valueSet: { ...base, type: 'valueSet', termBaseIri: 'urn:set' },
   ontology: { ...base, type: 'ontology' },
 } as const;
 type Kind = keyof typeof hits;
@@ -47,8 +46,6 @@ describe('a search answer', () => {
     ['property', { termIri: 'bare' }],
     ['branch', { termBaseLabel: undefined }],
     ['branch', { termBaseIri: 'bare' }],
-    ['valueSet', { termBaseLabel: 3 }],
-    ['valueSet', { termBaseIri: undefined }],
   ] as const)('refuses a %s hit with %j', (kind, change) => {
     expect(validSearchResponse(envelope(kind, { ...hits[kind], ...change }))).toBe(false);
   });
@@ -57,8 +54,7 @@ describe('a search answer', () => {
     expect(validSearchResponse(envelope('property', { ...hits.property, propertyKind }))).toBe(true);
   });
 
-  it('accepts a value set with a label, and an ontology with nothing but its address', () => {
-    expect(validSearchResponse(envelope('valueSet', { ...hits.valueSet, termBaseLabel: 'Set' }))).toBe(true);
+  it('accepts an ontology with nothing but its address', () => {
     expect(validSearchResponse(envelope('ontology', { ...hits.ontology, termIri: 'not read' }))).toBe(true);
   });
 
@@ -66,7 +62,6 @@ describe('a search answer', () => {
     ['class', 'termIri'],
     ['property', 'termIri'],
     ['branch', 'termBaseIri'],
-    ['valueSet', 'termBaseIri'],
   ] as const)('leaves out a %s whose %s is no identifier, and says how many were sent', (kind, address) => {
     const unusable = { ...hits[kind], [address]: 'http://example.org/Respiratory System' };
     const answer = envelope(kind, hits[kind]);

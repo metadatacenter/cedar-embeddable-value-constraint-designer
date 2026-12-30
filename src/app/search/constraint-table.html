@@ -201,7 +201,7 @@
                 <p class="depth-hint" [id]="'depth-hint-' + i">{{ localizer.t('table.depthHint') }}</p>
                 }
               </dd>
-              } @if ((c.sourceType === 'ontology' && ontologyExclusions()) || c.sourceType === 'value-set') {
+              } @if (c.sourceType === 'ontology' && ontologyExclusions()) {
               <dt>{{ localizer.t('table.exclusions') }}</dt>
               <dd>
                 <cetp-term-exclusions

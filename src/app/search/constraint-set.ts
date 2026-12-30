@@ -11,7 +11,7 @@ export interface ControlledTermVersionRef {
  * Each variant declares only its own fields and requires the identifier it cannot exist
  * without. Property names are part of the published `constraintSet` host contract, where
  * `sourceId` carries different meanings by variant: the term's or property's IRI on a
- * term or property, the value set's IRI on a value set, and the *ontology's acronym* on
+ * term or property, and the *ontology's acronym* on
  * a branch.
  */
 interface ControlledTermCommon {
@@ -91,18 +91,6 @@ export interface ClassConstraint extends ControlledTermCommon {
 }
 
 /** A curated list of values, which CEDAR treats as its own kind of source. */
-export interface ValueSetConstraint extends ControlledTermCommon {
-  sourceType: 'value-set';
-  /** The value set's IRI. */
-  sourceId: string;
-  sourceName?: string;
-  /** The collection the value set belongs to. */
-  ontologyId?: string;
-  ontologyName?: string;
-  numTerms?: number | null;
-  exclusions?: string[];
-}
-
 /** One property from a versioned ontology; not a class value constraint. */
 export interface PropertyConstraint extends ControlledTermCommon {
   sourceType: 'ontology-property';
@@ -114,8 +102,7 @@ export interface PropertyConstraint extends ControlledTermCommon {
   label?: string;
   propertyKind: 'object' | 'datatype' | 'annotation';
 }
-export type ControlledTermConfig =
-  OntologyConstraint | BranchConstraint | ClassConstraint | ValueSetConstraint | PropertyConstraint;
+export type ControlledTermConfig = OntologyConstraint | BranchConstraint | ClassConstraint | PropertyConstraint;
 
 export interface ControlledTermAction {
   action: string;

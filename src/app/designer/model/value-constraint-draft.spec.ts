@@ -1191,14 +1191,12 @@ describe('draft validation at the host boundary', () => {
 
   it('lifts only ontology exclusions in a mixed picker batch, leaving other rows untouched', () => {
     const unused = { ...doid, ontologyId: 'OTHER', ontologyName: 'Other' };
-    const set = { sourceType: 'value-set' as const, sourceId: ROOT, exclusions: [ROOT] };
-    const rows = [branch(), unused, { ...doid, exclusions: [melanoma.sourceId] }, set, melanoma];
+    const rows = [branch(), unused, { ...doid, exclusions: [melanoma.sourceId] }, melanoma];
     const draft = composedDraft({ controlledTermSet: { constraints: rows, actions: [] } });
     const lifted = liftOntologyExclusions(draft);
-    expect(lifted.controlledTermSet.constraints).toEqual([rows[0], unused, doid, set, melanoma]);
+    expect(lifted.controlledTermSet.constraints).toEqual([rows[0], unused, doid, melanoma]);
     expect(lifted.exclude.terms).toMatchObject([{ sourceType: 'ontology-term', sourceId: melanoma.sourceId }]);
     expect(liftOntologyExclusions(lifted)).toBe(lifted);
-    // Standalone constraints support branches, ontologies and classes. A picker value set cannot be serialized.
     expect(writtenValues(draft).map((entry) => entry['type'])).toEqual(['branch', 'ontology', 'ontology', 'class']);
     for (const read of bothRoundTrips(draft)) {
       expect(read.exclude.terms).toMatchObject([{ sourceType: 'ontology-term', sourceId: melanoma.sourceId }]);
@@ -1486,7 +1484,10 @@ describe('draft finding locations and operand identity', () => {
   });
 
   it('keeps a value distinct from an ontology class through JSON and YAML', () => {
-    const draft = iriDraft({ constraints: [{ ...melanoma, termType: 'Value' }], actions: [] });
+    const draft = iriDraft({
+      constraints: [{ ...melanoma, source: 'LOCAL', ontologyId: 'LOCAL', termType: 'Value' }],
+      actions: [],
+    });
     expect(writtenValues(draft)[0]).toMatchObject({ termType: 'value', termIri: melanoma.sourceId });
     for (const read of bothRoundTrips(draft))
       expect(read.controlledTermSet.constraints).toMatchObject([{ termType: 'Value', sourceId: melanoma.sourceId }]);

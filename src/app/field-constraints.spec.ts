@@ -200,23 +200,6 @@ describe('choosing a term within a field', () => {
     expect(picker['unrecordable']({ ...hit, sourceAcronym: 'MESH' })).toEqual({ key: 'errors.outsideFieldVocabulary' });
   });
 
-  it('admits the values of a value set whose collection a stored constraint names by its address', () => {
-    const { picker } = setup('term', {
-      constraints: [
-        {
-          sourceType: 'value-set',
-          sourceId: 'https://cadsr.nci.nih.gov/metadata/CADSR-VS/a1b2',
-          sourceName: 'Yes or no',
-          ontologyId: 'http://data.bioontology.org/ontologies/CEDARVS',
-          ontologyName: 'CEDARVS',
-        },
-      ],
-      actions: [],
-    });
-    const hit = at(answer.results.class!.collection.filter(isClassHit), 0);
-    expect(picker['unrecordable']({ ...hit, sourceAcronym: 'CEDARVS', termIri: 'http://cedarvs/yes' })).toBeNull();
-  });
-
   it('reads the tree of a term at the release its constraint pins', () => {
     const { picker } = setup('term');
     expect(picker['hierarchyVersion']('DOID')).toBe('hash-2025');
@@ -279,32 +262,6 @@ describe('choosing a term within a field', () => {
       const { picker, hit } = await marked(() => false);
       expect(releasesRead(asthma)).toEqual(['hash-2025', 'hash-2026']);
       expect(picker['unrecordable'](hit)).toBe('Release hash-2025 of DOID does not contain it.');
-    });
-
-    it('checks a value set at each release in turn, as it does a term', async () => {
-      const values = { sourceType: 'value-set', sourceId: 'urn:values', sourceName: 'Values', ontologyId: 'CEDARVS' };
-      client.hierarchy
-        .mockReset()
-        .mockImplementation(async (_acronym: string, _iri: string, version: string) =>
-          version === 'vs-2' ? found('urn:values', 'Values') : absent(version),
-        );
-      const { fixture, picker } = setup('term', {
-        constraints: [
-          { ...values, version: { id: 'vs-1' } },
-          { ...values, version: { id: 'vs-2' } },
-        ],
-        actions: [],
-      });
-      fixture.componentRef.setInput('termTypes', ['class', 'valueSet']);
-      const hit = {
-        type: 'valueSet',
-        sourceSystem: 'bioportal',
-        sourceAcronym: 'CEDARVS',
-        termBaseIri: 'urn:values',
-      } as const;
-      await picker['readValueSet'](hit);
-      expect(releasesRead('urn:values')).toEqual(['vs-1', 'vs-2']);
-      expect(picker['unrecordable'](hit)).toBeNull();
     });
 
     it('keeps a term picked from the tree at the release the tree was read at', async () => {

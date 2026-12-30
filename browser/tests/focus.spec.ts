@@ -476,11 +476,12 @@ test('the result tabs take one Tab stop, the arrow keys move focus along them, a
   await search(page, 'melanoma');
   const tab = (name: string) => picker(page).getByRole('tab', { name: new RegExp(`^${name}`) });
   const panel = picker(page).getByRole('tabpanel');
-  const names = ['Terms', 'Branches', 'Ontologies', 'Value sets', 'Properties'];
+  const names = ['Terms', 'Branches', 'Ontologies', 'Properties'];
 
   // The shown tab is the only one in the Tab order, and the result list is its panel.
   const stops = async () => Promise.all(names.map(async (name) => (await tab(name).getAttribute('tabindex')) === '0'));
-  expect(await stops()).toEqual([true, false, false, false, false]);
+  await expect(picker(page).getByRole('tab')).toHaveCount(names.length);
+  expect(await stops()).toEqual([true, false, false, false]);
   await expect(panel).toHaveAccessibleName(/^Terms/);
   await expect(tab('Terms')).toHaveAttribute('aria-controls', (await panel.getAttribute('id'))!);
 
@@ -500,11 +501,10 @@ test('the result tabs take one Tab stop, the arrow keys move focus along them, a
 
   // Enter shows the focused tab, which becomes the Tab stop, and Space does the same.
   await page.keyboard.press('ArrowLeft');
-  await page.keyboard.press('ArrowLeft');
   await page.keyboard.press('Enter');
   await expect(tab('Ontologies')).toHaveAttribute('aria-selected', 'true');
   await expect(panel).toHaveAccessibleName(/^Ontologies/);
-  expect(await stops()).toEqual([false, false, true, false, false]);
+  expect(await stops()).toEqual([false, false, true, false]);
   await page.keyboard.press('Home');
   await page.keyboard.press('Space');
   await expect(tab('Terms')).toHaveAttribute('aria-selected', 'true');

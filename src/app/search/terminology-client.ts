@@ -290,10 +290,6 @@ export class TerminologyClient {
    * answers to, a release that does not contain the term, a term the index does not hold — so the
    * server's own sentence is carried through rather than replaced by a guess. Any other status is a
    * failure, and a failure is not evidence about the store's contents.
-   *
-   * `valueSet` asks about a value set rather than a class or branch. The server then answers only
-   * where the release holds the IRI with values below it, which a tree read cannot say. A value of
-   * the collection, or a class of an ontology, is a term the release holds too.
    */
   async hierarchy(
     source: string | SourceRef,
@@ -301,7 +297,6 @@ export class TerminologyClient {
     versionId?: string,
     signal?: AbortSignal,
     offset?: number,
-    type?: 'valueSet',
   ): Promise<HierarchyOutcome> {
     const { sourceAcronym, sourceSystem } =
       typeof source === 'string' ? { sourceAcronym: source, sourceSystem: undefined } : source;
@@ -312,9 +307,6 @@ export class TerminologyClient {
     }
     if (offset) {
       query.set('offset', String(offset));
-    }
-    if (type) {
-      query.set('kind', type);
     }
     if (this.endpoint === null) {
       return { kind: 'failed', reason: phrase('errors.terminologyNotConfigured') };

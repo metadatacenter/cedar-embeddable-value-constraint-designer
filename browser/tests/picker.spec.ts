@@ -60,7 +60,6 @@ const MELANOMA = {
       { totalCount: 3, distinctLabelCount: 1 },
     ),
     ontology: results([ontologyHit('MELO', 38, true), ontologyHit('NCIT', 950, false)]),
-    valueSet: results([]),
   },
 };
 
@@ -265,7 +264,7 @@ test('an ontology row states its count as plain muted text, not as a warning', a
   await page.locator('cedar-embeddable-term-picker .tab').nth(2).click();
 
   // The count once shared the rule that marks a superseded pin, so every count on the ontology and
-  // value-set tabs read as a warning. Both roles are resolved inside the picker, so the comparison
+  // ontology tabs read as a warning. Both roles are resolved inside the picker, so the comparison
   // follows whatever a host has set them to.
   const count = page
     .locator('cedar-embeddable-term-picker .row.oneline')
@@ -1477,105 +1476,6 @@ test('a term the pinned release does not hold cannot be recorded', async ({ page
   expect(await page.evaluate(() => (window as unknown as { picks: number }).picks)).toBe(0);
 });
 
-test('a value set the pinned release does not hold cannot be recorded', async ({ page }) => {
-  // A value set was recorded with its release unchecked, so a release without it went into the
-  // template and resolved to no values. It is now asked of its release as a term is, and the bar
-  // says the same two things: that the release is being checked, and that it lacks the value set.
-  const iri = 'http://vs.example/study-type';
-  const versions = [
-    { id: 'hash-new', declaredVersion: '0.2.2' },
-    { id: 'hash-mid', declaredVersion: '0.2.0' },
-    { id: 'hash-old', declaredVersion: '0.1.0' },
-  ];
-  await stubSearch(page, (body) =>
-    body.includeVersions
-      ? { sources: [source('CEDARVS', { versionCount: 3, declaredVersion: '0.2.2', versions })], results: {} }
-      : {
-          ...MELANOMA,
-          sources: [...MELANOMA.sources, source('CEDARVS', { versionCount: 3, declaredVersion: '0.2.2' })],
-          results: {
-            ...MELANOMA.results,
-            valueSet: results([
-              {
-                type: 'valueSet',
-                sourceSystem: 'bioportal',
-                sourceAcronym: 'CEDARVS',
-                termBaseIri: iri,
-                termBaseLabel: 'Study Type',
-                termCount: 4,
-              },
-            ]),
-          },
-        },
-  );
-  const asked: URLSearchParams[] = [];
-  let answer: () => void = () => undefined;
-  const held = new Promise<void>((resolve) => (answer = resolve));
-  await page.route('**/search/hierarchy*', async (route) => {
-    const query = new URL(route.request().url()).searchParams;
-    asked.push(query);
-    await held;
-    await route.fulfill(
-      query.get('version_id') === 'hash-old'
-        ? {
-            status: 404,
-            json: {
-              message: `Release hash-old of CEDARVS does not contain ${iri}. Another release of the same source may contain it.`,
-            },
-          }
-        : {
-            json: {
-              sourceAcronym: 'CEDARVS',
-              termIri: iri,
-              termLabel: 'Study Type',
-              totalCount: 4,
-              descendantCount: 4,
-            },
-          },
-    );
-  });
-  await openPicker(page);
-  await page.evaluate(() => {
-    const host = window as unknown as { picks: string[] };
-    host.picks = [];
-    document
-      .querySelector('cedar-embeddable-term-picker')
-      ?.addEventListener('selected', (event) =>
-        host.picks.push((event as CustomEvent<{ version?: { id: string } }>).detail.version?.id ?? 'latest'),
-      );
-  });
-  const picks = () => page.evaluate(() => (window as unknown as { picks: string[] }).picks);
-  await search(page, 'melanoma');
-  const picker = page.locator('cedar-embeddable-term-picker');
-  await picker.locator('.tab').nth(3).click();
-  await expect(picker.locator('.tab').nth(3)).toHaveAttribute('aria-selected', 'true');
-  const row = picker.locator('.row.pick', { hasText: 'Study Type' });
-  await row.click();
-  // Unpinned, the constraint records no release, so nothing is asked.
-  expect(asked).toHaveLength(0);
-
-  await row.locator('button.of').click();
-  await picker.locator('.release').nth(2).click();
-  const blocked = picker.locator('.picker > .blocked');
-  await expect(blocked).toHaveText('Checking whether this release contains the term.');
-  expect(asked.map((query) => [query.get('term_iri'), query.get('version_id'), query.get('kind')])).toEqual([
-    [iri, 'hash-old', 'valueSet'],
-  ]);
-  answer();
-  await expect(blocked).toContainText('does not contain');
-  await expect(row).toHaveClass(/marked/);
-  await expect(picker.locator('.selection-detail button.use')).toBeDisabled();
-  await row.dblclick();
-  expect(await picks()).toEqual([]);
-
-  // A release that holds it is asked in turn, lifts the refusal, and is the release recorded.
-  await picker.locator('.release').nth(1).click();
-  await expect(blocked).toHaveCount(0);
-  expect(asked.map((query) => query.get('version_id'))).toEqual(['hash-old', 'hash-mid']);
-  await picker.locator('.selection-detail button.use').click();
-  await expect.poll(picks).toEqual(['hash-mid']);
-});
-
 test('authors a constraint set in compact tables and applies it as one event', async ({ page }) => {
   await stubSearch(page, () => MELANOMA);
   await stubHierarchy(page, () => null);
@@ -1889,7 +1789,7 @@ for (const width of [375, 1440]) {
       element.before(dialog);
       dialog.append(heading, element);
       (element as HTMLElement).style.cssText = 'flex:1 1 auto;min-height:0';
-      (element as HTMLElement & { termTypes: string[] }).termTypes = ['ontology', 'class', 'branch', 'valueSet'];
+      (element as HTMLElement & { termTypes: string[] }).termTypes = ['ontology', 'class', 'branch'];
     });
     await search(page, 'melanoma');
     const picker = page.locator('cedar-embeddable-term-picker');
@@ -2079,44 +1979,6 @@ test('at an ordinary width a release keeps its five columns on one line', async 
   }
 });
 
-test("a value set's line carries its whole text as a title", async ({ page }) => {
-  await stubSearch(page, () => ({
-    ...MELANOMA,
-    results: {
-      ...MELANOMA.results,
-      valueSet: results([
-        {
-          type: 'valueSet',
-          sourceSystem: 'bioportal',
-          sourceAcronym: 'NCIT',
-          termBaseIri: 'http://ncit/C-melanoma-stage',
-          termBaseLabel: 'Melanoma Clinical Stage Value Set',
-          termCount: 12,
-          matchedTerms: [
-            { termIri: 'http://ncit/C-stage-1', termLabel: 'Stage I Cutaneous Melanoma' },
-            { termIri: 'http://ncit/C-stage-2', termLabel: 'Stage II Cutaneous Melanoma' },
-          ],
-        },
-      ]),
-    },
-  }));
-  await openPicker(page);
-  await search(page, 'melanoma');
-  const picker = page.locator('cedar-embeddable-term-picker');
-
-  // The line's title is the line: the name, the source, then the terms that matched. The tab is
-  // waited for, since the list redraws a moment after the click and the ontologies' rows match too.
-  await picker.locator('.tab').nth(3).click();
-  await expect(picker.locator('.tab').nth(3)).toHaveAttribute('aria-selected', 'true');
-  const line = picker.locator('.row.pick > .grow.ellipsis');
-  await expect(line).toHaveAttribute(
-    'title',
-    'Melanoma Clinical Stage Value Set NCIT · Stage I Cutaneous Melanoma, Stage II Cutaneous Melanoma',
-  );
-  // The name keeps its own title.
-  await expect(line.locator('.title')).toHaveAttribute('title', 'Melanoma Clinical Stage Value Set');
-});
-
 /**
  * Whether a title holds the whole of what an element shows. A row sets its parts apart by margins,
  * so its text joins with no space where its title has one, and the two are compared without spaces.
@@ -2234,22 +2096,7 @@ test('at 320 CSS px a branch row keeps its full source name and descendant count
 });
 
 test("a row's name sets the acronym apart from the words before it", async ({ page }) => {
-  await stubSearch(page, () => ({
-    ...MELANOMA,
-    results: {
-      ...MELANOMA.results,
-      valueSet: results([
-        {
-          type: 'valueSet',
-          sourceSystem: 'bioportal',
-          sourceAcronym: 'NCIT',
-          termBaseIri: 'http://ncit/C-melanoma-stage',
-          termBaseLabel: 'Melanoma Clinical Stage Value Set',
-          termCount: 12,
-        },
-      ]),
-    },
-  }));
+  await stubSearch(page, () => MELANOMA);
   await openPicker(page);
   await search(page, 'melanoma');
   const picker = page.locator('cedar-embeddable-term-picker');
@@ -2267,10 +2114,6 @@ test("a row's name sets the acronym apart from the words before it", async ({ pa
   await expect(picker.locator('.row.pick', { hasText: 'NCIT' }).locator('.grow')).toHaveAccessibleName(
     'National Cancer Institute Thesaurus NCIT',
   );
-
-  await picker.locator('.tab').nth(3).click();
-  await expect(picker.locator('.tab').nth(3)).toHaveAttribute('aria-selected', 'true');
-  await expect(picker.locator('.row.pick > .grow')).toHaveAccessibleName('Melanoma Clinical Stage Value Set NCIT');
 });
 
 test("a narrowing candidate's name carries its whole text as a title", async ({ page }) => {
@@ -2677,7 +2520,7 @@ for (const width of [1440, 375]) {
       expect(filter.y + filter.height / 2).toBeCloseTo(after!.y + after!.height / 2, 0);
     }
     await page.screenshot({ path: testInfo.outputPath('terms-selected.png') });
-    for (const name of ['Branches', 'Ontologies', 'Value sets', 'Properties', 'Terms']) {
+    for (const name of ['Branches', 'Ontologies', 'Properties', 'Terms']) {
       await picker.getByRole('tab', { name: new RegExp(`^${name}`, 'i') }).click();
       expect((await input.boundingBox())!.width).toBeCloseTo(before!.width, 0);
     }
@@ -2758,7 +2601,6 @@ for (const [acronym, note] of [
         class: results([{ ...classHit(acronym, 'Example'), sourceSystem }]),
         branch: results([]),
         ontology: results([]),
-        valueSet: results([]),
       },
     }));
     await stubHierarchy(page, () => null);

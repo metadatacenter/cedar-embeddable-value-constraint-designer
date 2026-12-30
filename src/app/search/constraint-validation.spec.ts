@@ -52,7 +52,6 @@ describe('validating a constraint draft', () => {
   const ontology = { sourceType: 'ontology', ontologyId: 'DOID' };
   const branch = { sourceType: 'ontology-branch', branchRootId: 'urn:root', sourceId: 'DOID' };
   const term = { sourceType: 'ontology-term', sourceId: 'urn:term', ontologyId: 'DOID' };
-  const valueSet = { sourceType: 'value-set', sourceId: 'urn:set', ontologyId: 'CEDARVS' };
   const property = {
     sourceType: 'ontology-property',
     sourceId: 'urn:part',
@@ -64,7 +63,7 @@ describe('validating a constraint draft', () => {
     validateConstraints({ constraints, actions }).map((issue) => issue.code);
 
   it('accepts one well-formed constraint of each kind', () => {
-    expect(codes([ontology, branch, term, valueSet, property])).toEqual([]);
+    expect(codes([ontology, branch, term, property])).toEqual([]);
   });
 
   it('refuses a draft that is not a set of constraints and actions', () => {
@@ -86,17 +85,14 @@ describe('validating a constraint draft', () => {
   });
 
   it('refuses a kind the picker was not asked to offer', () => {
-    const draft = { constraints: [ontology, branch, term, valueSet, property], actions: [] };
-    expect(validateConstraints(draft, undefined, ['class', 'branch']).map((issue) => issue.row)).toEqual([1, 4, 5]);
+    const draft = { constraints: [ontology, branch, term, property], actions: [] };
+    expect(validateConstraints(draft, undefined, ['class', 'branch']).map((issue) => issue.row)).toEqual([1, 4]);
     expect(validateConstraints(draft, undefined, ['class']).map((issue) => issue.code)).toEqual([
       'disabled',
       'disabled',
       'disabled',
-      'disabled',
     ]);
-    expect(validateConstraints(draft, undefined, ['ontology', 'valueSet', 'property']).map((i) => i.row)).toEqual([
-      2, 3,
-    ]);
+    expect(validateConstraints(draft, undefined, ['ontology', 'property']).map((i) => i.row)).toEqual([2, 3]);
   });
 
   it('refuses a constraint without the identifier its kind is', () => {
@@ -108,7 +104,6 @@ describe('validating a constraint draft', () => {
     expect(codes([{ ...branch, source: '' }])).toEqual(['identifier']);
     expect(codes([{ sourceType: 'ontology-branch', branchRootId: 'urn:root' }])).toEqual([]);
     expect(codes([{ ...term, sourceId: 'bare' }])).toEqual(['identifier']);
-    expect(codes([{ ...valueSet, sourceId: undefined }])).toEqual(['identifier']);
   });
 
   it('holds a branch depth to a whole number of levels, zero meaning every level', () => {
@@ -147,12 +142,11 @@ describe('validating a constraint draft', () => {
     expect(codes([{ ...ontology, version: { id: 'hash' } }])).toEqual([]);
   });
 
-  it('validates per-source exclusions as absolute IRIs on ontologies and value sets', () => {
+  it('validates per-source exclusions as absolute IRIs on ontologies', () => {
     expect(codes([{ ...ontology, exclusions: ['https://example.org/term/1'] }])).toEqual([]);
-    expect(codes([{ ...valueSet, exclusions: ['https://example.org/term/2'] }])).toEqual([]);
     expect(codes([{ ...ontology, exclusions: ['not-an-iri'] }])).toEqual(['exclusions']);
     expect(codes([{ ...ontology, exclusions: ['https://example.org/term/1', 'not-an-iri'] }])).toEqual(['exclusions']);
-    expect(codes([{ ...valueSet, exclusions: 'https://example.org/term/1' }])).toEqual(['exclusions']);
+    expect(codes([{ ...ontology, exclusions: 'https://example.org/term/1' }])).toEqual(['exclusions']);
   });
 
   it('refuses a release whose date or declared version is not text, which the picker shows', () => {
@@ -249,10 +243,10 @@ describe('validating a constraint draft', () => {
     expect(codes([{ ...ontology, iri: 'not an iri' }])).toEqual(['identifier']);
     expect(codes([{ ...ontology, uri: 'not an iri' }])).toEqual(['identifier']);
     expect(codes([{ ...ontology, numTerms: null }])).toEqual([]);
-    expect(codes([{ ...valueSet, numTerms: null }])).toEqual([]);
+    expect(codes([{ ...ontology, numTerms: null }])).toEqual([]);
     expect(codes([{ ...ontology, numTerms: -1 }])).toEqual(['identifier']);
     expect(codes([{ ...ontology, numTerms: 2147483648 }])).toEqual(['identifier']);
-    expect(codes([{ ...valueSet, numTerms: 1.5 }])).toEqual(['identifier']);
+    expect(codes([{ ...ontology, numTerms: 1.5 }])).toEqual(['identifier']);
     for (const termType of ['OntologyClass', 'Value']) expect(codes([{ ...term, termType }])).toEqual([]);
     expect(codes([{ ...term, termType: 'Class' }])).toEqual(['identifier']);
   });

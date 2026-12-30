@@ -12,7 +12,6 @@ const kinds: Record<string, SearchKind> = {
   ontology: 'ontology',
   'ontology-branch': 'branch',
   'ontology-term': 'class',
-  'value-set': 'valueSet',
   'ontology-property': 'property',
 };
 const record = (value: unknown): value is Record<string, unknown> =>
@@ -97,14 +96,14 @@ export function validateConstraints(
     if (c['iri'] !== undefined && !validIri(c['iri'])) add('identifier');
     if (c['sourceType'] === 'ontology' && c['uri'] !== undefined && !validIri(c['uri'])) add('identifier');
     if (
-      (c['sourceType'] === 'ontology' || c['sourceType'] === 'value-set') &&
+      c['sourceType'] === 'ontology' &&
       c['numTerms'] !== undefined &&
       c['numTerms'] !== null &&
       !position(c['numTerms'])
     )
       add('identifier');
     if (
-      (c['sourceType'] === 'ontology' || c['sourceType'] === 'value-set') &&
+      c['sourceType'] === 'ontology' &&
       c['exclusions'] !== undefined &&
       (!Array.isArray(c['exclusions']) || !c['exclusions'].every((entry) => validIri(entry)))
     )

@@ -40,7 +40,6 @@
   },
   "detail": {
     "ontologyIri": "Ontológia IRI",
-    "valueSetIri": "Értékkészlet IRI",
     "hierarchy": "Hierarchia",
     "matched": "Egyezés",
     "alsoCalled": "Más néven",
@@ -79,7 +78,6 @@
       "term": "Kiválasztott fogalom",
       "branch": "Kiválasztott ág",
       "ontology": "Kiválasztott ontológia",
-      "valueSet": "Kiválasztott értékkészlet",
       "property": "Kiválasztott tulajdonság"
     },
     "supersededTitle": "Ugyanezen forrásbájtoknak létezik egy későbbi beolvasása. Ez a rögzítés továbbra is feloldható.",
@@ -116,7 +114,6 @@
     "class": "Fogalmak",
     "branch": "Ágak",
     "ontology": "Ontológiák",
-    "valueSet": "Értékkészletek",
     "property": "Tulajdonságok",
     "label": "Találattípusok"
   },
@@ -154,10 +151,6 @@
     "matchingTerms": {
       "one": "{{count}} egyező fogalom",
       "many": "{{count}} egyező fogalom"
-    },
-    "values": {
-      "one": "{{count}} érték",
-      "many": "{{count}} érték"
     }
   },
   "results": {
@@ -175,14 +168,13 @@
       "datatype": "adattípus-tulajdonság",
       "annotation": "annotációs tulajdonság"
     },
-    "noProperties": "Nincs egyező tulajdonság.",
-    "noValueSets": "Nincs egyező értékkészlet."
+    "noProperties": "Nincs egyező tulajdonság."
   },
   "errors": {
     "terminologyNotConfigured": "A fogalomkeresés a terminologyBaseUrl beállításáig nem érhető el.",
     "terminologyBaseUrl": "A terminologyBaseUrl értéke http vagy https URL, illetve például /terminology/ alakú útvonal legyen, hitelesítő adatok, lekérdezés és töredék nélkül.",
     "maximumTerms": "A maximumTerms értéke pozitív egész szám legyen; korlát nélküli működéshez hagyja el.",
-    "termTypes": "A termTypes értéke a class, branch, ontology, valueSet és property értékekből álló tömb legyen.",
+    "termTypes": "A termTypes értéke a class, branch, ontology és property értékekből álló tömb legyen.",
     "tooManyToApply": {
       "one": "Legfeljebb {{maximum}} fogalmat válasszon ki. A folytatás előtt távolítson el bejegyzéseket a táblázatból.",
       "many": "Legfeljebb {{maximum}} fogalmat válasszon ki. A folytatás előtt távolítson el bejegyzéseket a táblázatból."
@@ -259,7 +251,6 @@
       "ontologyTerm": "fogalom",
       "ontologyBranch": "ág",
       "ontology": "ontológia",
-      "valueSet": "értékkészlet",
       "ontologyProperty": "tulajdonság"
     },
     "removeAction": "{{number}}. művelet törlése",

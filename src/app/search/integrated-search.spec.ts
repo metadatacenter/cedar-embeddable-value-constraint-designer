@@ -25,7 +25,6 @@ const field: ControlledTermSet = {
       ontologyId: 'NCIT',
     },
     { sourceType: 'ontology', ontologyId: 'HP', ontologyName: 'Human Phenotype Ontology', sourceSystem: 'bioportal' },
-    { sourceType: 'value-set', sourceId: 'http://vs/sex', sourceName: 'Sex', ontologyId: 'CEDARVS', numTerms: 3 },
     {
       sourceType: 'ontology-property',
       sourceId: 'http://ro/part_of',
@@ -63,7 +62,6 @@ describe('searching within a field', () => {
         ],
         classes: [{ uri: 'http://ncit/C2926', prefLabel: 'Lung Carcinoma', type: 'OntologyClass', source: 'NCIT' }],
         ontologies: [{ acronym: 'HP', name: 'Human Phenotype Ontology', sourceSystem: 'bioportal' }],
-        valueSets: [{ uri: 'http://vs/sex', vsCollection: 'CEDARVS', name: 'Sex', numTerms: 3 }],
         actions: [
           {
             action: 'delete',
@@ -77,7 +75,7 @@ describe('searching within a field', () => {
       limit: 20,
       offset: 20,
     });
-    expect(searchableConstraints(field)).toHaveLength(4);
+    expect(searchableConstraints(field)).toHaveLength(3);
   });
 
   it('leaves a branch depth to the server when the field records none', () => {
@@ -105,28 +103,17 @@ describe('searching within a field', () => {
     expect(excluding.valueConstraints).not.toHaveProperty('includeInactive');
   });
 
-  it('forwards per-source exclusions on ontologies and value sets when present', () => {
+  it('forwards per-source exclusions on ontologies when present', () => {
     const body = integratedSearchRequest(
       'a',
       {
-        constraints: [
-          { sourceType: 'ontology', ontologyId: 'DOID', exclusions: [`${DOID}DOID_4`] },
-          {
-            sourceType: 'value-set',
-            sourceId: 'http://vs/sex',
-            ontologyId: 'CEDARVS',
-            exclusions: ['http://vs/other'],
-          },
-        ],
+        constraints: [{ sourceType: 'ontology', ontologyId: 'DOID', exclusions: [`${DOID}DOID_4`] }],
         actions: [],
       },
       10,
       0,
     );
     expect(body.valueConstraints.ontologies).toEqual([{ acronym: 'DOID', exclusions: [`${DOID}DOID_4`] }]);
-    expect(body.valueConstraints.valueSets).toEqual([
-      { uri: 'http://vs/sex', vsCollection: 'CEDARVS', exclusions: ['http://vs/other'] },
-    ]);
   });
 
   it('reads the answer as terms, keeping each one the picker can use', () => {
@@ -268,10 +255,8 @@ describe('stating a constraint as the integrated search takes it', () => {
       { sourceType: 'ontology-branch', branchRootId: 'urn:root' },
       { sourceType: 'ontology-term', sourceId: 'urn:term' },
       { sourceType: 'ontology-term', sourceId: '', ontologyId: 'NCIT' },
-      { sourceType: 'value-set', sourceId: 'urn:set' },
-      { sourceType: 'value-set', sourceId: '', ontologyId: 'CEDARVS' },
     ]);
-    expect(empty).toEqual({ ontologies: [], branches: [], classes: [], valueSets: [], actions: [] });
+    expect(empty).toEqual({ ontologies: [], branches: [], classes: [], actions: [] });
     expect(
       searchableConstraints({
         constraints: [
@@ -302,12 +287,6 @@ describe('stating a constraint as the integrated search takes it', () => {
       { uri: 'urn:b', prefLabel: 'Label', type: 'Value', label: 'Label', source: 'Y' },
       { uri: 'urn:c', prefLabel: 'urn:c', type: 'OntologyClass', source: 'X' },
     ]);
-  });
-
-  it('sends a value set without a name or count it does not have', () => {
-    expect(
-      request([{ sourceType: 'value-set', sourceId: 'urn:set', ontologyId: 'CEDARVS', numTerms: null }]).valueSets,
-    ).toEqual([{ uri: 'urn:set', vsCollection: 'CEDARVS' }]);
   });
 
   it('sends no stored move, and an action without a source IRI without one', () => {
@@ -655,7 +634,6 @@ describe('searching within a field bound to a composed value constraint', () => 
         ontologies: [],
         branches: [],
         classes: [],
-        valueSets: [],
         actions: [],
         includeInactive: true,
         values: composedSet.composed!.values,

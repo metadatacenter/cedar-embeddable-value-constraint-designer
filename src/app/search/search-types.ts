@@ -8,13 +8,13 @@ import type { ConstraintLinks } from './constraint-links';
  * translation. The design is in `cedar-development/ops/VERSIONING-ROADMAP.md`, "The Search API".
  */
 
-/** The five kinds a controlled-term field can be constrained to. */
-export const SEARCH_KINDS = ['ontology', 'branch', 'class', 'valueSet', 'property'] as const;
+/** The four search categories available to a host. */
+export const SEARCH_KINDS = ['ontology', 'branch', 'class', 'property'] as const;
 
 export type SearchKind = (typeof SEARCH_KINDS)[number];
 
 /** What the tab strip shows, in the order it shows them. */
-export const TAB_ORDER: readonly SearchKind[] = ['class', 'branch', 'ontology', 'valueSet', 'property'];
+export const TAB_ORDER: readonly SearchKind[] = ['class', 'branch', 'ontology', 'property'];
 
 export interface VersionSelector {
   readonly id: string;
@@ -148,14 +148,6 @@ export interface OntologyHit extends HitBase {
   readonly matchCount?: number;
 }
 
-export interface ValueSetHit extends HitBase {
-  readonly type: 'valueSet';
-  readonly termBaseIri: string;
-  readonly termBaseLabel?: string;
-  readonly termCount?: number;
-  readonly matchedTerms?: readonly TermRef[];
-}
-
 export type PropertyKind = 'object' | 'datatype' | 'annotation';
 export interface PropertyHit extends HitBase {
   readonly type: 'property';
@@ -190,7 +182,7 @@ export interface PropertyHierarchy {
  * A hit, discriminated by `type` — a union rather than one shape with optional everything, so a
  * row that reads `termBaseIri` cannot be handed a class.
  */
-export type Hit = ClassHit | BranchHit | OntologyHit | ValueSetHit | PropertyHit;
+export type Hit = ClassHit | BranchHit | OntologyHit | PropertyHit;
 
 /**
  * What the picker emits: the entry the author chose, carrying the version they pinned.
@@ -248,10 +240,6 @@ export function isBranchHit(hit: Hit): hit is BranchHit {
 
 export function isOntologyHit(hit: Hit): hit is OntologyHit {
   return hit.type === 'ontology';
-}
-
-export function isValueSetHit(hit: Hit): hit is ValueSetHit {
-  return hit.type === 'valueSet';
 }
 
 /** Where a term sits in its ontology: the chain above it, and what hangs directly below. */

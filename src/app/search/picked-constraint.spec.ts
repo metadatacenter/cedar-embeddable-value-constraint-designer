@@ -18,7 +18,7 @@ describe('shared constraint links', () => {
   it.each(['epa', 'bioportal', 'future'])('preserves %s links and the exact version independently', (sourceSystem) => {
     const links = { landingPage: 'https://example.org/list', icon: 'https://example.org/icon.svg' };
     const hit = {
-      type: 'valueSet' as const,
+      type: 'branch' as const,
       sourceSystem,
       sourceAcronym: 'TEST',
       sourceIri: 'urn:source:test',
@@ -117,33 +117,9 @@ describe('the constraint each kind of pick becomes', () => {
     expect(JSON.stringify(config)).not.toContain('data.bioontology.org');
   });
 
-  it('records a value set by its IRI, in the collection it belongs to', () => {
-    expect(
-      toControlledTermConfig({
-        ...base,
-        type: 'valueSet',
-        sourceAcronym: 'CEDARVS',
-        termBaseIri: 'urn:vs:sex',
-        termBaseLabel: 'Sex',
-        sourceName: 'CEDAR value sets',
-      }),
-    ).toEqual({
-      sourceType: 'value-set',
-      sourceId: 'urn:vs:sex',
-      sourceName: 'Sex',
-      ontologyId: 'CEDARVS',
-      ontologyName: 'CEDAR value sets',
-      sourceSystem: 'bioportal',
-      links: undefined,
-      iri: 'http://purl.obolibrary.org/obo/doid',
-      version: undefined,
-    });
-  });
-
-  it('records how many terms an ontology or a value set holds, where the search said', () => {
+  it('records how many terms an ontology holds, where the search said', () => {
     const ontology = toControlledTermConfig({ type: 'ontology', sourceAcronym: 'NCIT', termCount: 190000 });
-    const set = toControlledTermConfig({ type: 'valueSet', sourceAcronym: 'VS', termBaseIri: 'urn:vs', termCount: 3 });
-    expect([ontology, set].map((config) => ('numTerms' in config ? config.numTerms : 'absent'))).toEqual([190000, 3]);
+    expect([ontology].map((config) => ('numTerms' in config ? config.numTerms : 'absent'))).toEqual([190000]);
     expect(toControlledTermConfig({ type: 'ontology', sourceAcronym: 'NCIT' })).not.toHaveProperty('numTerms');
   });
 
@@ -189,7 +165,6 @@ describe('the constraint each kind of pick becomes', () => {
     { type: 'class', sourceAcronym: 'OCHV', sourceName: '', termIri: 'urn:term', termLabel: 'term' },
     { type: 'branch', sourceAcronym: 'OCHV', sourceName: '', termBaseIri: 'urn:root', termBaseLabel: 'root' },
     { type: 'ontology', sourceAcronym: 'OCHV', sourceName: '' },
-    { type: 'valueSet', sourceAcronym: 'OCHV', sourceName: '', termBaseIri: 'urn:set' },
     {
       type: 'property',
       sourceAcronym: 'OCHV',
@@ -201,16 +176,6 @@ describe('the constraint each kind of pick becomes', () => {
   ];
   it.each(unnamed)('names the ontology of a $type pick by its acronym when the source gives no name', (picked) => {
     expect(toControlledTermConfig(picked).ontologyName).toBe('OCHV');
-  });
-
-  it.each([undefined, '', '  '])('names a value set the store holds no label for (%j) by its IRI', (label) => {
-    const picked: PickedConstraint = { type: 'valueSet', sourceAcronym: 'CEDARVS', termBaseIri: 'urn:set' };
-    expect(toControlledTermConfig(label === undefined ? picked : { ...picked, termBaseLabel: label })).toMatchObject({
-      sourceName: 'urn:set',
-    });
-    expect(toControlledTermConfig({ ...picked, termBaseLabel: 'Yes or no' })).toMatchObject({
-      sourceName: 'Yes or no',
-    });
   });
 
   it.each(['', '   '])('ignores a blank sourceIri (%j) and states neither an IRI nor an address', (sourceIri) => {

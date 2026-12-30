@@ -18,7 +18,6 @@ const ANSWER = {
     class: results([classHit('NCIT', 'Melanoma')], { totalCount: 1, distinctLabelCount: 1 }),
     branch: results([branchHit('NCIT', 'Melanoma', 'Melanocytic Neoplasm', 321)], { distinctLabelCount: 1 }),
     ontology: results([ontologyHit('NCIT', 950, false)]),
-    valueSet: results([]),
   },
 };
 
@@ -61,7 +60,7 @@ test('typing a query says that a search started and what it found, once, after t
   await listen(page);
 
   await field(page).pressSequentially('melanoma', { delay: 40 });
-  const found = `Results: Terms 1, Branches 1, Ontologies 1, Value sets 0, Properties 0. ${UNSEARCHED}`;
+  const found = `Results: Terms 1, Branches 1, Ontologies 1, Properties 0. ${UNSEARCHED}`;
   await expect(region(page)).toHaveText(found);
   // Long enough for anything a keystroke or a page fetched to fill the list would have said.
   await page.waitForTimeout(1200);

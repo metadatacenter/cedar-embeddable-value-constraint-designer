@@ -60,7 +60,7 @@ export class TermExclusions {
   readonly release = input<string | undefined>();
   readonly endpoint = input<string | null | undefined>();
   readonly readOnly = input(false);
-  /** Whether terms can be found by name. A value set's cannot, so its box takes addresses alone. */
+  /** Whether terms can be found by name. */
   readonly named = input(true);
   /** What is typed and not yet added. The table holds it, so it outlives the row's details closing. */
   readonly typed = input('');

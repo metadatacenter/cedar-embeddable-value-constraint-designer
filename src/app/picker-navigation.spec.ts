@@ -11,7 +11,6 @@ import type {
   PropertyHit,
   SearchResponse,
   TreeRow,
-  ValueSetHit,
 } from './search/search-types';
 import { at } from '../testing/at';
 
@@ -134,15 +133,6 @@ describe('picker selection and browsing', () => {
       expect(picker['keyOf'](ontology)).toBe(JSON.stringify(['ontology', doidSource]));
       // An acronym is its system's own, so the same acronym in another system is another row.
       expect(picker['keyOf']({ ...melanoma, sourceSystem: 'agroportal' })).not.toBe(picker['keyOf'](melanoma));
-      expect(
-        picker['keyOf']({
-          type: 'valueSet',
-          sourceSystem: 'bioportal',
-          sourceAcronym: 'CEDARVS',
-          termBaseIri: 'urn:sex',
-          termBaseLabel: 'Sex',
-        }),
-      ).toBe(JSON.stringify(['valueSet', JSON.stringify(['bioportal', 'CEDARVS']), 'urn:sex']));
       expect(
         picker['keyOf']({
           type: 'property',
@@ -959,14 +949,6 @@ describe('picker selection and browsing', () => {
   });
 
   describe('more of what a step leaves behind', () => {
-    const values: ValueSetHit = {
-      type: 'valueSet',
-      sourceSystem: 'bioportal',
-      sourceAcronym: 'CEDARVS',
-      termBaseIri: 'urn:sex',
-      termBaseLabel: 'Sex',
-    };
-
     it('reads a typed number, and nothing typed as no number', () => {
       const { picker } = setup();
       const typed = (value: string) => picker['numberOf']({ target: { value } } as unknown as Event);
@@ -1011,19 +993,6 @@ describe('picker selection and browsing', () => {
       client.hierarchy.mockResolvedValueOnce({ kind: 'absent', reason: 'not held' });
       await picker['readHierarchy'](melanoma);
       expect(picker['hierarchyRefusal'](melanoma)).toEqual({ answered: true, reason: 'not held' });
-    });
-
-    it('holds a pinned value set whose release check could not be read as unchecked', async () => {
-      const { picker } = setup();
-      picker['setPins'](new Map([['CEDARVS', { id: 'old' }]]));
-      client.hierarchy.mockRejectedValueOnce(new Error('offline'));
-      await picker['readValueSet'](values);
-      expect(picker['unrecordable'](values)).toBe('offline');
-      client.hierarchy.mockResolvedValueOnce({ kind: 'found', hierarchy: tree('urn:sex', 'Sex') });
-      await picker['readValueSet'](values);
-      await picker['readValueSet'](values);
-      expect(client.hierarchy).toHaveBeenCalledTimes(2);
-      expect(picker['unrecordable'](values)).toBeNull();
     });
 
     it('reads a marked branch again at the release chosen for it', () => {
