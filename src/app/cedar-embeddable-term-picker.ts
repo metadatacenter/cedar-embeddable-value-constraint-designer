@@ -157,6 +157,9 @@ const NARROWING_ROWS = 10;
 /** The least height the narrowing panel is kept to a dialog for: its finder, a few rows and its buttons. */
 const NARROWING_ROOM = 280;
 
+/** The window height below which a panel cannot keep its buttons in view beside its list, as the tokens set it. */
+const SHORT_WINDOW = 360;
+
 /** How many of a term's other names a panel shows before saying how many are left. */
 const NAME_LIMIT = 8;
 
@@ -2172,15 +2175,21 @@ export class CedarEmbeddableTermPicker {
     // Each side's room runs from the gap beside the chip to the gap at the frame's edge.
     const below = frame.bottom - anchor.bottom - 2 * gap;
     const above = anchor.top - frame.top - 2 * gap;
-    if (above > below) {
+    // A window zoomed to 400% has too little room on either side, so the panel takes its whole height.
+    const across = window.innerHeight - 2 * gap;
+    const cramped = window.innerHeight <= SHORT_WINDOW && Math.max(above, below) < across;
+    if (above > below && !cramped) {
       popover.style.removeProperty('--_cetp-popover-top');
       popover.style.setProperty('--_cetp-popover-bottom', `${window.innerHeight - anchor.top + gap}px`);
     } else {
       popover.style.removeProperty('--_cetp-popover-bottom');
-      popover.style.setProperty('--_cetp-popover-top', `${anchor.bottom + gap}px`);
+      popover.style.setProperty('--_cetp-popover-top', `${cramped ? gap : anchor.bottom + gap}px`);
     }
     popover.style.setProperty('--_cetp-popover-left', `${left}px`);
-    popover.style.setProperty('--_cetp-popover-available', `${Math.max(0, above > below ? above : below)}px`);
+    popover.style.setProperty(
+      '--_cetp-popover-available',
+      `${Math.max(0, cramped ? across : above > below ? above : below)}px`,
+    );
   }
 
   /**

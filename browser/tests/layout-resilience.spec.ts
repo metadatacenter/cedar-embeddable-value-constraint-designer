@@ -366,6 +366,36 @@ const STATES: Readonly<Record<string, (page: Page) => Promise<void>>> = {
 /** The pointer rests off the picker, so no hover state is measured as the picker's own. */
 const park = (page: Page): Promise<void> => page.mouse.move(0, 0);
 
+/**
+ * The window 400% zoom leaves of a 1280 by 900 one. `VIEWPORTS.reflow` is as narrow but 640 px tall, and a
+ * panel that keeps its header and buttons in view fits there while leaving no room for its content here.
+ */
+const SHORT_WINDOW = { width: 320, height: 225 };
+
+/** `page` as the shared reflow check reads it, which measures the window as it stands but asks for its own height. */
+const asReflow = (page: Page): Page =>
+  new Proxy(page, {
+    get: (target, name) => {
+      if (name === 'viewportSize') return () => VIEWPORTS.reflow;
+      const member = Reflect.get(target, name);
+      return typeof member === 'function' ? member.bind(target) : member;
+    },
+  });
+
+test('the narrowing panel reflows in the window 400% zoom leaves', async ({ page }) => {
+  await page.setViewportSize(SHORT_WINDOW);
+  const state = 'the narrowing panel';
+  await STATES[state](page);
+  await park(page);
+  await check(asReflow(page), expect, {
+    check: 'reflow',
+    state,
+    exceptions: EXCEPTIONS,
+    scrollsInPlace: SCROLLS_IN_PLACE,
+  });
+  await picker(page).getByRole('button', { name: 'Apply', exact: true }).click({ trial: true });
+});
+
 for (const [state, reach] of Object.entries(STATES)) {
   test(`reflow at 320 CSS px: ${state}`, async ({ page }) => {
     await page.setViewportSize(VIEWPORTS.reflow);

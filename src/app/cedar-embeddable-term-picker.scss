@@ -415,6 +415,23 @@ button {
   }
 }
 
+// In a window too short to keep the finder and the buttons in view beside the list, the panel scrolls whole.
+.filter-popover {
+  @media (max-height: #{patterns.$short-viewport-height}) {
+    overflow: auto;
+    max-height: var(--_cetp-popover-available, 100dvh);
+
+    > * {
+      flex: none;
+    }
+
+    .candidates {
+      max-height: none;
+      overflow: visible;
+    }
+  }
+}
+
 .filter-popover footer {
   @include patterns.filter-popover-footer;
 

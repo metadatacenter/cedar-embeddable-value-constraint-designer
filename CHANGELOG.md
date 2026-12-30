@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+### Fixed
+
+- The term picker's ontology filter takes the whole height of a window at 400% zoom and scrolls. **Clear all**, **Cancel** and **Apply** were out of reach.
+
 ## [1.0.4] - 2026-12-28
 
 Aligns with `cedar-model-typescript-library@1.0.42`.
