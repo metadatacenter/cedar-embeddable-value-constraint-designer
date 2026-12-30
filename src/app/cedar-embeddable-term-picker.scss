@@ -609,6 +609,8 @@ button {
 // keep their sizes. The empty cell of a row with no history to open has no height.
 button.of {
   min-height: spacing.$target-size-minimum;
+  // Leave room above the fixed footer when a nested scroll rounds a focused button's position.
+  scroll-margin-block-end: var(--cedar-space-1);
 }
 
 // The caret carries the affordance. Without it the count reads as another muted figure beside the

@@ -118,10 +118,13 @@ for (const { height, offsets } of [
     expect(await sentOffsets()).toEqual(offsets);
 
     // The first answer covers every tab, and a list already read to its end asks for nothing more.
-    const tabs = page.locator('cedar-embeddable-term-picker .tab');
-    for (const index of [1, 2, 3, 0]) {
-      await tabs.nth(index).press('Enter');
+    const picker = page.locator('cedar-embeddable-term-picker');
+    await expect(picker.getByRole('tab')).toHaveCount(3);
+    for (const name of ['Branches', 'Ontologies', 'Terms']) {
+      const tab = picker.getByRole('tab', { name: new RegExp(`^${name}`) });
+      await tab.press('Enter');
       await settle(page);
+      await expect(tab).toHaveAttribute('aria-selected', 'true');
     }
     expect(await sentOffsets()).toEqual([]);
 
