@@ -374,7 +374,7 @@ test("a property search's or a property's failure is read in the server's Englis
     .getByRole('button', { name: /part of/ })
     .first()
     .click();
-  await picker.getByRole('button', { name: /^part of \(RO\)/ }).click();
+  await picker.getByRole('button', { name: /^part of – RO/ }).click();
   const failure = picker.locator('cetp-property-detail [role=alert]');
   await expect(failure).toHaveText('No property urn:part in RO at ro-v1.');
   await expect(failure).toHaveAttribute('lang', 'en');

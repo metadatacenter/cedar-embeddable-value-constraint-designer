@@ -858,7 +858,7 @@ test('property detail: the hierarchy', async ({ page }) => {
 
 for (const [language, name] of Object.entries({
   en: 'part of in RO · Relation Ontology, object property',
-  hu: 'part of (RO · Relation Ontology), objektumtulajdonság',
+  hu: 'part of – RO · Relation Ontology, objektumtulajdonság',
 }))
   test(`a property row is named by the words it shows, in ${language}`, async ({ page }) => {
     await propertyDetail(page);

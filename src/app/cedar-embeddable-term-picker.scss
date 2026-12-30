@@ -1228,11 +1228,12 @@ $release-count-frame: 3 * tokens.$space-1 + tokens.$icon-size-small;
 }
 
 // Cancel and Done take the shared control height and type size. Done is the filled primary.
+// In table mode `:host` is a flex column whose `.picker` scrolls inside its own allocation, so a
+// normal non-shrinking footer stays pinned at the foot of bounded hosts without floating over
+// results or tree rows in unbounded hosts.
 .actions {
   @include patterns.dialog-actions;
-  position: sticky;
-  bottom: 0;
-  z-index: var(--cedar-layer-sticky);
+  flex: 0 0 auto;
   padding: var(--cedar-space-3);
   border-top: 1px solid var(--_cetp-color-border);
   background: var(--cedar-surface-raised);
