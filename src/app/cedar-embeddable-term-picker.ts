@@ -2600,10 +2600,10 @@ export class CedarEmbeddableTermPicker {
 
   /**
    * The source of a term the field's own list defines, or null for a term from a vocabulary. The
-   * field's constraint decides, since a hit of either kind can carry the acronym `LOCAL`.
+   * hit and its originating constraint must agree, even for the same IRI and acronym.
    */
   protected listSourceOf(hit: Hit): string | null {
-    if (hit.type !== 'class') return null;
+    if (hit.type !== 'class' || hit.termType !== 'value') return null;
     const listed = this.fieldScope()?.constraints.some(
       (c) => definedByTheList(c) && constraintUri(c) === hit.termIri && constraintAcronym(c) === hit.sourceAcronym,
     );

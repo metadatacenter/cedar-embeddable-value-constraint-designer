@@ -141,6 +141,7 @@ describe('choosing a term within a field', () => {
     const [row] = picker['childGroupOf']([hit]).rows;
     expect(row).toMatchObject({ who: 'caDSR', sourceName: '', line: 'caDSR' });
     expect(picker['versionOf']('LOCAL')).toBe('');
+    expect(picker['listSourceOf']({ ...hit, termType: 'class' })).toBeNull();
     // The same acronym on a term the field's list does not define is that vocabulary's own.
     expect(picker['listSourceOf']({ ...hit, termIri: 'http://example.org/else' })).toBeNull();
   });

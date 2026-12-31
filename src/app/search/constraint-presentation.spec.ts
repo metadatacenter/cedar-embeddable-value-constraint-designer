@@ -86,7 +86,8 @@ describe('an answer its own list defines', () => {
     expect(definedByTheList({ ...answer, sourceSystem: 'agroportal' })).toBe(false);
     expect(definedByTheList({ ...answer, iri: 'https://example.org/local.owl' })).toBe(false);
     expect(definedByTheList({ ...answer, version: { id: 'hash' } })).toBe(false);
-    expect(definedByTheList({ ...answer, ontologyId: 'NCIT' })).toBe(false);
+    expect(definedByTheList({ ...answer, ontologyId: 'NCIT' })).toBe(true);
+    expect(definedByTheList({ ...answer, termType: 'OntologyClass' })).toBe(false);
     expect(definedByTheList({ sourceType: 'ontology', ontologyId: 'LOCAL' })).toBe(false);
   });
 

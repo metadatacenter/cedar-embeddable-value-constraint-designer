@@ -41,6 +41,7 @@ function branch(operator?: BranchOperator): BranchConstraint {
   return {
     sourceType: 'ontology-branch',
     sourceId: 'NCIT',
+    sourceSystem: 'bioportal',
     source: 'NCIT',
     branchRootId: ROOT,
     branchRootName: 'Neoplasm',
@@ -64,6 +65,15 @@ function writtenValues(draft: ValueConstraintDraft): Array<Record<string, unknow
 }
 
 describe('value constraint draft: branch operators and inactive terms', () => {
+  it('preserves implicit JSON systems and makes them explicit on YAML export', () => {
+    const { sourceSystem, ...implicit } = branch();
+    const draft = iriDraft({ constraints: [implicit], actions: [] });
+    expect(writtenValues(draft)[0]).not.toHaveProperty('sourceSystem');
+    const loaded = readValueConstraint(valueConstraintToYaml(draft));
+    expect(writtenValues(loaded)[0]).toEqual({ ...writtenValues(draft)[0], sourceSystem });
+    expect(valueConstraintToYaml(loaded)).toBe(valueConstraintToYaml(draft));
+  });
+
   describe('branch operator', () => {
     for (const operator of ['is-a', 'descendant-of', 'descendant-leaf'] as const) {
       it(`carries ${operator} to the model and back through JSON and YAML`, () => {
@@ -413,6 +423,7 @@ describe('value constraint draft: the order of controlled terms', () => {
       sourceType: 'ontology-term' as const,
       sourceId: 'http://purl.obolibrary.org/obo/DOID_4',
       sourceName: 'disease',
+      sourceSystem: 'bioportal',
       label: 'disease',
       source: 'DOID',
       ontologyId: 'DOID',
@@ -1485,7 +1496,16 @@ describe('draft finding locations and operand identity', () => {
 
   it('keeps a value distinct from an ontology class through JSON and YAML', () => {
     const draft = iriDraft({
-      constraints: [{ ...melanoma, source: 'LOCAL', ontologyId: 'LOCAL', termType: 'Value' }],
+      constraints: [
+        {
+          sourceType: 'ontology-term',
+          sourceId: melanoma.sourceId,
+          sourceName: 'melanoma',
+          source: 'Study',
+          ontologyId: 'Study',
+          termType: 'Value',
+        },
+      ],
       actions: [],
     });
     expect(writtenValues(draft)[0]).toMatchObject({ termType: 'value', termIri: melanoma.sourceId });

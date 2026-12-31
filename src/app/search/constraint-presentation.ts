@@ -83,9 +83,6 @@ export function constraintAcronym(c: ControlledTermConfig): string {
   }
 }
 
-/** The source of an answer that a list defines itself, such as a caDSR permissible value. */
-export const LIST_SOURCE = 'LOCAL';
-
 /** Where CEDAR mints the IRI of an answer a caDSR value domain defines. */
 const CADSR_ANSWER_PATH = '/cadsr/value-domains/';
 
@@ -97,7 +94,7 @@ const CADSR_ANSWER_PATH = '/cadsr/value-domains/';
 export function definedByTheList(c: ControlledTermConfig): boolean {
   return (
     c.sourceType === 'ontology-term' &&
-    constraintAcronym(c) === LIST_SOURCE &&
+    c.termType === 'Value' &&
     systemOf(c.sourceSystem) === DEFAULT_SOURCE_SYSTEM &&
     !c.iri &&
     !c.version?.id
