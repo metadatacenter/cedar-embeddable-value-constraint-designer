@@ -1700,6 +1700,34 @@ describe('draft finding locations and operand identity', () => {
     ]);
   });
 
+  it('opens a value constraint that refers to itself in JSON and YAML, so its author can correct it', () => {
+    const draft = composedDraft({
+      references: [{ id: TUMOURS, version: '1.0.0' }],
+      intersections: [
+        {
+          of: [
+            { kind: 'term', term: melanoma },
+            { kind: 'reference', reference: { id: TUMOURS, version: '1.1.0' } },
+          ],
+        },
+      ],
+    });
+    const json = JSON.stringify(valueConstraintToJson(draft)).replaceAll(TUMOURS, SELF);
+    const yaml = valueConstraintToYaml(draft).replaceAll(TUMOURS, SELF);
+    for (const source of [json, JSON.parse(json) as object, yaml]) {
+      const opened = readValueConstraint(source);
+      expect(opened.id).toBe(SELF);
+      expect(opened.references).toMatchObject([{ id: SELF, version: '1.0.0' }]);
+      expect(opened.intersections[0]!.of[1]).toMatchObject({ reference: { id: SELF, version: '1.1.0' } });
+      expect(compositionError(opened)).toBe('valueConstraint.composition.errors.selfReference');
+      expect(compositionError({ ...opened, references: [], intersections: [] })).toBeNull();
+    }
+    expect(validateValueConstraintArtifact(JSON.parse(json)).findings.map((f) => [f.code, f.path])).toEqual([
+      ['selfReference', '/_valueConstraints/values/1'],
+      ['selfReference', '/_valueConstraints/values/2/of/1'],
+    ]);
+  });
+
   it('serializes codedRulesArtifact without failing on invalid annotations or missing metadata', () => {
     const draft = composedDraft({
       name: '',
