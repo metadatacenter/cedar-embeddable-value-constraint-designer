@@ -781,6 +781,13 @@ describe('CedarEmbeddableValueConstraintDesignerElementComponent', () => {
             { id: BENIGN, version: '0.1.0', name: 'Benign draft', status: 'bibo:draft', datatype: 'iri' },
             { id: BENIGN, version: '1.0.0', name: 'Benign codes', status: 'bibo:published', datatype: 'xsd:string' },
             { id: SELF, version: '1.0.0', name: 'Neoplasms', status: 'bibo:published', datatype: 'iri' },
+            {
+              id: SELF.replace('https://repo', 'https://REPO'),
+              version: '1.1.0',
+              name: 'Neoplasms',
+              status: 'bibo:published',
+              datatype: 'iri',
+            },
           ]);
         },
       };
@@ -799,10 +806,12 @@ describe('CedarEmbeddableValueConstraintDesignerElementComponent', () => {
         'notPublished',
         'notCoded',
         'selfReference',
+        'selfReference',
       ]);
       expect(texts(fixture, '.vc-reference-reason')).toEqual([
         'Only a published revision can be referenced.',
         'Only a controlled-term value constraint can be referenced.',
+        'A value constraint cannot reference itself.',
         'A value constraint cannot reference itself.',
       ]);
       const select = dialog.querySelectorAll<HTMLButtonElement>('.vc-reference-result button');

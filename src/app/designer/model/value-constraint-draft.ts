@@ -19,6 +19,7 @@ import {
   ModelDrafts,
   NumberType,
   NumericPolicy,
+  sameIri,
   SchemaVersion,
   TemporalDefaultPolicy,
   TemporalGranularityUnit,
@@ -595,7 +596,7 @@ export function referenceError(reference: { id: string; version: string }, selfI
   } catch {
     return 'valueConstraint.composition.errors.invalidId';
   }
-  if (selfId !== null && id === selfId) return 'valueConstraint.composition.errors.selfReference';
+  if (selfId !== null && sameIri(id, selfId)) return 'valueConstraint.composition.errors.selfReference';
   if (version === 'latest') return 'valueConstraint.composition.errors.invalidVersion';
   try {
     ValueConstraintReference.of(id, version);
@@ -934,11 +935,17 @@ function draftToCodedEntries({
 const isJsonObject = (value: unknown): value is Record<string, unknown> =>
   value !== null && typeof value === 'object' && !Array.isArray(value);
 
-/** The JSON Pointer of every reference in a document's coded rules that names the document itself. */
+/**
+ * The JSON Pointer of every reference in a document's coded rules that names the document itself, in
+ * whichever spelling the model's readers hold equal to its own.
+ */
 function selfReferencePaths(rules: unknown, selfId: unknown, base: string): string[] {
   if (!isJsonObject(rules) || typeof selfId !== 'string') return [];
   const isSelf = (entry: unknown): boolean =>
-    isJsonObject(entry) && entry['type'] === 'reference' && entry['id'] === selfId;
+    isJsonObject(entry) &&
+    entry['type'] === 'reference' &&
+    typeof entry['id'] === 'string' &&
+    sameIri(entry['id'], selfId);
   const paths: string[] = [];
   for (const list of ['values', 'exclude']) {
     const entries = rules[list];
@@ -964,8 +971,8 @@ interface ReadValueConstraint {
 /**
  * Read a document with `read`. The model's readers refuse a value constraint that refers to itself,
  * which would leave its author nothing to correct. Such a document is read without its identifier, and
- * the references are returned for the designer to report. The reader checks each reference's
- * identifier, and so the document's own, which is the same.
+ * the references are returned for the designer to report. The document's own identifier is checked here
+ * instead, as the reader checks it.
  */
 function readReportingSelfReferences(
   source: JsonNode,
@@ -978,6 +985,7 @@ function readReportingSelfReferences(
     return { vc, id: vc.at_id.getValue(), selfReferences };
   }
   const { [idKey]: id, ...unidentified } = source;
+  CedarValueConstraintId.forValue(id as string, idKey);
   return { vc: read(unidentified), id: id as string, selfReferences };
 }
 

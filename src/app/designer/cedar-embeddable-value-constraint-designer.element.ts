@@ -26,6 +26,7 @@ import {
   durationComponentUnits,
   JsonSourcePolicy,
   RegexChecks,
+  sameIri,
   TemporalDefaultPolicy,
 } from 'cedar-model-typescript-library';
 import {
@@ -1640,7 +1641,7 @@ export class CedarEmbeddableValueConstraintDesignerElementComponent {
     const target = this.referenceTarget();
     const selfId = this.draft().id;
     const trimmed = { id: summary.id.trim(), version: summary.version.trim() };
-    if (selfId !== null && trimmed.id === selfId) return 'selfReference';
+    if (selfId !== null && sameIri(trimmed.id, selfId)) return 'selfReference';
     if (summary.status !== 'bibo:published') return 'notPublished';
     if (summary.datatype !== 'iri') return 'notCoded';
     if (target && this.referencesAt(target).some((entry) => referenceKey(entry) === referenceKey(trimmed))) {

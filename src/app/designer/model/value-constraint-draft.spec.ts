@@ -146,6 +146,8 @@ describe('value constraint draft: branch operators and inactive terms', () => {
 });
 
 const SELF = 'https://repo.metadatacenter.org/value-constraints/44444444-4444-4444-8444-444444444444';
+/** The same identifier to the model's readers, which ignore case in the host. */
+const RESPELLED_SELF = SELF.replace('https://repo', 'https://REPO');
 const TUMOURS = 'https://repo.metadatacenter.org/value-constraints/55555555-5555-4555-8555-555555555555';
 const BENIGN = 'https://repo.metadatacenter.org/value-constraints/66666666-6666-4666-8666-666666666666';
 
@@ -375,6 +377,9 @@ describe('value constraint draft: composition', () => {
 
   it('refuses a reference to itself, to "latest" or to something that is not a value constraint', () => {
     expect(compositionError(composedDraft({ references: [{ id: SELF, version: '1.0.0' }] }))).toBe(
+      'valueConstraint.composition.errors.selfReference',
+    );
+    expect(compositionError(composedDraft({ references: [{ id: RESPELLED_SELF, version: '1.0.0' }] }))).toBe(
       'valueConstraint.composition.errors.selfReference',
     );
     expect(compositionError(composedDraft({ references: [{ id: TUMOURS, version: 'latest' }] }))).toBe(
@@ -1712,20 +1717,22 @@ describe('draft finding locations and operand identity', () => {
         },
       ],
     });
-    const json = JSON.stringify(valueConstraintToJson(draft)).replaceAll(TUMOURS, SELF);
-    const yaml = valueConstraintToYaml(draft).replaceAll(TUMOURS, SELF);
-    for (const source of [json, JSON.parse(json) as object, yaml]) {
-      const opened = readValueConstraint(source);
-      expect(opened.id).toBe(SELF);
-      expect(opened.references).toMatchObject([{ id: SELF, version: '1.0.0' }]);
-      expect(opened.intersections[0]!.of[1]).toMatchObject({ reference: { id: SELF, version: '1.1.0' } });
-      expect(compositionError(opened)).toBe('valueConstraint.composition.errors.selfReference');
-      expect(compositionError({ ...opened, references: [], intersections: [] })).toBeNull();
+    for (const self of [SELF, RESPELLED_SELF]) {
+      const json = JSON.stringify(valueConstraintToJson(draft)).replaceAll(TUMOURS, self);
+      const yaml = valueConstraintToYaml(draft).replaceAll(TUMOURS, self);
+      for (const source of [json, JSON.parse(json) as object, yaml]) {
+        const opened = readValueConstraint(source);
+        expect(opened.id).toBe(SELF);
+        expect(opened.references).toMatchObject([{ id: self, version: '1.0.0' }]);
+        expect(opened.intersections[0]!.of[1]).toMatchObject({ reference: { id: self, version: '1.1.0' } });
+        expect(compositionError(opened)).toBe('valueConstraint.composition.errors.selfReference');
+        expect(compositionError({ ...opened, references: [], intersections: [] })).toBeNull();
+      }
+      expect(validateValueConstraintArtifact(JSON.parse(json)).findings.map((f) => [f.code, f.path])).toEqual([
+        ['selfReference', '/_valueConstraints/values/1'],
+        ['selfReference', '/_valueConstraints/values/2/of/1'],
+      ]);
     }
-    expect(validateValueConstraintArtifact(JSON.parse(json)).findings.map((f) => [f.code, f.path])).toEqual([
-      ['selfReference', '/_valueConstraints/values/1'],
-      ['selfReference', '/_valueConstraints/values/2/of/1'],
-    ]);
   });
 
   it('serializes codedRulesArtifact without failing on invalid annotations or missing metadata', () => {
