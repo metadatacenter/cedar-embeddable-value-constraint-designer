@@ -2,6 +2,23 @@
 
 ## [Unreleased]
 
+## [1.0.5] - 2027-01-02
+
+Aligns with `cedar-model-typescript-library@1.0.43`.
+
+### Changed
+
+- Each level of the term picker's tree is indented by 16px. The indent was `0.9rem`, which followed the embedding page's root font size.
+- Dialogs leave 16px on each side of the window, or 8px in a window at most 600px wide. The confirmation and value constraint dialogs left 12px, and the others left 16px in a narrow window.
+- Removes retired value-constraint actions and value-set tabs so the designer and term picker use supported terminology sources and standalone IRIs.
+- Keeps listed answers separate from ontology lookups in constraint previews.
+
+### Fixed
+
+- The term picker's ontology filter takes the whole height of a window at 400% zoom and scrolls. **Clear all**, **Cancel** and **Apply** were out of reach.
+- Reports self-referencing value constraints clearly even when the reference spells the identifier with different scheme or host casing.
+- Keeps the sticky footer from overlapping search results and keeps release buttons clear of the footer across constraint tabs.
+
 ## [1.0.4] - 2026-12-28
 
 Aligns with `cedar-model-typescript-library@1.0.42`.
