@@ -7,9 +7,10 @@
 @use '@org.metadatacenter/cedar-design-tokens/patterns';
 @use '@org.metadatacenter/cedar-design-tokens/spacing';
 @use '@org.metadatacenter/cedar-design-tokens/tokens';
-@use './styles/dialog-style';
-@use './styles/field-error';
-@use './styles/settings-panel';
+
+.ced-field-error {
+  @include authoring.field-error;
+}
 
 :host {
   display: block;
@@ -222,7 +223,7 @@ textarea[cevcdWrappingName] {
   font-weight: var(--cedar-font-weight-regular);
   line-height: var(--cedar-control-line-height-default);
   padding: 0;
-  @include spacing.apply(padding-bottom, compact);
+  padding-bottom: var(--cedar-space-0-5);
   color: var(--cedar-text-primary);
   &::placeholder {
     font-weight: var(--cedar-font-weight-regular);
@@ -485,7 +486,7 @@ textarea[cevcdWrappingName] {
   margin: 0;
 }
 
-@include settings-panel.identity;
+@include authoring.identity;
 
 // Read-only mode lists the rules that are set as labels and values, followed by any note. Code
 // keeps the shared font, so its outline sets a literal apart.
@@ -576,14 +577,14 @@ textarea[cevcdWrappingName] {
 }
 
 .vc-confirm-dialog {
-  @include dialog-style.surface;
+  @include authoring.dialog;
   box-sizing: border-box;
-  max-width: min(448px, calc(100vw - var(--cedar-space-6)));
+  @include patterns.viewport-fit(448px, $property: max-width);
   text-align: left;
   white-space: normal;
   overflow-wrap: anywhere;
   h3 {
-    @include dialog-style.heading;
+    @include authoring.dialog-heading;
   }
   p {
     margin: 0 0 var(--cedar-space-4);
@@ -591,12 +592,12 @@ textarea[cevcdWrappingName] {
 }
 
 .vc-dialog-actions {
-  @include dialog-style.actions;
+  @include patterns.dialog-actions;
   button {
-    @include dialog-style.button;
+    @include authoring.dialog-button;
   }
   .vc-btn-primary {
-    @include dialog-style.primary;
+    @include authoring.dialog-primary;
   }
 }
 
@@ -829,7 +830,7 @@ textarea[cevcdWrappingName] {
 
 .vc-reference-dialog {
   box-sizing: border-box;
-  max-width: min(576px, calc(100vw - var(--cedar-space-6)));
+  @include patterns.viewport-fit(576px, $property: max-width);
 }
 
 .vc-reference-dialog-heading {
@@ -908,7 +909,7 @@ textarea[cevcdWrappingName] {
 // to the edges. The picker gives way in a short window, so its results scroll above its own buttons.
 .vc-term-dialog {
   box-sizing: border-box;
-  width: min(1008px, calc(100vw - 2 * var(--cedar-space-4)));
+  @include patterns.viewport-fit(1008px);
   max-width: none;
   padding: 0;
   overflow: hidden;
@@ -952,7 +953,7 @@ textarea[cevcdWrappingName] {
 // top where the dialog itself hangs.
 .vc-discard-question {
   box-sizing: border-box;
-  width: min(420px, calc(100vw - 2 * var(--cedar-space-4)));
+  @include patterns.viewport-fit(420px);
   margin: auto;
   h4 {
     @include patterns.section-heading;

@@ -2,6 +2,11 @@
 
 ## [Unreleased]
 
+### Changed
+
+- Each level of the term picker's tree is indented by 16px. The indent was `0.9rem`, which followed the embedding page's root font size.
+- Dialogs leave 16px on each side of the window, or 8px in a window at most 600px wide. The confirmation and value constraint dialogs left 12px, and the others left 16px in a narrow window.
+
 ### Fixed
 
 - The term picker's ontology filter takes the whole height of a window at 400% zoom and scrolls. **Clear all**, **Cancel** and **Apply** were out of reach.

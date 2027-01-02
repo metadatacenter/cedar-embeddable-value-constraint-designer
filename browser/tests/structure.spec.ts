@@ -19,7 +19,7 @@ async function places(entries: Locator): Promise<string[]> {
   );
 }
 
-// The existing hierarchy spacing is 0.9rem per level, independent of the component's font size.
+// The hierarchy is indented by 16px per level, whatever the component's font size or the page's.
 // Check both a normal page root and the small root commonly used by embedding applications.
 async function indentation(page: Page, entries: Locator): Promise<void> {
   for (const rootSize of [16, 10]) {
@@ -33,7 +33,7 @@ async function indentation(page: Page, entries: Locator): Promise<void> {
         indent: parseFloat(getComputedStyle(item.closest('.node')!).paddingLeft),
       })),
     );
-    for (const row of drawn) expect(row.indent).toBeCloseTo((row.level - 1) * 0.9 * rootSize, 3);
+    for (const row of drawn) expect(row.indent).toBe((row.level - 1) * 16);
   }
   await page.evaluate(() => document.documentElement.style.removeProperty('font-size'));
   await picker(page).evaluate((host) => (host as HTMLElement).style.removeProperty('--cetp-font-size'));

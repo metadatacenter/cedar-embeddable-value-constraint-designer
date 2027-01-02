@@ -69,7 +69,6 @@ import type { TemporalDatatype, TemporalGranularity } from '../model/value-const
     `
       @use '@org.metadatacenter/cedar-design-tokens/authoring';
       @use '@org.metadatacenter/cedar-design-tokens/controls';
-      @use '@org.metadatacenter/cedar-design-tokens/spacing';
 
       :host {
         display: block;
@@ -77,20 +76,12 @@ import type { TemporalDatatype, TemporalGranularity } from '../model/value-const
         width: 100%;
       }
       .settings-fields {
-        display: grid;
-        grid-template-columns: repeat(auto-fit, minmax(min(100%, 150px), 1fr));
-        align-items: start;
-        gap: var(--cedar-space-2);
-        border: 0;
-        margin: 0;
-        padding: 0;
-        min-width: 0;
-        width: 100%;
+        @include authoring.settings-grid;
       }
       label {
         display: flex;
         flex-direction: column;
-        @include spacing.apply(gap, compact);
+        gap: var(--cedar-space-0-5);
         @include authoring.label-text;
         min-width: 0;
         max-width: 100%;
