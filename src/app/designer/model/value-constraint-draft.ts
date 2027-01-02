@@ -4,7 +4,7 @@ import {
   Annotations,
   BioportalTermType,
   CedarValueConstraintId,
-  CedarWriters,
+  SchemaJsonWriters,
   ControlledTermBranchBuilder,
   ControlledTermClassBuilder,
   ControlledTermOntologyBuilder,
@@ -1192,7 +1192,7 @@ export function buildValueConstraint(draft: ValueConstraintDraft): ValueConstrai
 export function valueConstraintToJson(draft: ValueConstraintDraft): CevcdJsonObject {
   const model = buildValueConstraint(draft);
   return JsonSourcePolicy.clone(
-    CedarWriters.json().getStrict().getValueConstraintWriter().getAsJsonNode(model),
+    SchemaJsonWriters.getStrict().getValueConstraintWriter().getAsJsonNode(model),
   ) as CevcdJsonObject;
 }
 
