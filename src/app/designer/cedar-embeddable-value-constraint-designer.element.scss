@@ -197,12 +197,6 @@ textarea[cevcdWrappingName] {
   text-align: right;
 }
 
-.vc-version-value-row {
-  display: flex;
-  justify-content: flex-end;
-  align-items: center;
-}
-
 .vc-description-group {
   grid-column: 1;
   margin: 0;
@@ -253,13 +247,6 @@ textarea[cevcdWrappingName] {
   &[aria-invalid='true']:not(:focus) {
     border-bottom-color: var(--cedar-control-error, var(--cedar-status-error-text));
   }
-}
-
-.vc-input--fact {
-  align-self: flex-end;
-  text-align: right;
-  font-weight: var(--cedar-font-weight-medium);
-  color: var(--cedar-text-primary);
 }
 
 .vc-input--description {
@@ -749,12 +736,6 @@ textarea[cevcdWrappingName] {
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 2;
   line-clamp: 2;
-}
-
-.vc-operand-iri {
-  color: var(--cedar-text-muted);
-  font-size: var(--cedar-font-size-small);
-  overflow-wrap: anywhere;
 }
 
 .vc-icon-btn {

@@ -107,7 +107,6 @@ import {
   SourceSelector,
   SourceBlock,
   TAB_ORDER,
-  TermRef,
   TreeRow,
   TypeResults,
   SelectedConstraint,
@@ -2651,13 +2650,6 @@ export class CedarEmbeddableTermPicker {
     return name === undefined || name === acronym ? '' : name;
   }
 
-  /** The selection's source as the bar states it: its name with the acronym after it, or the acronym alone. */
-  protected sourceLine(source: SourceRef): string {
-    const acronym = source.sourceAcronym;
-    const name = this.sourceNameIfDistinct(source);
-    return name === '' ? acronym : `${name} (${acronym})`;
-  }
-
   /**
    * A property row's line in full, for its title: the acronym, the source's name where it says more
    * than the acronym, and whose copy it is. The row is one line, and each part can give way to an
@@ -3041,13 +3033,6 @@ export class CedarEmbeddableTermPicker {
     return refusal.answered
       ? [this.localizer.passage(refusal.reason)]
       : this.within('tree.unreadable', 'reason', refusal.reason);
-  }
-
-  protected labelsOf(refs: readonly TermRef[] | undefined, limit = 4): string {
-    return (refs ?? [])
-      .slice(0, limit)
-      .map((ref) => ref.termLabel ?? ref.termIri)
-      .join(', ');
   }
 
   protected onInput(event: Event): void {
