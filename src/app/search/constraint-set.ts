@@ -104,15 +104,6 @@ export interface PropertyConstraint extends ControlledTermCommon {
 }
 export type ControlledTermConfig = OntologyConstraint | BranchConstraint | ClassConstraint | PropertyConstraint;
 
-export interface ControlledTermAction {
-  action: string;
-  termUri: string;
-  sourceUri: string;
-  source: string;
-  type: 'OntologyClass' | 'Value';
-  to?: number;
-}
-
 /**
  * Composed coded rules on a field bound to a value constraint, in the model's wire shape
  * (`values` and optional `exclude`, each reference carrying its `resolved` snapshot).
@@ -124,7 +115,6 @@ export interface ComposedCodedRules {
 
 export interface ControlledTermSet {
   constraints: ControlledTermConfig[];
-  actions: ControlledTermAction[];
   /** Whether the set admits terms their source marks obsolete or retired. Absent means `false`. */
   includeInactive?: boolean;
   /** Composed rules carried by a bound controlled-term field (mutually exclusive with `constraints`). */

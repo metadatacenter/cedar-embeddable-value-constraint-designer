@@ -131,7 +131,6 @@ export class ConstraintTableComponent {
   /** The accessible name of each row's remove control, by row, where the host states one. */
   readonly removeLabels = input<readonly string[]>([]);
   readonly removed = output<number>();
-  readonly actionRemoved = output<number>();
   readonly depthChanged = output<{ index: number; depth: number }>();
   readonly exclusionsChanged = output<{ index: number; exclusions: string[] }>();
   readonly operatorChanged = output<{ index: number; operator: BranchOperator }>();
@@ -510,20 +509,6 @@ export class ConstraintTableComponent {
       const table = this.host.nativeElement.querySelector('table');
       return this.nearest('.constraint-row-actions button', index) ?? (table ? this.firstAfter(table) : null);
     });
-  }
-
-  /**
-   * Removes a saved action, and gives focus somewhere to go, by the same rule. The last action takes
-   * the list with it, and the control above the list is the last constraint's remove button.
-   */
-  protected removeAction(index: number): void {
-    this.actionRemoved.emit(index);
-    this.focusAfterRender(
-      () =>
-        this.nearest('.saved-actions button', index) ??
-        this.nearest('.constraint-row-actions button', Infinity) ??
-        this.firstAfter(this.host.nativeElement),
-    );
   }
 
   private focusAfterRender(target: () => HTMLElement | null): void {

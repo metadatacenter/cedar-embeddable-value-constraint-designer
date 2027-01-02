@@ -242,21 +242,14 @@
     "exclusionDuplicate": "This term is already excluded.",
     "done": "Done",
     "cancel": "Cancel",
-    "savedActions": {
-      "one": "{{count}} saved term action",
-      "many": "{{count}} saved term actions"
-    },
-    "position": "position {{position}}",
     "kind": {
       "ontologyTerm": "term",
       "ontologyBranch": "branch",
       "ontology": "ontology",
       "ontologyProperty": "property"
     },
-    "removeAction": "Remove action {{number}}",
     "added": "Added {{label}}.",
     "removed": "Removed {{label}}.",
-    "actionRemoved": "Removed action {{number}}.",
     "branchScope": {
       "label": "Branch scope",
       "isA": "Include root and descendants",

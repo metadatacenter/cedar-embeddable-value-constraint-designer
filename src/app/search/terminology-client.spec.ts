@@ -260,7 +260,7 @@ it('asks for a page within a field by limit and offset, and reads the page from 
 
   const answer = await client.searchWithin(
     { query: 'asthma', types: ['class'], page: 3, pageSize: 25 },
-    { constraints: [{ sourceType: 'ontology', ontologyId: 'HP' }], actions: [] },
+    { constraints: [{ sourceType: 'ontology', ontologyId: 'HP' }] },
   );
 
   expect(urls[0]).toMatch(/bioportal\/integrated-search$/);
@@ -332,7 +332,7 @@ it('hangs its routes off the base a host names and fails closed when unset or cl
   client.setBaseUrl('https://terms.example/api');
   await client.search({ query: 'q', types: ['class'] });
   client.setBaseUrl('https://terms.example/api/');
-  await client.searchWithin({ query: 'q' }, { constraints: [], actions: [] });
+  await client.searchWithin({ query: 'q' }, { constraints: [] });
   client.setBaseUrl(null);
   const cleared = await client.search({ query: 'q', types: ['class'] }).catch((error: unknown) => error);
   expect(messageOf(cleared, phrase('errors.searchFailed'))).toEqual(phrase('errors.terminologyNotConfigured'));
@@ -374,7 +374,7 @@ it('sends the search options it is given, and the page size it asks for', async 
 
 it('asks for the first page within a field at offset zero, twenty terms unless told otherwise', async () => {
   const sent = recorder(() => ({ totalCount: 0, collection: [] }));
-  const answer = await configured().searchWithin({ query: 'q' }, { constraints: [], actions: [] });
+  const answer = await configured().searchWithin({ query: 'q' }, { constraints: [] });
   expect(JSON.parse(String(at(sent, 0).init?.body))).toMatchObject({ limit: 20, offset: 0 });
   expect(answer.results.class).toMatchObject({ page: 1, pageSize: 20 });
 });
@@ -382,7 +382,7 @@ it('asks for the first page within a field at offset zero, twenty terms unless t
 it('refuses a field search answer that is not one', async () => {
   recorder(() => ({ collection: [] }));
   const failure = await configured()
-    .searchWithin({ query: 'q' }, { constraints: [], actions: [] })
+    .searchWithin({ query: 'q' }, { constraints: [] })
     .catch((error: unknown) => error);
   expect(messageOf(failure, phrase('errors.searchFailed'))).toEqual(phrase('errors.invalidResponse'));
 });
@@ -641,7 +641,7 @@ it('replaces only the final search segment of a base that has the word in it', a
   const sent = recorder((url) => (url.endsWith('integrated-search') ? { totalCount: 0, collection: [] } : []));
   const client = configured();
   client.setBaseUrl('https://research.example/search');
-  await client.searchWithin({ query: 'q' }, { constraints: [], actions: [] });
+  await client.searchWithin({ query: 'q' }, { constraints: [] });
   await client.propertyVersions('RO');
   expect(sent.map((request) => request.url)).toEqual([
     'https://research.example/search/bioportal/integrated-search',
@@ -660,11 +660,9 @@ it("reports a refused field search in the server's words, or by its status", asy
     vi.fn(async () => answers.shift()),
   );
   const client = configured();
-  const failure = await client.searchWithin({ query: 'q' }, { constraints: [], actions: [] }).catch((e: unknown) => e);
+  const failure = await client.searchWithin({ query: 'q' }, { constraints: [] }).catch((e: unknown) => e);
   expect(messageOf(failure, phrase('errors.searchFailed'))).toBe('Too many constraints');
-  const unexplained = await client
-    .searchWithin({ query: 'q' }, { constraints: [], actions: [] })
-    .catch((e: unknown) => e);
+  const unexplained = await client.searchWithin({ query: 'q' }, { constraints: [] }).catch((e: unknown) => e);
   expect(messageOf(unexplained, phrase('errors.searchFailed'))).toEqual(
     phrase('errors.serverAnswered', { status: 502 }),
   );

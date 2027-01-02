@@ -242,21 +242,14 @@
     "exclusionDuplicate": "Ez a fogalom már ki van zárva.",
     "done": "Kész",
     "cancel": "Mégse",
-    "savedActions": {
-      "one": "{{count}} mentett fogalomművelet",
-      "many": "{{count}} mentett fogalomművelet"
-    },
-    "position": "pozíció: {{position}}",
     "kind": {
       "ontologyTerm": "fogalom",
       "ontologyBranch": "ág",
       "ontology": "ontológia",
       "ontologyProperty": "tulajdonság"
     },
-    "removeAction": "{{number}}. művelet törlése",
     "added": "{{label}} hozzáadva.",
     "removed": "{{label}} eltávolítva.",
-    "actionRemoved": "{{number}}. művelet törölve.",
     "branchScope": {
       "label": "Ág hatóköre",
       "isA": "A gyökér és a leszármazottak",

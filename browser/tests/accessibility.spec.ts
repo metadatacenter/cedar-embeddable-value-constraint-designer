@@ -439,7 +439,6 @@ test('a constraint set in its tables', async ({ page }) => {
           version: { id: 'sha256:original', declaredVersion: '2026-06' },
         },
       ],
-      actions: [],
     };
   });
   await search(page, 'melanoma');
@@ -481,7 +480,6 @@ test("a branch's scope, the inactive-term toggle and the obsolete-term warning",
           sourceSystem: 'bioportal',
         },
       ],
-      actions: [],
     };
   });
   const table = picker(page).locator('cetp-constraint-table');

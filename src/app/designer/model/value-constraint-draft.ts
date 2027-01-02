@@ -523,7 +523,7 @@ export function newValueConstraintDraft(family: ValueConstraintFamilyId = 'iri')
     finestGranularity: null,
     durationMin: null,
     durationMax: null,
-    controlledTermSet: { constraints: [], actions: [] },
+    controlledTermSet: { constraints: [] },
     references: [],
     intersections: [],
     exclude: emptyExclude(),
@@ -1085,7 +1085,7 @@ function codedDraftOf(
 ): Pick<ValueConstraintDraft, 'controlledTermSet' | 'references' | 'intersections' | 'exclude' | 'valueOrder'> {
   if (!rules.datatype.isIri()) {
     return {
-      controlledTermSet: { constraints: [], actions: [] },
+      controlledTermSet: { constraints: [] },
       references: [],
       intersections: [],
       exclude: emptyExclude(),
@@ -1096,7 +1096,6 @@ function codedDraftOf(
   return {
     controlledTermSet: {
       constraints: values.terms,
-      actions: [],
       ...(rules.includeInactive ? { includeInactive: true } : {}),
     },
     valueOrder: values.order ?? [],

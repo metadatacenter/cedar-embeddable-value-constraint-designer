@@ -504,7 +504,7 @@ export class CedarEmbeddableTermPicker {
   });
 
   /** Editable draft; applying emits the whole set and cancellation changes nothing. */
-  readonly constraintSet = input<ControlledTermSet>({ constraints: [], actions: [] });
+  readonly constraintSet = input<ControlledTermSet>({ constraints: [] });
   readonly constraintsSelected = output<ControlledTermSet>();
   readonly constraintsChanged = output<void>();
   /** Non-bubbling configuration and network diagnostic event for the host page. */
@@ -685,11 +685,6 @@ export class CedarEmbeddableTermPicker {
     this.editDraft((d) => ({ ...d, constraints: d.constraints.filter((_, i) => i !== index) }));
   }
 
-  protected removeAction(index: number): void {
-    this.editDraft((d) => ({ ...d, actions: d.actions.filter((_, i) => i !== index) }));
-    this.announcement.set([passage(this.localizer.t('table.actionRemoved', { number: index + 1 }))]);
-  }
-
   private readonly constraintTable = viewChild(ConstraintTableComponent);
 
   protected applyConstraints(): void {
@@ -778,7 +773,6 @@ export class CedarEmbeddableTermPicker {
       return constraints.length
         ? {
             constraints,
-            actions: set.actions,
             ...(set.includeInactive === true ? { includeInactive: true } : {}),
             ...(set.composed?.values?.length ? { composed: set.composed } : {}),
           }
@@ -789,11 +783,11 @@ export class CedarEmbeddableTermPicker {
 
   private static isConstraintSet(value: unknown): value is ControlledTermSet {
     const entry = (candidate: unknown) => !!candidate && typeof candidate === 'object' && !Array.isArray(candidate);
-    if (!entry(value)) return false;
-    const { constraints, actions } = value as { constraints?: unknown; actions?: unknown };
+    if (!entry(value) || 'actions' in (value as object)) return false;
+    const { constraints } = value as { constraints?: unknown };
     // An entry that is not an object, such as a `null` left by a host's own editing, would fail
     // where the search reads it, so the set is refused as a whole before any search is sent.
-    return Array.isArray(constraints) && Array.isArray(actions) && constraints.every(entry) && actions.every(entry);
+    return Array.isArray(constraints) && constraints.every(entry);
   }
   protected readonly safeSources = computed(
     () =>

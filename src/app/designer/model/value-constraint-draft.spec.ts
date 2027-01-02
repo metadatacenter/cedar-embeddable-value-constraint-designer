@@ -67,7 +67,7 @@ function writtenValues(draft: ValueConstraintDraft): Array<Record<string, unknow
 describe('value constraint draft: branch operators and inactive terms', () => {
   it('preserves implicit JSON systems and makes them explicit on YAML export', () => {
     const { sourceSystem, ...implicit } = branch();
-    const draft = iriDraft({ constraints: [implicit], actions: [] });
+    const draft = iriDraft({ constraints: [implicit] });
     expect(writtenValues(draft)[0]).not.toHaveProperty('sourceSystem');
     const loaded = readValueConstraint(valueConstraintToYaml(draft));
     expect(writtenValues(loaded)[0]).toEqual({ ...writtenValues(draft)[0], sourceSystem });
@@ -77,7 +77,7 @@ describe('value constraint draft: branch operators and inactive terms', () => {
   describe('branch operator', () => {
     for (const operator of ['is-a', 'descendant-of', 'descendant-leaf'] as const) {
       it(`carries ${operator} to the model and back through JSON and YAML`, () => {
-        const draft = iriDraft({ constraints: [branch(operator)], actions: [] });
+        const draft = iriDraft({ constraints: [branch(operator)] });
         expect(buildValueConstraint(draft).rules.branches[0]?.operator).toBe(operator);
 
         expect(writtenValues(draft)[0]?.['operator']).toBe(operator);
@@ -94,7 +94,7 @@ describe('value constraint draft: branch operators and inactive terms', () => {
     }
 
     it('states no operator for a branch that states none, which selects as is-a does', () => {
-      const draft = iriDraft({ constraints: [branch()], actions: [] });
+      const draft = iriDraft({ constraints: [branch()] });
       const model = buildValueConstraint(draft).rules.branches[0]!;
       expect(model.operator).toBeNull();
       expect(model.effectiveOperator).toBe('is-a');
@@ -105,7 +105,7 @@ describe('value constraint draft: branch operators and inactive terms', () => {
     });
 
     it('refuses an operator outside the three when reading', () => {
-      const json = valueConstraintToJson(iriDraft({ constraints: [branch('descendant-of')], actions: [] }));
+      const json = valueConstraintToJson(iriDraft({ constraints: [branch('descendant-of')] }));
       const values = (json['_valueConstraints'] as Record<string, unknown>)['values'] as Array<Record<string, unknown>>;
       values[0]!['operator'] = 'subclass-of';
       expect(() => readValueConstraint(json)).toThrow(/branch operator/);
@@ -114,7 +114,7 @@ describe('value constraint draft: branch operators and inactive terms', () => {
 
   describe('includeInactive', () => {
     it('carries true to the model and back through JSON and YAML', () => {
-      const draft = iriDraft({ constraints: [branch()], actions: [], includeInactive: true });
+      const draft = iriDraft({ constraints: [branch()], includeInactive: true });
       expect(buildValueConstraint(draft).rules.includeInactive).toBe(true);
       expect(writtenConstraints(draft)['includeInactive']).toBe(true);
       expect(readValueConstraint(valueConstraintToJson(draft)).controlledTermSet.includeInactive).toBe(true);
@@ -125,7 +125,7 @@ describe('value constraint draft: branch operators and inactive terms', () => {
     });
 
     it('writes nothing for false and reads an absent value as false', () => {
-      const draft = iriDraft({ constraints: [branch()], actions: [] });
+      const draft = iriDraft({ constraints: [branch()] });
       expect(buildValueConstraint(draft).rules.includeInactive).toBe(false);
       expect('includeInactive' in writtenConstraints(draft)).toBe(false);
       expect(valueConstraintToYaml(draft)).not.toContain('includeInactive');
@@ -134,11 +134,11 @@ describe('value constraint draft: branch operators and inactive terms', () => {
     });
 
     it('counts as a rule, so switching family asks first, and a switch resets it', () => {
-      const draft = iriDraft({ constraints: [], actions: [], includeInactive: true });
+      const draft = iriDraft({ constraints: [], includeInactive: true });
       expect(draftHasRules(draft)).toBe(true);
-      expect(draftHasRules(iriDraft({ constraints: [], actions: [] }))).toBe(false);
+      expect(draftHasRules(iriDraft({ constraints: [] }))).toBe(false);
       const switched = resetDraftRulesForFamily(draft, 'text');
-      expect(switched.controlledTermSet).toEqual({ constraints: [], actions: [] });
+      expect(switched.controlledTermSet).toEqual({ constraints: [] });
       const back = resetDraftRulesForFamily(switched, 'iri');
       expect(back.controlledTermSet.includeInactive).toBeUndefined();
     });
@@ -175,7 +175,7 @@ function composedDraft(overrides: Partial<ValueConstraintDraft>): ValueConstrain
     ...newValueConstraintDraft('iri'),
     id: SELF,
     name: 'Composed neoplasms',
-    controlledTermSet: { constraints: [branch()], actions: [] },
+    controlledTermSet: { constraints: [branch()] },
     ...overrides,
   };
 }
@@ -231,7 +231,7 @@ describe('value constraint draft: composition', () => {
     };
     const initial = valueConstraintToJson(
       composedDraft({
-        controlledTermSet: { constraints: [melanoma, branch()], actions: [] },
+        controlledTermSet: { constraints: [melanoma, branch()] },
         references: [{ id: TUMOURS, version: '1.0.0' }],
         intersections: [group],
         exclude: { terms: [doid, branch()], references: [{ id: BENIGN, version: '2.0.0' }], intersections: [group] },
@@ -246,7 +246,7 @@ describe('value constraint draft: composition', () => {
     expect(writtenConstraints(loaded)).toEqual(rules);
     const edited = {
       ...loaded,
-      controlledTermSet: { constraints: [melanoma, branch('descendant-leaf')], actions: [] },
+      controlledTermSet: { constraints: [melanoma, branch('descendant-leaf')] },
     };
     const written = writtenValues(edited);
     expect(written.map((entry) => entry['type'])).toEqual(['reference', 'class', 'intersection', 'branch']);
@@ -293,13 +293,13 @@ describe('value constraint draft: composition', () => {
 
   it('keeps includeInactive beside a composition', () => {
     const draft = composedDraft({
-      controlledTermSet: { constraints: [], actions: [], includeInactive: true },
+      controlledTermSet: { constraints: [], includeInactive: true },
       references: [{ id: TUMOURS, version: '1.0.0' }],
       exclude: { terms: [melanoma], references: [], intersections: [] },
     });
     expect(writtenConstraints(draft)['includeInactive']).toBe(true);
     for (const read of bothRoundTrips(draft)) {
-      expect(read.controlledTermSet).toEqual({ constraints: [], actions: [], includeInactive: true });
+      expect(read.controlledTermSet).toEqual({ constraints: [], includeInactive: true });
       expect(read.references).toHaveLength(1);
       expect(read.exclude.terms).toHaveLength(1);
     }
@@ -326,7 +326,7 @@ describe('value constraint draft: composition', () => {
   });
 
   it('counts a reference, a group or an exclusion as a rule, and a family switch clears them all', () => {
-    const empty = composedDraft({ controlledTermSet: { constraints: [], actions: [] } });
+    const empty = composedDraft({ controlledTermSet: { constraints: [] } });
     expect(draftHasRules(empty)).toBe(false);
     for (const overrides of [
       { references: [{ id: TUMOURS, version: '1.0.0' }] },
@@ -349,7 +349,7 @@ describe('value constraint draft: composition', () => {
 
   it('needs a value to admit: exclusions alone leave the values list empty', () => {
     const excludesOnly = composedDraft({
-      controlledTermSet: { constraints: [], actions: [] },
+      controlledTermSet: { constraints: [] },
       exclude: { terms: [melanoma], references: [], intersections: [] },
     });
     expect(draftHasValues(excludesOnly)).toBe(false);
@@ -403,7 +403,6 @@ describe('value constraint draft: composition', () => {
     const legacy = composedDraft({
       controlledTermSet: {
         constraints: [{ ...doid, exclusions: ['http://purl.obolibrary.org/obo/DOID_4'] }],
-        actions: [],
       },
     });
     const lifted = liftOntologyExclusions(legacy);
@@ -415,7 +414,7 @@ describe('value constraint draft: composition', () => {
     const exclude = writtenConstraints(legacy)['exclude'] as Array<Record<string, unknown>>;
     expect(exclude[0]).toMatchObject({ type: 'class', termIri: 'http://purl.obolibrary.org/obo/DOID_4' });
 
-    const json = valueConstraintToJson(composedDraft({ controlledTermSet: { constraints: [doid], actions: [] } }));
+    const json = valueConstraintToJson(composedDraft({ controlledTermSet: { constraints: [doid] } }));
     const values = (json['_valueConstraints'] as Record<string, unknown>)['values'] as Array<Record<string, unknown>>;
     values[0]!['exclusions'] = ['http://purl.obolibrary.org/obo/DOID_4'];
     expect(() => readValueConstraint(json)).toThrow();
@@ -434,7 +433,7 @@ describe('value constraint draft: the order of controlled terms', () => {
       ontologyId: 'DOID',
       termType: 'OntologyClass' as const,
     };
-    const draft = iriDraft({ constraints: [term, branch(), { ...term, sourceId: `${ROOT}0` }], actions: [] });
+    const draft = iriDraft({ constraints: [term, branch(), { ...term, sourceId: `${ROOT}0` }] });
     expect(writtenValues(draft).map((entry) => entry['type'])).toEqual(['class', 'branch', 'class']);
     const read = readValueConstraint(valueConstraintToJson(draft));
     expect(read.controlledTermSet.constraints.map((entry) => entry.sourceType)).toEqual([
@@ -457,7 +456,7 @@ describe("value constraint draft: an ontology's service address", () => {
   };
 
   it('writes a new ontology operand by its system, acronym, name and IRI, with no service address', () => {
-    const draft = iriDraft({ constraints: [authored], actions: [] });
+    const draft = iriDraft({ constraints: [authored] });
     const [entry] = writtenValues(draft);
     expect(entry).toMatchObject({
       type: 'ontology',
@@ -486,7 +485,7 @@ describe("value constraint draft: an ontology's service address", () => {
         ontologyName: 'Human Disease Ontology',
         uri,
       };
-      const json = valueConstraintToJson(iriDraft({ constraints: [stored], actions: [] }));
+      const json = valueConstraintToJson(iriDraft({ constraints: [stored] }));
       const read = readValueConstraint(json);
       expect(read.controlledTermSet.constraints[0]).toMatchObject({ ontologyId: 'DOID', uri });
       expect(writtenValues(read)[0]).toMatchObject({ sourceAcronym: 'DOID', sourceUri: uri });
@@ -699,7 +698,7 @@ describe('value constraint draft: where a host finding points', () => {
       setting: 'finestGranularity',
       tab: 'rules',
     });
-    expect(locateFinding('/_valueConstraints/values/0', iriDraft({ constraints: [branch()], actions: [] }))).toEqual({
+    expect(locateFinding('/_valueConstraints/values/0', iriDraft({ constraints: [branch()] }))).toEqual({
       setting: 'controlledTerms',
       tab: 'rules',
     });
@@ -717,7 +716,6 @@ describe('seeded draft histories', () => {
         valueOrder: c % 2 ? ['references', 'terms', 'intersections'] : ['intersections', 'references', 'terms'],
         controlledTermSet: {
           constraints: [branch((['descendant-of', 'descendant-leaf', 'is-a'] as const)[a % 3])],
-          actions: [],
           includeInactive: Boolean(b % 2),
         },
         references: [ref],
@@ -864,7 +862,7 @@ describe('draft validation at the host boundary', () => {
   it('places IRIs that need authoring repairs at the annotation key or value that holds them', () => {
     const doc = annotatedArtifact({
       'https://example.org:invalid/': { '@value': 'Note' },
-      'https://example.org/link': { '@id': 'https:missing-host' },
+      'https://example.org/link': { '@id': 'https://example.org:invalid/link' },
     });
     const read = readValueConstraint(doc);
     const verdict = validateValueConstraintArtifact(doc);
@@ -1072,7 +1070,7 @@ describe('draft validation at the host boundary', () => {
   }
 
   it('only points at controls that exist for the entry and temporal precision', () => {
-    const draft = iriDraft({ constraints: [branch(), melanoma], actions: [] });
+    const draft = iriDraft({ constraints: [branch(), melanoma] });
     for (const property of ['operator', 'termMaxDepth']) {
       expect(locateFinding('/_valueConstraints/values/0/' + property, draft)).toEqual({
         tab: 'rules',
@@ -1112,7 +1110,7 @@ describe('draft validation at the host boundary', () => {
     const version = { id: 'a'.repeat(64), effectiveDate: '2026-06-01', declaredVersion: 'release-6' };
     const links = { landingPage: 'https://example.org/doid' };
     const draft = composedDraft({
-      controlledTermSet: { constraints: [{ ...doid, version, links }], actions: [] },
+      controlledTermSet: { constraints: [{ ...doid, version, links }] },
       annotations: [
         { name: 'https://example.org/ref', kind: 'iri', value: ROOT },
         { name: 'https://example.org/note', kind: 'literal', value: 'Note' },
@@ -1128,7 +1126,7 @@ describe('draft validation at the host boundary', () => {
 
   it('does not duplicate an existing class exclusion when lifting ontology exclusions', () => {
     const draft = composedDraft({
-      controlledTermSet: { constraints: [{ ...doid, exclusions: [melanoma.sourceId] }], actions: [] },
+      controlledTermSet: { constraints: [{ ...doid, exclusions: [melanoma.sourceId] }] },
       exclude: { terms: [branch(), melanoma], references: [], intersections: [] },
     });
     const lifted = liftOntologyExclusions(draft);
@@ -1146,7 +1144,6 @@ describe('draft validation at the host boundary', () => {
           { ...doid, exclusions: [first, melanoma.sourceId, first] },
           { ...doid, ontologyId: 'OTHER', ontologyName: 'Other', exclusions: [second, first] },
         ],
-        actions: [],
       },
       exclude: { terms: [melanoma], references: [existing], intersections: [], order: ['references', 'terms'] },
     });
@@ -1171,7 +1168,7 @@ describe('draft validation at the host boundary', () => {
     const version = { id: 'a'.repeat(64), effectiveDate: '2026-06-01', declaredVersion: 'release-6' };
     const term = { ...melanoma, iri, version };
     const draft = composedDraft({
-      controlledTermSet: { constraints: [{ ...doid, iri, version, exclusions: [melanoma.sourceId] }], actions: [] },
+      controlledTermSet: { constraints: [{ ...doid, iri, version, exclusions: [melanoma.sourceId] }] },
       exclude: {
         terms: [
           { ...term, sourceSystem: 'agroportal' },
@@ -1194,7 +1191,7 @@ describe('draft validation at the host boundary', () => {
 
   it('keeps a class exclusion even if a branch source identifier matches its IRI', () => {
     const draft = composedDraft({
-      controlledTermSet: { constraints: [{ ...doid, exclusions: [melanoma.sourceId] }], actions: [] },
+      controlledTermSet: { constraints: [{ ...doid, exclusions: [melanoma.sourceId] }] },
       exclude: { terms: [{ ...branch(), sourceId: melanoma.sourceId }], references: [], intersections: [] },
     });
     for (const read of bothRoundTrips(draft)) {
@@ -1208,7 +1205,7 @@ describe('draft validation at the host boundary', () => {
   it('lifts only ontology exclusions in a mixed picker batch, leaving other rows untouched', () => {
     const unused = { ...doid, ontologyId: 'OTHER', ontologyName: 'Other' };
     const rows = [branch(), unused, { ...doid, exclusions: [melanoma.sourceId] }, melanoma];
-    const draft = composedDraft({ controlledTermSet: { constraints: rows, actions: [] } });
+    const draft = composedDraft({ controlledTermSet: { constraints: rows } });
     const lifted = liftOntologyExclusions(draft);
     expect(lifted.controlledTermSet.constraints).toEqual([rows[0], unused, doid, melanoma]);
     expect(lifted.exclude.terms).toMatchObject([{ sourceType: 'ontology-term', sourceId: melanoma.sourceId }]);
@@ -1243,7 +1240,7 @@ describe('single-rule edits and boundary values', () => {
       expect(read).toMatchObject({
         description: 'Test',
         version: '1.2.3',
-        controlledTermSet: { constraints: [], actions: [] },
+        controlledTermSet: { constraints: [] },
         references: [],
         intersections: [],
         valueOrder: [],
@@ -1412,7 +1409,6 @@ describe('draft finding locations and operand identity', () => {
           { ...melanoma, links, label: 'Skin cancer' },
           { ...doid, numTerms: 23 },
         ],
-        actions: [],
       },
       references: [{ id: TUMOURS, version: '1.1.0' }],
       valueOrder: ['references', 'terms', 'terms', 'terms', 'terms'],
@@ -1428,7 +1424,7 @@ describe('draft finding locations and operand identity', () => {
 
   it('carries the ontology authority to each lifted exclusion alongside existing branches', () => {
     const draft = composedDraft({
-      controlledTermSet: { constraints: [{ ...doid, exclusions: [melanoma.sourceId] }], actions: [] },
+      controlledTermSet: { constraints: [{ ...doid, exclusions: [melanoma.sourceId] }] },
       exclude: { terms: [branch()], references: [], intersections: [] },
     });
     const lifted = liftOntologyExclusions(draft);
@@ -1439,7 +1435,7 @@ describe('draft finding locations and operand identity', () => {
   it('decodes repeated pointer escapes and rejects stray suffixes and noncanonical row indexes', () => {
     const draft = composedDraft({ annotations: [{ name: 'https://example.org/b~c/d~e', kind: 'iri', value: ROOT }] });
     const row = '/_annotations/https:~1~1example.org~1b~0c~1d~0e';
-    const two = iriDraft({ constraints: [melanoma, branch()], actions: [] });
+    const two = iriDraft({ constraints: [melanoma, branch()] });
     expect(locateFinding('/_valueConstraints/values/1', two)).toEqual({ setting: 'controlledTerms', tab: 'rules' });
     expect(locateFinding('/_valueConstraints/values/1.0', two)).toBeNull();
     expect(locateFinding('/_valueConstraints/datatype/0', two)).toBeNull();
@@ -1462,7 +1458,7 @@ describe('draft finding locations and operand identity', () => {
     expect(
       locateFinding(
         '/_valueConstraints/values/10',
-        iriDraft({ constraints: Array.from({ length: 11 }, () => branch()), actions: [] }),
+        iriDraft({ constraints: Array.from({ length: 11 }, () => branch()) }),
       ),
     ).toEqual({ setting: 'controlledTerms', tab: 'rules' });
   });
@@ -1480,7 +1476,7 @@ describe('draft finding locations and operand identity', () => {
       [{ ...term, label: 'Neoplasm', ontologyId: 'NCIT' }, 'class constraint requires a preferred label'],
     ];
     for (const [row, error] of cases)
-      expect(() => buildValueConstraint(iriDraft({ constraints: [row], actions: [] }))).toThrow(error);
+      expect(() => buildValueConstraint(iriDraft({ constraints: [row] }))).toThrow(error);
   });
 
   it('omits an incomplete picker row from a group without dropping either valid operand', () => {
@@ -1511,7 +1507,6 @@ describe('draft finding locations and operand identity', () => {
           termType: 'Value',
         },
       ],
-      actions: [],
     });
     expect(writtenValues(draft)[0]).toMatchObject({ termType: 'value', termIri: melanoma.sourceId });
     for (const read of bothRoundTrips(draft))
@@ -1527,7 +1522,6 @@ describe('draft finding locations and operand identity', () => {
         { sourceType: 'ontology-branch', branchRootId: ROOT, sourceId: 'NCIT', branchRootName: 'Neoplasm' },
         { sourceType: 'ontology-term', sourceId: melanoma.sourceId, sourceName: 'melanoma', ontologyId: 'DOID' },
       ],
-      actions: [],
     });
     for (const read of bothRoundTrips(draft)) {
       expect(read.controlledTermSet.constraints).toMatchObject([
@@ -1587,7 +1581,7 @@ describe('draft finding locations and operand identity', () => {
       ontologyName: 'NCI Thesaurus',
       searchDepth: 2,
     };
-    const draft = iriDraft({ constraints: [pickedBranch], actions: [] });
+    const draft = iriDraft({ constraints: [pickedBranch] });
     expect(writtenValues(draft)[0]).toMatchObject({
       type: 'branch',
       sourceName: 'NCI Thesaurus',
@@ -1603,7 +1597,7 @@ describe('draft finding locations and operand identity', () => {
 
   it('locates findings across interleaved composed values and non-empty exclusions', () => {
     const draft = composedDraft({
-      controlledTermSet: { constraints: [melanoma, branch()], actions: [] },
+      controlledTermSet: { constraints: [melanoma, branch()] },
       references: [{ id: TUMOURS, version: '1.0.0' }],
       intersections: [
         {
@@ -1649,7 +1643,7 @@ describe('draft finding locations and operand identity', () => {
     const directSelf = structuredClone(
       valueConstraintToJson(
         composedDraft({
-          controlledTermSet: { constraints: [], actions: [] },
+          controlledTermSet: { constraints: [] },
           references: [{ id: TUMOURS, version: '1.0.0' }],
         }),
       ),
@@ -1693,7 +1687,7 @@ describe('draft finding locations and operand identity', () => {
       ] as Array<Record<string, unknown>>
     )[1]!['id'] = SELF;
     nestedSelf['schema:name'] = '\u001c';
-    nestedSelf['_annotations'] = { 'https://example.org/bad': { '@id': 'https:missing-host' } };
+    nestedSelf['_annotations'] = { 'https://example.org/bad': { '@id': 'https://example.org:invalid/link' } };
     (nestedSelf['@context'] as Record<string, unknown>)['_annotations'] = '@nest';
     const verdict = validateValueConstraintArtifact(nestedSelf);
     expect(verdict.structurallyValid).toBe(true);

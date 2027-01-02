@@ -248,15 +248,6 @@
   }
 }
 
-.saved-actions {
-  margin-top: var(--cedar-space-1);
-  font-size: var(--_cetp-font-size-small);
-  color: var(--_cetp-color-muted);
-  summary {
-    cursor: pointer;
-  }
-}
-
 .constraint-table {
   .constraint-details td {
     border-top: 0;

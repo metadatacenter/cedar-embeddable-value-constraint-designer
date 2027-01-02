@@ -88,7 +88,6 @@ designer?.removeEventListener('validationChange', onValidation);
 const picker: CedarEmbeddableTermPickerElement | null = document.querySelector('cedar-embeddable-term-picker');
 const set: ControlledTermSet = {
   constraints: [{ sourceType: 'ontology', ontologyId: 'DOID', links: { landingPage: 'https://example.org/doid' } }],
-  actions: [],
 };
 if (picker) picker.constraintSet = set;
 picker?.addEventListener('selected', (event) => {
@@ -98,7 +97,7 @@ picker?.addEventListener('selected', (event) => {
   void wrong;
 });
 // @ts-expect-error a link is an address, not a number
-const link: ControlledTermSet = { constraints: [{ sourceType: 'ontology', ontologyId: 'DOID', links: { icon: 7 } }], actions: [] };
+const link: ControlledTermSet = { constraints: [{ sourceType: 'ontology', ontologyId: 'DOID', links: { icon: 7 } }] };
 void link;
 // A listener typed for one of the picker's events comes off as it went on, under strictFunctionTypes.
 const onChosen = (event: CustomEvent<SelectedConstraint>): void => void event.detail;

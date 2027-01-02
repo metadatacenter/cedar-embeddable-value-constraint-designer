@@ -204,13 +204,17 @@ describe('a number a phrase shows', () => {
     const said = () => [
       localizer.t('tree.shownOf', { shown: 1200, total: 12552 }),
       localizer.plural('counts.matchingTerms', 12552),
-      localizer.say(phrase('table.removeAction', { number: 10000 })),
+      localizer.say(phrase('table.removeConstraint', { number: 10000 })),
     ];
     await TestBed.inject(ApplicationRef).whenStable();
-    expect(said()).toEqual(['1,200 of 12,552', '12,552 matching terms', 'Remove action 10,000']);
+    expect(said()).toEqual(['1,200 of 12,552', '12,552 matching terms', 'Remove constraint 10,000']);
     localizer.use('hu');
     await TestBed.inject(ApplicationRef).whenStable();
     // Hungarian groups digits with a no-break space, and only from five digits.
-    expect(said()).toEqual(['12\u00a0552 közül 1200', '12\u00a0552 egyező fogalom', '10\u00a0000. művelet törlése']);
+    expect(said()).toEqual([
+      '12\u00a0552 közül 1200',
+      '12\u00a0552 egyező fogalom',
+      '10\u00a0000. megkötés eltávolítása',
+    ]);
   });
 });

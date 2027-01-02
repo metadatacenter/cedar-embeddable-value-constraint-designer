@@ -141,7 +141,6 @@ describe('picker state transition matrix', () => {
         }
         const incoming = {
           constraints: defect === 'duplicate' || defect === 'maximum' ? [bad, { ...bad }] : [bad],
-          actions: [],
         };
         const saved = structuredClone(incoming);
         fixture.componentRef.setInput('constraintSet', incoming);
@@ -157,7 +156,7 @@ describe('picker state transition matrix', () => {
         fixture.detectChanges();
         expect(picker.validationReport()).toEqual([]);
         picker['applyConstraints']();
-        expect(emitted).toHaveBeenCalledWith({ constraints: [], actions: [] });
+        expect(emitted).toHaveBeenCalledWith({ constraints: [] });
         expect(incoming).toEqual(saved);
       });
     }
@@ -165,7 +164,7 @@ describe('picker state transition matrix', () => {
   for (const depth of [-1, 0.5, NaN, Infinity, Number.MAX_SAFE_INTEGER + 1]) {
     it(`keeps rejected depth ${depth} visible to validation until corrected`, () => {
       const { fixture, picker } = setup();
-      fixture.componentRef.setInput('constraintSet', { constraints: [constraints[2]], actions: [] });
+      fixture.componentRef.setInput('constraintSet', { constraints: [constraints[2]] });
       fixture.detectChanges();
       picker['updateBranchDepth'](0, depth);
       expect(picker.validationReport()).toContainEqual({ path: 'constraints/0', row: 1, code: 'depth' });
@@ -178,8 +177,8 @@ describe('picker state transition matrix', () => {
   for (const incoming of [
     null,
     {},
-    { constraints: null, actions: [] },
-    { constraints: [null], actions: [] },
+    { constraints: null },
+    { constraints: [null] },
     { constraints: [], actions: [null] },
     { constraints: [], actions: [{ action: 'move', to: -1 }] },
   ]) {
@@ -192,7 +191,7 @@ describe('picker state transition matrix', () => {
       picker.constraintsSelected.subscribe(emitted);
       picker['applyConstraints']();
       expect(emitted).not.toHaveBeenCalled();
-      fixture.componentRef.setInput('constraintSet', { constraints: [constraints[0]], actions: [] });
+      fixture.componentRef.setInput('constraintSet', { constraints: [constraints[0]] });
       fixture.detectChanges();
       expect(picker.validationReport()).toEqual([]);
       picker['applyConstraints']();

@@ -200,7 +200,6 @@ const scenarios: Record<string, (page: Page) => Promise<void>> = {
             version: { id: 'sha256:original', declaredVersion: '2026-06' },
           },
         ],
-        actions: [],
       };
     });
     await expect(picker(page).locator('.constraint-table tbody tr:not(.constraint-details)').first()).toBeVisible();

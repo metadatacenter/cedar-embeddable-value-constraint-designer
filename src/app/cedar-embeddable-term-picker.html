@@ -29,7 +29,6 @@
   [single]="maximumTerms() === 1"
   errorId="cetp-draft-error"
   (removed)="removeConstraint($event)"
-  (actionRemoved)="removeAction($event)"
   (depthChanged)="updateBranchDepth($event.index, $event.depth)"
   (operatorChanged)="updateBranchOperator($event.index, $event.operator)"
   (includeInactiveChanged)="updateIncludeInactive($event)"

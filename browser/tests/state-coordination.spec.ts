@@ -8,7 +8,7 @@ for (const bad of ['bad iri', '/relative', 'urn:bad%ZZ']) {
     await page.locator('cedar-embeddable-term-picker').evaluate((element, value) => {
       Object.assign(element, {
         selectionMode: 'constraints',
-        constraintSet: { constraints: [{ sourceType: 'ontology-term', sourceId: value }], actions: [] },
+        constraintSet: { constraints: [{ sourceType: 'ontology-term', sourceId: value }] },
       });
       element.addEventListener('constraintsSelected', () => element.setAttribute('data-applied', 'true'));
     }, bad);
@@ -34,7 +34,6 @@ test('a rejected branch depth remains an error through Done and clears on correc
         constraints: [
           { sourceType: 'ontology-branch', branchRootId: 'urn:branch', branchRootName: 'Branch', searchDepth: 2 },
         ],
-        actions: [],
       },
     });
     element.addEventListener('constraintsSelected', (event) =>

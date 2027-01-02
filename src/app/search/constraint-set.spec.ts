@@ -53,7 +53,6 @@ describe('the published constraint contract', () => {
         { sourceType: 'ontology-branch', branchRootId: 'urn:disease', sourceId: 'DOID', searchDepth: 3 },
         { sourceType: 'ontology-term', sourceId: 'urn:melanoma', label: 'melanoma' },
       ],
-      actions: [],
     };
 
     const depths = set.constraints.flatMap((c) => (c.sourceType === 'ontology-branch' ? [c.searchDepth] : []));

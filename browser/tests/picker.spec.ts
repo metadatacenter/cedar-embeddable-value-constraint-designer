@@ -1493,7 +1493,6 @@ test('authors a constraint set in compact tables and applies it as one event', a
           version: { id: 'sha256:original', declaredVersion: '2026-06' },
         },
       ],
-      actions: [],
     };
     picker.addEventListener('constraintsSelected', (event) => {
       (window as unknown as { applied: unknown }).applied = (event as CustomEvent).detail;
@@ -1524,11 +1523,8 @@ test('authors a constraint set in compact tables and applies it as one event', a
   await picker.getByRole('button', { name: 'Remove constraint 2', exact: true }).click();
   await expect(picker.locator('.constraint-table tbody tr:not(.constraint-details)')).toHaveCount(1);
   await picker.getByRole('button', { name: 'Done', exact: true }).click();
-  const applied = await page.evaluate(
-    () => (window as unknown as { applied: { constraints: unknown[]; actions: { action: string }[] } }).applied,
-  );
+  const applied = await page.evaluate(() => (window as unknown as { applied: { constraints: unknown[] } }).applied);
   expect(applied.constraints).toHaveLength(1);
-  expect(applied.actions).toEqual([]);
   await expect(picker.locator('.constraint-table .constraint-toggle')).toHaveCount(1);
   await expect(picker.getByRole('button', { name: /Replace constraint|Replace in table/ })).toHaveCount(0);
   await picker.screenshot({ path: '/tmp/ced-constraint-picker.png' });
@@ -1574,7 +1570,6 @@ test('constraint table typography and actions follow the host styling contract',
     picker.selectionMode = 'constraints';
     picker.constraintSet = {
       constraints: [{ sourceType: 'ontology-term', sourceId: 'urn:test', sourceName: 'A term', ontologyId: 'TEST' }],
-      actions: [],
     };
     picker.style.setProperty('--cetp-font-size', '16px');
     picker.style.setProperty('--cetp-color-primary', 'rgb(80, 20, 120)');
@@ -1603,7 +1598,6 @@ test('constraint table typography and actions follow the host styling contract',
       constraints: [
         { sourceType: 'ontology-branch', branchRootId: 'urn:test', branchRootName: 'A branch', sourceId: 'TEST' },
       ],
-      actions: [],
     };
   });
   await picker.locator('.constraint-table .constraint-toggle').click();
@@ -1637,7 +1631,6 @@ for (const language of ['en', 'hu']) {
             searchDepth: 0,
           },
         ],
-        actions: [],
       };
     }, language);
     await picker.locator('.constraint-table .constraint-toggle').click();
@@ -1696,7 +1689,6 @@ test("a constraint's name wraps beside its kind, and takes the line below only w
     host.selectionMode = 'constraints';
     host.constraintSet = {
       constraints: [branch('Malignant neoplasm of the skin and its folds', 0), branch('Pneumonoultramicroscopic', 0)],
-      actions: [],
     };
   });
   const place = (index: number) =>
@@ -1729,7 +1721,6 @@ test('the ring on the retired-terms box fits the box', async ({ page }) => {
     host.selectionMode = 'constraints';
     host.constraintSet = {
       constraints: [{ sourceType: 'ontology-term', sourceId: 'urn:test', sourceName: 'A term', ontologyId: 'TEST' }],
-      actions: [],
     };
   });
   const box = (await picker.getByRole('checkbox', { name: 'Include retired / obsolete terms' }).boundingBox())!;
@@ -2565,7 +2556,6 @@ test('expanded constraints request the pin and show only its direct parents', as
             version: { id: 'different' },
           },
         ],
-        actions: [],
       },
     });
   });

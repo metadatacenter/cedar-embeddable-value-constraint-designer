@@ -380,24 +380,6 @@ test("a property search's or a property's failure is read in the server's Englis
   await expect(failure).toHaveAttribute('lang', 'en');
 });
 
-test("a saved action's keyword is read in English, as the model writes it", async ({ page }) => {
-  const picker = await openHungarian(page, 'constraints');
-  await picker.evaluate((node) =>
-    Object.assign(node, {
-      constraintSet: {
-        constraints: [{ sourceType: 'ontology', ontologyId: 'DOID', uri: 'urn:doid' }],
-        actions: [{ action: 'delete', termUri: 'urn:doid#1', sourceUri: 'urn:doid', type: 'OntologyClass' }],
-      },
-    }),
-  );
-  await picker.locator('.saved-actions summary').click();
-  const action = picker.locator('.saved-actions p');
-  await expect(action).toHaveText(/^delete · urn:doid#1/);
-  await expect(action.locator('[lang]')).toHaveText(['delete']);
-  expect(await inLanguage(action.locator('[lang]'), 'en')).toBe(true);
-  expect(await inLanguage(action, 'hu')).toBe(true);
-});
-
 test('a Hungarian picker tells two placings of one concept apart in Hungarian', async ({ page }) => {
   await stubSearch(page, () => ({
     sources: [source('RH-MESH')],

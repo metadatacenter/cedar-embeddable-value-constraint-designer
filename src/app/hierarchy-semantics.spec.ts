@@ -107,7 +107,7 @@ describe('hierarchy semantics and the inactive-term policy in the constraint tab
       label: 'Other',
     };
     for (const readOnly of [true, false]) {
-      const { fixture, table: tableOf } = createPicker({ constraints: [cadsr, own], actions: [] }, readOnly);
+      const { fixture, table: tableOf } = createPicker({ constraints: [cadsr, own] }, readOnly);
       const table = tableOf();
       await expandAll(fixture, table);
       const read = (selector: string) =>
@@ -146,7 +146,6 @@ describe('hierarchy semantics and the inactive-term policy in the constraint tab
           sourceSystem: 'bioportal',
         },
       ],
-      actions: [],
     });
     await expandAll(fixture, tableOf());
     const details = tableOf().querySelector('.constraint-details dl')?.textContent?.replace(/\s+/g, ' ');
@@ -156,7 +155,7 @@ describe('hierarchy semantics and the inactive-term policy in the constraint tab
 
   describe('branch scope', () => {
     it('offers the three operators beside the depth and selects the root and descendants by default', async () => {
-      const { fixture, table: tableOf } = createPicker({ constraints: [branch], actions: [] });
+      const { fixture, table: tableOf } = createPicker({ constraints: [branch] });
       const table = tableOf();
       expect(table.querySelector('.constraint-scope')).toBeNull();
       await expandAll(fixture, table);
@@ -174,7 +173,7 @@ describe('hierarchy semantics and the inactive-term policy in the constraint tab
     });
 
     it('stores a chosen operator on the branch, badges the collapsed row, and leaves is-a unstated', async () => {
-      const { fixture, table: tableOf, draft, emitted } = createPicker({ constraints: [branch], actions: [] });
+      const { fixture, table: tableOf, draft, emitted } = createPicker({ constraints: [branch] });
       const table = tableOf();
       await expandAll(fixture, table);
       const select = table.querySelector<HTMLSelectElement>('.scope-editor select')!;
@@ -200,7 +199,7 @@ describe('hierarchy semantics and the inactive-term policy in the constraint tab
 
     it('says how deep a limited branch goes in the collapsed row, beside its operator', () => {
       const badges = (set: { searchDepth: number; operator?: 'descendant-of' }) => {
-        const { table } = createPicker({ constraints: [{ ...branch, ...set }], actions: [] });
+        const { table } = createPicker({ constraints: [{ ...branch, ...set }] });
         return [...table().querySelectorAll('.constraint-scope')].map((badge) => badge.textContent?.trim());
       };
       expect(badges({ searchDepth: 0 })).toEqual([]);
@@ -210,7 +209,7 @@ describe('hierarchy semantics and the inactive-term policy in the constraint tab
 
     it('states the operator as text in the read-only table', async () => {
       const { fixture, table: tableOf } = createPicker(
-        { constraints: [{ ...branch, operator: 'descendant-leaf' }], actions: [] },
+        { constraints: [{ ...branch, operator: 'descendant-leaf' }] },
         true,
       );
       const table = tableOf();
@@ -224,7 +223,6 @@ describe('hierarchy semantics and the inactive-term policy in the constraint tab
     it('refuses an operator outside the three', () => {
       const { fixture } = createPicker({
         constraints: [{ ...branch, operator: 'subclass-of' as never }],
-        actions: [],
       });
       expect(fixture.componentInstance.validationReport()).toEqual([
         { path: 'constraints/0', row: 1, code: 'operator' },
@@ -234,7 +232,6 @@ describe('hierarchy semantics and the inactive-term policy in the constraint tab
     it('keeps two branches on one root apart when they select differently', () => {
       const { fixture } = createPicker({
         constraints: [branch, { ...branch, operator: 'descendant-of' }],
-        actions: [],
       });
       expect(fixture.componentInstance.validationReport()).toEqual([]);
     });
@@ -242,7 +239,7 @@ describe('hierarchy semantics and the inactive-term policy in the constraint tab
 
   describe('inactive terms', () => {
     it('toggles includeInactive on the set, leaving false unstated', () => {
-      const { fixture, table: tableOf, draft, emitted } = createPicker({ constraints: [branch], actions: [] });
+      const { fixture, table: tableOf, draft, emitted } = createPicker({ constraints: [branch] });
       const table = tableOf();
       const toggle = table.querySelector<HTMLInputElement>('.include-inactive input[type=checkbox]')!;
       expect(toggle.checked).toBe(false);
@@ -264,26 +261,25 @@ describe('hierarchy semantics and the inactive-term policy in the constraint tab
     });
 
     it('shows a pill in the read-only table only when the set admits inactive terms', () => {
-      const admitting = createPicker({ constraints: [branch], actions: [], includeInactive: true }, true);
+      const admitting = createPicker({ constraints: [branch], includeInactive: true }, true);
       expect(admitting.table().querySelector('.include-inactive input')).toBeNull();
       expect(admitting.table().querySelector('.include-inactive-pill')?.textContent?.trim()).toBe(
         'Includes retired / obsolete terms',
       );
-      const excluding = createPicker({ constraints: [branch], actions: [] }, true);
+      const excluding = createPicker({ constraints: [branch] }, true);
       expect(excluding.table().querySelector('.include-inactive-pill')).toBeNull();
     });
 
     it('refuses an includeInactive that is not a boolean', () => {
       const { fixture } = createPicker({
         constraints: [branch],
-        actions: [],
         includeInactive: 'yes' as never,
       });
       expect(fixture.componentInstance.validationReport()).toEqual([{ path: 'includeInactive', code: 'shape' }]);
     });
 
     it('warns about a term its metadata marks obsolete, and admits inactive terms in one click', async () => {
-      const { fixture, table: tableOf, draft } = createPicker({ constraints: [retiredTerm], actions: [] });
+      const { fixture, table: tableOf, draft } = createPicker({ constraints: [retiredTerm] });
       const table = tableOf();
       expect(table.querySelector('.obsolete-warning')).toBeNull();
       await expandAll(fixture, table);
@@ -301,7 +297,7 @@ describe('hierarchy semantics and the inactive-term policy in the constraint tab
     });
 
     it('warns about a term an author picked from a result marked obsolete', () => {
-      const { fixture, table } = createPicker({ constraints: [], actions: [] });
+      const { fixture, table } = createPicker({ constraints: [] });
       fixture.componentInstance['choose']({
         type: 'class',
         sourceSystem: 'bioportal',
@@ -319,18 +315,18 @@ describe('hierarchy semantics and the inactive-term policy in the constraint tab
     });
 
     it('does not warn where the set admits inactive terms, or where no term is known to be obsolete', async () => {
-      const admitting = createPicker({ constraints: [retiredTerm], actions: [], includeInactive: true });
+      const admitting = createPicker({ constraints: [retiredTerm], includeInactive: true });
       await expandAll(admitting.fixture, admitting.table());
       expect(admitting.table().querySelector('.obsolete-warning')).toBeNull();
 
       client.obsolete = false;
-      const current = createPicker({ constraints: [retiredTerm], actions: [] });
+      const current = createPicker({ constraints: [retiredTerm] });
       await expandAll(current.fixture, current.table());
       expect(current.table().querySelector('.obsolete-warning')).toBeNull();
     });
 
     it('warns without the button in the read-only table', async () => {
-      const { fixture, table: tableOf } = createPicker({ constraints: [retiredTerm], actions: [] }, true);
+      const { fixture, table: tableOf } = createPicker({ constraints: [retiredTerm] }, true);
       const table = tableOf();
       await expandAll(fixture, table);
       expect(table.querySelector('.obsolete-warning')?.textContent).toContain('Retired disease');

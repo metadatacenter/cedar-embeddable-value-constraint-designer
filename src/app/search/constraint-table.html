@@ -249,24 +249,5 @@
     </label>
     <p id="include-inactive-hint" class="include-inactive-hint">{{ localizer.t('table.includeInactiveHint') }}</p>
   </div>
-  } } @if (set().actions.length) {
-  <details class="saved-actions">
-    <summary>{{ localizer.plural('table.savedActions', set().actions.length) }}</summary>
-    @for (action of set().actions; track $index) {
-    <!-- The action is the model's own keyword, an English word shown as the set stores it. -->
-    <p>
-      <span lang="en">{{ action.action }}</span> · {{ action.termUri }}@if (action.to !== undefined) { · {{
-      localizer.t('table.position', { position: action.to }) }} } @if (!readOnly()) {
-      <button
-        type="button"
-        (click)="removeAction($index)"
-        [attr.aria-label]="localizer.t('table.removeAction', { number: $index + 1 })"
-      >
-        <cetp-icon name="delete" />
-      </button>
-      }
-    </p>
-    }
-  </details>
-  }
+  } }
 </section>

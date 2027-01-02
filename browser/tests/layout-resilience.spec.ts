@@ -345,15 +345,6 @@ const STATES: Readonly<Record<string, (page: Page) => Promise<void>>> = {
               searchDepth: 2,
             },
           ],
-          actions: [
-            {
-              action: 'move',
-              termUri: 'http://ncicb.nci.nih.gov/xml/owl/EVS/Thesaurus.owl#C3224',
-              sourceUri: 'http://ncicb.nci.nih.gov/xml/owl/EVS/Thesaurus.owl',
-              type: 'OntologyClass',
-              to: 2,
-            },
-          ],
         },
       }),
     );

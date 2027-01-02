@@ -386,7 +386,7 @@ export class CedarEmbeddableValueConstraintDesignerElementComponent {
   /** Where the term dialog's chosen terms go, while the dialog is open. */
   readonly termTarget = signal<CompositionTarget | null>(null);
   /** The terms the term dialog opens on: those its target already holds. */
-  readonly termDialogSet = signal<ControlledTermSet>({ constraints: [], actions: [] });
+  readonly termDialogSet = signal<ControlledTermSet>({ constraints: [] });
   /** The intersection group the author has just added, removed again if they choose no terms for it. */
   private newGroup: number | null = null;
   private referenceSearchRun = 0;
@@ -1509,7 +1509,7 @@ export class CedarEmbeddableValueConstraintDesignerElementComponent {
   private excludedTermTable(terms: readonly ControlledTermConfig[]): ExcludedTermTable {
     const views = terms.map((term) => this.excludedTermView(term));
     return {
-      set: { constraints: [...terms], actions: [] },
+      set: { constraints: [...terms] },
       versions: terms.map((term) => term.version),
       details: views.map((view) => view.details),
       removeLabels: views.map((view) => view.removeLabel),
@@ -1779,7 +1779,7 @@ export class CedarEmbeddableValueConstraintDesignerElementComponent {
         : target.scope === 'exclude'
           ? this.draft().exclude.terms
           : this.draft().controlledTermSet.constraints;
-    this.termDialogSet.set({ constraints: JsonSourcePolicy.clone(terms), actions: [] });
+    this.termDialogSet.set({ constraints: JsonSourcePolicy.clone(terms) });
     this.termTarget.set(target);
   }
 

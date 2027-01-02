@@ -20,19 +20,6 @@ const text = (value: unknown): value is string => typeof value === 'string' && !
 /** Absolute IRIs, including URNs and Unicode; spaces, controls and malformed escapes are not identifiers. */
 export const validIri = (value: unknown): value is string =>
   typeof value === 'string' && IdentifierPolicy.isValid(value);
-/**
- * An action's `sourceUri`, as the model library reads it: an IRI, which need not be absolute, since
- * the legacy editor writes `template` there.
- */
-const validReference = (value: unknown): value is string => {
-  if (!text(value)) return false;
-  try {
-    IdentifierPolicy.assertIri(value, 'sourceUri');
-    return true;
-  } catch {
-    return false;
-  }
-};
 /** The largest value a Java `int` holds, which is how the Java libraries read a depth and a position. */
 const JAVA_INT_MAX = 2147483647;
 /** A whole number from zero to the largest Java `int`. */
@@ -57,7 +44,7 @@ export function validateConstraints(
   types?: readonly SearchKind[],
 ): readonly ConstraintIssue[] {
   const issues: ConstraintIssue[] = [];
-  if (!record(value) || !Array.isArray(value['constraints']) || !Array.isArray(value['actions']))
+  if (!record(value) || !Array.isArray(value['constraints']) || 'actions' in value)
     return [{ path: '', code: 'shape' }];
   if (value['includeInactive'] !== undefined && typeof value['includeInactive'] !== 'boolean')
     return [{ path: 'includeInactive', code: 'shape' }];
@@ -129,31 +116,14 @@ export function validateConstraints(
     if (identities.has(identity)) add('duplicate');
     identities.add(identity);
   });
-  value['actions'].forEach((action: unknown, index: number) => {
-    if (
-      !record(action) ||
-      !['delete', 'move'].includes(action['action'] as string) ||
-      !validIri(action['termUri']) ||
-      !validReference(action['sourceUri']) ||
-      !text(action['source']) ||
-      !['OntologyClass', 'Value'].includes(action['type'] as string) ||
-      // A move is no longer authored, but a stored one is read and written back unchanged, so it stays
-      // valid and needs its position. A delete needs none, but the Java reader reads one wherever it
-      // is given.
-      (action['action'] === 'move' ? !position(action['to']) : action['to'] !== undefined && !position(action['to']))
-    ) {
-      issues.push({ path: `actions/${index}`, row: index + 1, code: 'action' });
-    }
-  });
   return issues;
 }
 
 /** A safe projection for rendering only. Validation and emission always use the unmodified draft. */
 export function displayConstraints(value: unknown): ControlledTermSet {
-  if (!record(value)) return { constraints: [], actions: [] };
+  if (!record(value)) return { constraints: [] };
   return {
     constraints: (Array.isArray(value['constraints']) ? value['constraints'] : []).map((c) => (record(c) ? c : {})),
-    actions: (Array.isArray(value['actions']) ? value['actions'] : []).map((a) => (record(a) ? a : {})),
     ...(value['includeInactive'] === true ? { includeInactive: true } : {}),
   } as unknown as ControlledTermSet;
 }

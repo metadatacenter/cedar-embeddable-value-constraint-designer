@@ -49,12 +49,8 @@ function ontology(acronym: string): object {
   return { sourceType: 'ontology', ontologyId: acronym, ontologyName: acronym, uri: `urn:${acronym.toLowerCase()}` };
 }
 
-function action(term: string): object {
-  return { action: 'delete', termUri: `urn:${term}`, sourceUri: 'urn:ncit', source: 'NCIT', type: 'OntologyClass' };
-}
-
 test("the element's focus goes to its search box, even before the picker has drawn", async ({ page }) => {
-  await openConstraints(page, { constraints: [], actions: [] });
+  await openConstraints(page, { constraints: [] });
   const box = picker(page).locator('.search input[type=search]');
   await picker(page).evaluate((element) => (element as HTMLElement).focus());
   expect(await focused(box)).toBe(true);
@@ -69,7 +65,7 @@ test("the element's focus goes to its search box, even before the picker has dra
 });
 
 test('Enter asks a failed search again and leaves focus in the box', async ({ page }) => {
-  await openConstraints(page, { constraints: [], actions: [] });
+  await openConstraints(page, { constraints: [] });
   await page.route('**/search', (route) => route.fulfill({ status: 503, json: { message: 'out for a moment' } }));
   await picker(page).locator('.search input[type=search]').fill('melanoma');
   await expect(picker(page).locator('.notice')).toBeVisible();
@@ -105,7 +101,7 @@ test('clearing the narrowing chip leaves focus on the chip', async ({ page }) =>
 test('removing a constraint leaves focus on the nearest remove button, then on what follows the table', async ({
   page,
 }) => {
-  await openConstraints(page, { constraints: [ontology('DOID'), ontology('NCIT'), ontology('MELO')], actions: [] });
+  await openConstraints(page, { constraints: [ontology('DOID'), ontology('NCIT'), ontology('MELO')] });
   const remove = (number: number) =>
     picker(page).getByRole('button', { name: `Remove constraint ${number}`, exact: true });
 
@@ -125,32 +121,6 @@ test('removing a constraint leaves focus on the nearest remove button, then on w
   await remove(1).press('Enter');
   await expect(picker(page).locator('.constraint-empty')).toBeVisible();
   expect(await focused(picker(page).locator('.search input'))).toBe(true);
-});
-
-test('removing the only constraint with saved actions moves focus to the actions', async ({ page }) => {
-  await openConstraints(page, { constraints: [ontology('NCIT')], actions: [action('a')] });
-  await picker(page).getByRole('button', { name: 'Remove constraint 1', exact: true }).press('Enter');
-  await expect(picker(page).locator('.constraint-empty')).toBeVisible();
-  expect(await focused(picker(page).locator('.saved-actions summary'))).toBe(true);
-});
-
-test('removing a saved action leaves focus on the nearest action, then on the last constraint', async ({ page }) => {
-  await openConstraints(page, {
-    constraints: [ontology('DOID'), ontology('NCIT')],
-    actions: [action('a'), action('b')],
-  });
-  await picker(page).locator('.saved-actions summary').click();
-  const remove = (number: number) => picker(page).getByRole('button', { name: `Remove action ${number}`, exact: true });
-
-  await remove(2).press('Enter');
-  await expect(remove(2)).toHaveCount(0);
-  expect(await focused(remove(1))).toBe(true);
-
-  // The last action takes its list with it, and the control above the list is the last
-  // constraint's remove button.
-  await remove(1).press('Enter');
-  await expect(picker(page).locator('.saved-actions')).toHaveCount(0);
-  expect(await focused(picker(page).getByRole('button', { name: 'Remove constraint 2', exact: true }))).toBe(true);
 });
 
 test('Enter on a row’s release count opens the history, as a click does, and leaves the row unmarked', async ({
@@ -239,7 +209,7 @@ for (const [how, add] of [
   ],
 ] as const)
   test(`Escape keeps a modal dialog open on a constraint added with ${how}, until it is removed`, async ({ page }) => {
-    await openConstraints(page, { constraints: [ontology('DOID')], actions: [] });
+    await openConstraints(page, { constraints: [ontology('DOID')] });
     // A native dialog closes on an Escape whose default nothing prevented.
     await picker(page).evaluate((element) => {
       const dialog = document.createElement('dialog');
