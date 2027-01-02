@@ -28,7 +28,6 @@ const field: ControlledTermSet = {
       propertyKind: 'object',
     },
   ],
-  actions: [],
 };
 
 const answer: SearchResponse = {
@@ -130,7 +129,6 @@ describe('choosing a term within a field', () => {
       constraints: [
         { sourceType: 'ontology-term', sourceId: iri, sourceName: 'ALIVE', ontologyId: 'LOCAL', termType: 'Value' },
       ],
-      actions: [],
     });
     await picker['run']('alive');
     picker['setPick'](hit);
@@ -141,6 +139,7 @@ describe('choosing a term within a field', () => {
     const [row] = picker['childGroupOf']([hit]).rows;
     expect(row).toMatchObject({ who: 'caDSR', sourceName: '', line: 'caDSR' });
     expect(picker['versionOf']('LOCAL')).toBe('');
+    expect(picker['listSourceOf']({ ...hit, termType: 'class' })).toBeNull();
     // The same acronym on a term the field's list does not define is that vocabulary's own.
     expect(picker['listSourceOf']({ ...hit, termIri: 'http://example.org/else' })).toBeNull();
   });
@@ -149,7 +148,6 @@ describe('choosing a term within a field', () => {
     const [branch] = field.constraints;
     const { picker } = setup('term', {
       constraints: [branch, branch, { ...branch, version: { id: 'hash-2026' } }],
-      actions: [],
     });
     expect(picker['fieldScope']()?.constraints.map((c) => c.version?.id)).toEqual(['hash-2025', 'hash-2026']);
   });
@@ -161,7 +159,6 @@ describe('choosing a term within a field', () => {
     const [branch] = field.constraints;
     fixture.componentRef.setInput('fieldConstraints', {
       constraints: [branch, { ...branch, version: { id: 'hash-2026', declaredVersion: '2026-06-30' } }],
-      actions: [],
     });
     expect(picker['versionOf']('DOID')).toBe('');
     // A constraint that names its ontology by address pins the release of the source it is served as.
@@ -173,12 +170,11 @@ describe('choosing a term within a field', () => {
           version: { id: 'hash-ncit', declaredVersion: '25.01' },
         },
       ],
-      actions: [],
     });
     expect(picker['versionOf']('NCIT')).toBe('25.01');
   });
 
-  it('opens a field carrying a stored move, and does not admit a term from the source it names', () => {
+  it('refuses a field carrying retired actions', () => {
     const { picker } = setup('term', {
       ...field,
       actions: [
@@ -192,29 +188,7 @@ describe('choosing a term within a field', () => {
         },
       ],
     });
-    const hit = at(answer.results.class!.collection.filter(isClassHit), 0);
-    expect(picker['configurationError']()).toBeNull();
-    expect(picker['unrecordable']({ ...hit, sourceAcronym: 'LOINC', termIri: 'http://loinc.org/LA1234' })).toEqual({
-      key: 'errors.outsideFieldVocabulary',
-    });
-    expect(picker['unrecordable']({ ...hit, sourceAcronym: 'MESH' })).toEqual({ key: 'errors.outsideFieldVocabulary' });
-  });
-
-  it('admits the values of a value set whose collection a stored constraint names by its address', () => {
-    const { picker } = setup('term', {
-      constraints: [
-        {
-          sourceType: 'value-set',
-          sourceId: 'https://cadsr.nci.nih.gov/metadata/CADSR-VS/a1b2',
-          sourceName: 'Yes or no',
-          ontologyId: 'http://data.bioontology.org/ontologies/CEDARVS',
-          ontologyName: 'CEDARVS',
-        },
-      ],
-      actions: [],
-    });
-    const hit = at(answer.results.class!.collection.filter(isClassHit), 0);
-    expect(picker['unrecordable']({ ...hit, sourceAcronym: 'CEDARVS', termIri: 'http://cedarvs/yes' })).toBeNull();
+    expect(picker['configurationError']()).toEqual({ key: 'errors.fieldConstraints' });
   });
 
   it('reads the tree of a term at the release its constraint pins', () => {
@@ -225,7 +199,7 @@ describe('choosing a term within a field', () => {
 
   describe('where the field pins one ontology at two releases', () => {
     const [branch] = field.constraints;
-    const twice = { constraints: [branch, { ...branch, version: { id: 'hash-2026' } }], actions: [] };
+    const twice = { constraints: [branch, { ...branch, version: { id: 'hash-2026' } }] };
     const asthma = `${DOID}DOID_2841`;
     const child = `${DOID}DOID_0060056`;
     const found = (termIri: string, termLabel: string) => ({
@@ -281,32 +255,6 @@ describe('choosing a term within a field', () => {
       expect(picker['unrecordable'](hit)).toBe('Release hash-2025 of DOID does not contain it.');
     });
 
-    it('checks a value set at each release in turn, as it does a term', async () => {
-      const values = { sourceType: 'value-set', sourceId: 'urn:values', sourceName: 'Values', ontologyId: 'CEDARVS' };
-      client.hierarchy
-        .mockReset()
-        .mockImplementation(async (_acronym: string, _iri: string, version: string) =>
-          version === 'vs-2' ? found('urn:values', 'Values') : absent(version),
-        );
-      const { fixture, picker } = setup('term', {
-        constraints: [
-          { ...values, version: { id: 'vs-1' } },
-          { ...values, version: { id: 'vs-2' } },
-        ],
-        actions: [],
-      });
-      fixture.componentRef.setInput('termTypes', ['class', 'valueSet']);
-      const hit = {
-        type: 'valueSet',
-        sourceSystem: 'bioportal',
-        sourceAcronym: 'CEDARVS',
-        termBaseIri: 'urn:values',
-      } as const;
-      await picker['readValueSet'](hit);
-      expect(releasesRead('urn:values')).toEqual(['vs-1', 'vs-2']);
-      expect(picker['unrecordable'](hit)).toBeNull();
-    });
-
     it('keeps a term picked from the tree at the release the tree was read at', async () => {
       const { picker, hit } = await marked((iri, version) => iri === child || version === 'hash-2026');
       const row = picker['treeRows'](hit).find((candidate) => candidate.iri === child)!;
@@ -337,10 +285,7 @@ describe('choosing a term within a field', () => {
   });
 
   it('refuses a constraint set holding an entry that is not an object', async () => {
-    for (const set of [
-      { constraints: [null], actions: [] },
-      { constraints: [], actions: [null] },
-    ]) {
+    for (const set of [{ constraints: [null] }, { constraints: [], actions: [null] }]) {
       const { picker } = setup('term', set);
       expect(picker['configurationError']()).toEqual({ key: 'errors.fieldConstraints' });
       await picker['run']('asthma');
@@ -355,7 +300,6 @@ describe('choosing a term within a field', () => {
         { sourceType: 'ontology', ontologyName: 'An ontology with no acronym' },
         { sourceType: 'ontology-branch', sourceId: 'DOID' },
       ],
-      actions: [],
     });
     expect(picker['configurationError']()).toEqual({ key: 'errors.fieldConstraints' });
     await picker['run']('asthma');
@@ -364,7 +308,7 @@ describe('choosing a term within a field', () => {
   });
 
   it('leaves a set with no constraints to the sources a host passes', async () => {
-    const { fixture, picker } = setup('term', { constraints: [], actions: [] });
+    const { fixture, picker } = setup('term', { constraints: [] });
     fixture.componentRef.setInput('sources', [{ sourceAcronym: 'DOID' }]);
     fixture.detectChanges();
     expect(picker['configurationError']()).toBeNull();
@@ -384,12 +328,11 @@ describe('choosing a term within a field', () => {
 
   it('refuses malformed fieldConstraints entries such as legacy latest versions, bad links, or non-string acronyms', async () => {
     for (const bad of [
-      { constraints: [{ sourceType: 'ontology', ontologyId: 'DOID', version: 'latest' }], actions: [] },
+      { constraints: [{ sourceType: 'ontology', ontologyId: 'DOID', version: 'latest' }] },
       {
         constraints: [{ sourceType: 'ontology', ontologyId: 'DOID', links: { landingPage: 'javascript:alert(1)' } }],
-        actions: [],
       },
-      { constraints: [{ sourceType: 'ontology', ontologyId: 123 }], actions: [] },
+      { constraints: [{ sourceType: 'ontology', ontologyId: 123 }] },
       { constraints: [], actions: [{ action: 'move', termUri: 'urn:t', sourceUri: 'urn:s', source: 'DOID' }] },
     ]) {
       const { picker } = setup('term', bad);
@@ -403,14 +346,12 @@ describe('choosing a term within a field', () => {
   it('changes question identity when fieldConstraints changes branches within the same ontology', () => {
     const { fixture, picker } = setup('term', {
       constraints: [{ sourceType: 'ontology-branch', branchRootId: `${DOID}DOID_4`, sourceId: 'DOID', searchDepth: 0 }],
-      actions: [],
     });
     const first = picker['question']();
     fixture.componentRef.setInput('fieldConstraints', {
       constraints: [
         { sourceType: 'ontology-branch', branchRootId: `${DOID}DOID_162`, sourceId: 'DOID', searchDepth: 0 },
       ],
-      actions: [],
     });
     fixture.detectChanges();
     expect(picker['question']()).not.toBe(first);
@@ -471,7 +412,6 @@ describe('choosing a term within a field', () => {
       });
     const { picker } = setup('term', {
       constraints: [branch, { ...branch, version: { id: 'hash-2026', declaredVersion: '2026-06-30' } }],
-      actions: [],
     });
     await picker['readHierarchy'](hit);
     expect(picker['pinOf'](hit)?.id).toBe('hash-2026');

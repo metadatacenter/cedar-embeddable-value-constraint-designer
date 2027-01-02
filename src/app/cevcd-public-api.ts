@@ -2,13 +2,11 @@ export type {
   BranchConstraint,
   BranchOperator,
   ClassConstraint,
-  ControlledTermAction,
   ControlledTermConfig,
   ControlledTermSet,
   ControlledTermVersionRef,
   OntologyConstraint,
   PropertyConstraint,
-  ValueSetConstraint,
 } from './search/constraint-set';
 export type { ConstraintLinks } from './search/constraint-links';
 import type { ControlledTermSet } from './search/constraint-set';
@@ -38,7 +36,6 @@ export type {
   SelectedConstraint,
   SourceSelector,
   TermRef,
-  ValueSetHit,
   VersionInfo,
   VersionSelector,
 } from './search/search-types';
@@ -438,7 +435,7 @@ export interface CedarEmbeddableTermPickerElement extends HTMLElement {
   get language(): CetpLanguage;
   set language(value: CetpLanguage | string | null);
   /**
-   * The enabled types. When they are omitted, `constraints` mode enables all five, `constraint` mode
+   * The enabled types. When they are omitted, `constraints` mode enables all four, `constraint` mode
    * every kind but `property`, and `term` mode `class` alone. An empty array enables none.
    */
   termTypes?: readonly SearchKind[];

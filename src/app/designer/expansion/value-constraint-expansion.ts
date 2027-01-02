@@ -106,12 +106,6 @@ export function statelessExpander(base: string): Expander {
   };
 }
 
-/** The server's words about a failure, where it gave any. */
-export function failureDetail(failure: unknown): string | null {
-  if (failure instanceof ExpansionFailure) return failure.detail;
-  return null;
-}
-
 /**
  * An expansion answer, read defensively: a host's callback or a proxy may return a partial shape,
  * and a missing list reads as an empty one rather than breaking the panel. A value that is not an

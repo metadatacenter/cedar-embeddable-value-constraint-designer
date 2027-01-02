@@ -30,11 +30,11 @@ jobs:
         uses: actions/checkout@v4
 
       # Pinned to the version in .nvmrc. Angular 22 accepts `^22.22.3 || ^24.15.0 || >=26`;
-      # 24 is the active LTS where 22 is in maintenance, which is the same choice CEE made.
-      - name: Use Node.js 24
+      # 26 is the active LTS where 24 and 22 are in maintenance, which is the same choice CEE made.
+      - name: Use Node.js 26
         uses: actions/setup-node@v4
         with:
-          node-version: 24.24.0
+          node-version: 26.15.1
           cache: npm
           cache-dependency-path: |
             package-lock.json

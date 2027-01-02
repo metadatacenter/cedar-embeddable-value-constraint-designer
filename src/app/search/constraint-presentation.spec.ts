@@ -36,9 +36,6 @@ describe('what a constraint row reads', () => {
         },
         'part of',
       ],
-      [{ sourceType: 'value-set', sourceId: 'urn:s', sourceName: 'Sex' }, 'Sex'],
-      [{ sourceType: 'value-set', sourceId: 'urn:s' }, 'urn:s'],
-      [{ sourceType: 'value-set', sourceId: '' }, 'value-set'],
     ];
     for (const [constraint, label] of labels) expect(constraintLabel(constraint)).toBe(label);
   });
@@ -58,7 +55,6 @@ describe('what a constraint row reads', () => {
       'urn:root',
     );
     expect(constraintUri({ sourceType: 'ontology-term', sourceId: 'urn:t', ontologyId: 'DOID' })).toBe('urn:t');
-    expect(constraintUri({ sourceType: 'value-set', sourceId: 'urn:s', ontologyId: 'CEDARVS' })).toBe('urn:s');
   });
 
   it('names the ontology each kind belongs to by the field that kind records it in', () => {
@@ -70,8 +66,6 @@ describe('what a constraint row reads', () => {
       [{ sourceType: 'ontology-term', sourceId: 'urn:t', ontologyId: 'NCIT', source: 'text' }, 'NCIT'],
       [{ sourceType: 'ontology-term', sourceId: 'urn:t', source: 'HP' }, 'HP'],
       [{ sourceType: 'ontology-term', sourceId: 'urn:t' }, ''],
-      [{ sourceType: 'value-set', sourceId: 'urn:s', ontologyId: 'CEDARVS' }, 'CEDARVS'],
-      [{ sourceType: 'value-set', sourceId: 'urn:s' }, ''],
     ];
     for (const [constraint, acronym] of acronyms) expect(constraintAcronym(constraint)).toBe(acronym);
   });
@@ -92,7 +86,8 @@ describe('an answer its own list defines', () => {
     expect(definedByTheList({ ...answer, sourceSystem: 'agroportal' })).toBe(false);
     expect(definedByTheList({ ...answer, iri: 'https://example.org/local.owl' })).toBe(false);
     expect(definedByTheList({ ...answer, version: { id: 'hash' } })).toBe(false);
-    expect(definedByTheList({ ...answer, ontologyId: 'NCIT' })).toBe(false);
+    expect(definedByTheList({ ...answer, ontologyId: 'NCIT' })).toBe(true);
+    expect(definedByTheList({ ...answer, termType: 'OntologyClass' })).toBe(false);
     expect(definedByTheList({ sourceType: 'ontology', ontologyId: 'LOCAL' })).toBe(false);
   });
 
@@ -155,8 +150,8 @@ describe('when two constraints say the same thing', () => {
   it('tells apart two kinds that share an identifier', () => {
     expect(
       same(
-        { sourceType: 'value-set', sourceId: 'urn:x', ontologyId: 'A' },
         { sourceType: 'ontology-term', sourceId: 'urn:x', ontologyId: 'A' },
+        { sourceType: 'ontology-branch', branchRootId: 'urn:x', sourceId: 'A' },
       ),
     ).toBe(false);
   });

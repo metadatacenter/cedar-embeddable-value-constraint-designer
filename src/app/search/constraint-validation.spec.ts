@@ -11,9 +11,9 @@ describe('shared model validation at the picker boundary', () => {
     { landingPage: 'javascript:alert(1)' },
     { landingPage: 'https://example.org', provider: 'epa' },
   ])('refuses invalid links %j as a fault of their row', (links) => {
-    expect(
-      validateConstraints({ constraints: [{ sourceType: 'ontology', ontologyId: 'DOID', links }], actions: [] }),
-    ).toEqual([{ path: 'constraints/0', row: 1, code: 'links' }]);
+    expect(validateConstraints({ constraints: [{ sourceType: 'ontology', ontologyId: 'DOID', links }] })).toEqual([
+      { path: 'constraints/0', row: 1, code: 'links' },
+    ]);
   });
   it('accepts generic URLs without changing the source or version', () => {
     const constraint = {
@@ -23,19 +23,18 @@ describe('shared model validation at the picker boundary', () => {
       links: { landingPage: 'https://example.org/source', icon: 'https://example.org/icon.svg' },
     };
     const before = JSON.stringify(constraint);
-    expect(validateConstraints({ constraints: [constraint], actions: [] })).toEqual([]);
+    expect(validateConstraints({ constraints: [constraint] })).toEqual([]);
     expect(JSON.stringify(constraint)).toBe(before);
   });
   it.each(['\u001c', '\u001d', '\u001e', '\u001f', ' '])('refuses a blank version id %j', (id) => {
     expect(
       validateConstraints({
         constraints: [{ sourceType: 'ontology', ontologyId: 'DOID', version: { id } }],
-        actions: [],
       }),
     ).toEqual([expect.objectContaining({ code: 'version' })]);
   });
   it.each(['\u00a0', '\u2007', '\u202f', '\ufeff'])('preserves a nonblank version id %j', (id) => {
-    const draft = { constraints: [{ sourceType: 'ontology', ontologyId: 'DOID', version: { id } }], actions: [] };
+    const draft = { constraints: [{ sourceType: 'ontology', ontologyId: 'DOID', version: { id } }] };
     expect(validateConstraints(draft)).toEqual([]);
     expect(at(draft.constraints, 0).version.id).toBe(id);
   });
@@ -52,7 +51,6 @@ describe('validating a constraint draft', () => {
   const ontology = { sourceType: 'ontology', ontologyId: 'DOID' };
   const branch = { sourceType: 'ontology-branch', branchRootId: 'urn:root', sourceId: 'DOID' };
   const term = { sourceType: 'ontology-term', sourceId: 'urn:term', ontologyId: 'DOID' };
-  const valueSet = { sourceType: 'value-set', sourceId: 'urn:set', ontologyId: 'CEDARVS' };
   const property = {
     sourceType: 'ontology-property',
     sourceId: 'urn:part',
@@ -60,43 +58,39 @@ describe('validating a constraint draft', () => {
     ontologyId: 'RO',
     propertyKind: 'annotation',
   };
-  const codes = (constraints: unknown[], actions: unknown[] = []) =>
-    validateConstraints({ constraints, actions }).map((issue) => issue.code);
+  const codes = (constraints: unknown[]) => validateConstraints({ constraints }).map((issue) => issue.code);
 
   it('accepts one well-formed constraint of each kind', () => {
-    expect(codes([ontology, branch, term, valueSet, property])).toEqual([]);
+    expect(codes([ontology, branch, term, property])).toEqual([]);
   });
 
-  it('refuses a draft that is not a set of constraints and actions', () => {
-    for (const value of [null, [], 'set', { constraints: [] }, { actions: [] }, { constraints: {}, actions: [] }])
+  it('refuses a draft that is not a set of constraints', () => {
+    for (const value of [null, [], 'set', {}, { constraints: {} }])
       expect(validateConstraints(value)).toEqual([{ path: '', code: 'shape' }]);
   });
 
   it('names the row of each issue, counting from one', () => {
-    expect(validateConstraints({ constraints: [ontology, { sourceType: 'class' }], actions: [] })).toEqual([
+    expect(validateConstraints({ constraints: [ontology, { sourceType: 'class' }] })).toEqual([
       { path: 'constraints/1', row: 2, code: 'kind' },
     ]);
   });
 
   it('refuses more constraints than the maximum, and no fewer', () => {
-    expect(validateConstraints({ constraints: [ontology, term], actions: [] }, 2)).toEqual([]);
-    expect(validateConstraints({ constraints: [ontology, term], actions: [] }, 1)).toEqual([
+    expect(validateConstraints({ constraints: [ontology, term] }, 2)).toEqual([]);
+    expect(validateConstraints({ constraints: [ontology, term] }, 1)).toEqual([
       { path: 'constraints', code: 'maximum' },
     ]);
   });
 
   it('refuses a kind the picker was not asked to offer', () => {
-    const draft = { constraints: [ontology, branch, term, valueSet, property], actions: [] };
-    expect(validateConstraints(draft, undefined, ['class', 'branch']).map((issue) => issue.row)).toEqual([1, 4, 5]);
+    const draft = { constraints: [ontology, branch, term, property] };
+    expect(validateConstraints(draft, undefined, ['class', 'branch']).map((issue) => issue.row)).toEqual([1, 4]);
     expect(validateConstraints(draft, undefined, ['class']).map((issue) => issue.code)).toEqual([
       'disabled',
       'disabled',
       'disabled',
-      'disabled',
     ]);
-    expect(validateConstraints(draft, undefined, ['ontology', 'valueSet', 'property']).map((i) => i.row)).toEqual([
-      2, 3,
-    ]);
+    expect(validateConstraints(draft, undefined, ['ontology', 'property']).map((i) => i.row)).toEqual([2, 3]);
   });
 
   it('refuses a constraint without the identifier its kind is', () => {
@@ -108,7 +102,6 @@ describe('validating a constraint draft', () => {
     expect(codes([{ ...branch, source: '' }])).toEqual(['identifier']);
     expect(codes([{ sourceType: 'ontology-branch', branchRootId: 'urn:root' }])).toEqual([]);
     expect(codes([{ ...term, sourceId: 'bare' }])).toEqual(['identifier']);
-    expect(codes([{ ...valueSet, sourceId: undefined }])).toEqual(['identifier']);
   });
 
   it('holds a branch depth to a whole number of levels, zero meaning every level', () => {
@@ -147,12 +140,11 @@ describe('validating a constraint draft', () => {
     expect(codes([{ ...ontology, version: { id: 'hash' } }])).toEqual([]);
   });
 
-  it('validates per-source exclusions as absolute IRIs on ontologies and value sets', () => {
+  it('validates per-source exclusions as absolute IRIs on ontologies', () => {
     expect(codes([{ ...ontology, exclusions: ['https://example.org/term/1'] }])).toEqual([]);
-    expect(codes([{ ...valueSet, exclusions: ['https://example.org/term/2'] }])).toEqual([]);
     expect(codes([{ ...ontology, exclusions: ['not-an-iri'] }])).toEqual(['exclusions']);
     expect(codes([{ ...ontology, exclusions: ['https://example.org/term/1', 'not-an-iri'] }])).toEqual(['exclusions']);
-    expect(codes([{ ...valueSet, exclusions: 'https://example.org/term/1' }])).toEqual(['exclusions']);
+    expect(codes([{ ...ontology, exclusions: 'https://example.org/term/1' }])).toEqual(['exclusions']);
   });
 
   it('refuses a release whose date or declared version is not text, which the picker shows', () => {
@@ -176,17 +168,17 @@ describe('validating a constraint draft', () => {
 
   it('refuses a choice about inactive terms that is neither yes nor no', () => {
     for (const includeInactive of [true, false])
-      expect(validateConstraints({ constraints: [ontology], actions: [], includeInactive })).toEqual([]);
+      expect(validateConstraints({ constraints: [ontology], includeInactive })).toEqual([]);
     for (const includeInactive of ['true', 1, null])
-      expect(validateConstraints({ constraints: [ontology], actions: [], includeInactive })).toEqual([
+      expect(validateConstraints({ constraints: [ontology], includeInactive })).toEqual([
         { path: 'includeInactive', code: 'shape' },
       ]);
   });
 
   it('refuses the second of two constraints that say the same thing', () => {
-    expect(validateConstraints({ constraints: [term, { ...term, sourceName: 'another label' }], actions: [] })).toEqual(
-      [{ path: 'constraints/1', row: 2, code: 'duplicate' }],
-    );
+    expect(validateConstraints({ constraints: [term, { ...term, sourceName: 'another label' }] })).toEqual([
+      { path: 'constraints/1', row: 2, code: 'duplicate' },
+    ]);
     expect(codes([term, { ...term, version: { id: 'pinned' } }])).toEqual([]);
   });
 
@@ -199,60 +191,15 @@ describe('validating a constraint draft', () => {
     ]);
   });
 
-  describe('an action', () => {
-    const remove = { action: 'delete', termUri: 'urn:term', sourceUri: 'urn:root', source: 'DOID', type: 'Value' };
-
-    it('removes or moves one term of a named source', () => {
-      expect(codes([], [remove, { ...remove, type: 'OntologyClass' }, { ...remove, action: 'move', to: 0 }])).toEqual(
-        [],
-      );
-    });
-
-    it('reads its source as an IRI that need not be absolute, as the legacy editor writes it', () => {
-      expect(codes([], [{ ...remove, sourceUri: 'template' }])).toEqual([]);
-      expect(
-        codes(
-          [],
-          [
-            { ...remove, to: 3 },
-            { ...remove, action: 'move', to: 2147483647 },
-          ],
-        ),
-      ).toEqual([]);
-    });
-
-    it.each([
-      ['an unknown action', { action: 'rename' }],
-      ['a term that is not an IRI', { termUri: 'bare' }],
-      ['no source IRI', { sourceUri: ' ' }],
-      ['no source', { source: undefined }],
-      ['an unknown term type', { type: 'Class' }],
-      ['a move with no position', { action: 'move' }],
-      ['a move to a negative position', { action: 'move', to: -1 }],
-      ['a move to a fractional position', { action: 'move', to: 1.5 }],
-      ['a move past the largest Java int', { action: 'move', to: 2147483648 }],
-      ['a delete with a position that is not one', { to: -1 }],
-      ['a source that is not an IRI', { sourceUri: 'has space' }],
-    ])('is refused with %s', (_, change) => {
-      expect(validateConstraints({ constraints: [], actions: [remove, { ...remove, ...change }] })).toEqual([
-        { path: 'actions/1', row: 2, code: 'action' },
-      ]);
-    });
-
-    it('is refused when it is not an object', () => {
-      expect(codes([], [null])).toEqual(['action']);
-    });
-  });
-
   it('refuses unknown version keys and invalid optional constraint fields', () => {
     expect(codes([{ ...ontology, version: { id: 'h', superseded: true } }])).toEqual(['version']);
     expect(codes([{ ...ontology, iri: 'not an iri' }])).toEqual(['identifier']);
     expect(codes([{ ...ontology, uri: 'not an iri' }])).toEqual(['identifier']);
     expect(codes([{ ...ontology, numTerms: null }])).toEqual([]);
-    expect(codes([{ ...valueSet, numTerms: null }])).toEqual([]);
+    expect(codes([{ ...ontology, numTerms: null }])).toEqual([]);
     expect(codes([{ ...ontology, numTerms: -1 }])).toEqual(['identifier']);
     expect(codes([{ ...ontology, numTerms: 2147483648 }])).toEqual(['identifier']);
-    expect(codes([{ ...valueSet, numTerms: 1.5 }])).toEqual(['identifier']);
+    expect(codes([{ ...ontology, numTerms: 1.5 }])).toEqual(['identifier']);
     for (const termType of ['OntologyClass', 'Value']) expect(codes([{ ...term, termType }])).toEqual([]);
     expect(codes([{ ...term, termType: 'Class' }])).toEqual(['identifier']);
   });
@@ -260,11 +207,10 @@ describe('validating a constraint draft', () => {
 
 describe('the draft as the table shows it', () => {
   it('shows each row of a malformed draft as an empty object rather than failing', () => {
-    expect(displayConstraints({ constraints: [null, { sourceType: 'ontology' }], actions: ['x'] })).toEqual({
+    expect(displayConstraints({ constraints: [null, { sourceType: 'ontology' }] })).toEqual({
       constraints: [{}, { sourceType: 'ontology' }],
-      actions: [{}],
     });
-    expect(displayConstraints({ constraints: 'none', actions: undefined })).toEqual({ constraints: [], actions: [] });
-    expect(displayConstraints(null)).toEqual({ constraints: [], actions: [] });
+    expect(displayConstraints({ constraints: 'none' })).toEqual({ constraints: [] });
+    expect(displayConstraints(null)).toEqual({ constraints: [] });
   });
 });

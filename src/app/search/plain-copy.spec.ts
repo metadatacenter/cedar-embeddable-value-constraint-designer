@@ -14,7 +14,6 @@ const reactive = <T extends object>(target: T): T =>
 describe('a copy of data a host passed', () => {
   const set = () => ({
     constraints: [{ sourceType: 'ontology', ontologyId: 'DOID', version: { id: 'hash-2025' } }],
-    actions: [{ action: 'delete', termUri: 'http://purl.obolibrary.org/obo/DOID_4' }],
   });
 
   it('is made through a Proxy, which structuredClone refuses', () => {
@@ -29,7 +28,7 @@ describe('a copy of data a host passed', () => {
     const original = set();
     const copied = plainCopy(original);
     at(original.constraints, 0).version.id = 'hash-2026';
-    original.actions.push({ action: 'delete', termUri: 'urn:other' });
+    original.constraints.push({ sourceType: 'ontology', ontologyId: 'NCIT', version: { id: 'hash-2026' } });
     expect(copied).toEqual(set());
   });
 

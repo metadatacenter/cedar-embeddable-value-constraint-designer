@@ -5,7 +5,7 @@
   "type": "module",
   "description": "Behaviour tests that drive the built value constraint designer and term picker in a real browser",
   "engines": {
-    "node": "^24.15.0"
+    "node": "^26.0.0"
   },
   "scripts": {
     "test": "playwright test",
@@ -14,7 +14,7 @@
   },
   "allowScripts": {},
   "devDependencies": {
-    "@axe-core/playwright": "4.13.0",
-    "@playwright/test": "1.66.0"
+    "@axe-core/playwright": "4.14.1",
+    "@playwright/test": "1.66.1"
   }
 }

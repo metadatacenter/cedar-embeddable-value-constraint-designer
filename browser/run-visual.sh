@@ -21,5 +21,5 @@ docker run --name "$CONTAINER" --rm --init --platform linux/arm64 --ipc=host \
   -v "$REPO":/repo \
   -v /repo/browser/node_modules \
   -w /repo/browser -e CI=1 -e CETP_VISUAL=1 \
-  mcr.microsoft.com/playwright:v1.66.0-noble \
+  mcr.microsoft.com/playwright:v1.66.1-noble \
   bash -lc 'npm ci --no-audit --no-fund && npx playwright test visual-contract.spec.ts "$@"' -- "$@"

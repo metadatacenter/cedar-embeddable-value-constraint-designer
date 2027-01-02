@@ -58,7 +58,7 @@ import {
   DEFAULT_BRANCH_OPERATOR,
   isBranchOperator,
 } from './search/constraint-set';
-import { toControlledTermConfig, valueSetName } from './search/picked-constraint';
+import { toControlledTermConfig } from './search/picked-constraint';
 import { plainCopy } from './search/plain-copy';
 import { serverBase } from './search/server-base';
 import {
@@ -107,16 +107,13 @@ import {
   SourceSelector,
   SourceBlock,
   TAB_ORDER,
-  TermRef,
   TreeRow,
   TypeResults,
   SelectedConstraint,
-  ValueSetHit,
   VersionInfo,
   isBranchHit,
   isClassHit,
   isOntologyHit,
-  isValueSetHit,
 } from './search/search-types';
 
 /** The custom element tag the host page uses for the sibling term picker. */
@@ -158,6 +155,9 @@ const NARROWING_ROWS = 10;
 
 /** The least height the narrowing panel is kept to a dialog for: its finder, a few rows and its buttons. */
 const NARROWING_ROOM = 280;
+
+/** The window height below which a panel cannot keep its buttons in view beside its list, as the tokens set it. */
+const SHORT_WINDOW = 360;
 
 /** How many of a term's other names a panel shows before saying how many are left. */
 const NAME_LIMIT = 8;
@@ -271,6 +271,15 @@ interface ChildVM {
   readonly who: string;
   readonly sourceName: string;
   readonly authority: string;
+  /**
+   * What tells a row apart from its twins, where it has any.
+   *
+   * A fold gathers one label across ontologies, and an ontology can offer that label more than once:
+   * ACESO merges three vocabularies and labels a class "Disease" in each, so two of its rows carry
+   * the same acronym, name and release. The parent usually distinguishes them. Where it does not, the
+   * term's own identifier does: GENEPIO imports "disease" from three vocabularies and files all three
+   * under "disposition", so only DOID:4, MONDO:0000001 and OGMS:0000031 differ.
+   */
   readonly apart: string;
   readonly byId: boolean;
   readonly parent: string;
@@ -293,17 +302,6 @@ interface OntologyVM {
   readonly acronymParts: readonly [string, string, string];
   readonly authority: string;
   readonly countText: string;
-}
-
-interface ValueSetVM {
-  readonly hit: ValueSetHit;
-  readonly key: string;
-  readonly line: string;
-  readonly shortName: string;
-  readonly fullName: string;
-  readonly authority: string;
-  readonly matched: string;
-  readonly valuesText: string;
 }
 
 /** The two constraints a term can become. */
@@ -430,7 +428,7 @@ export class CedarEmbeddableTermPicker {
   readonly inactivePolicy = input(true, { transform: booleanAttribute });
   /**
    * Any subset of the five selectable kinds. When it is omitted, the mode decides: `constraints`
-   * enables all five, `constraint` every kind but `property`, and `term` `class` alone.
+   * enables all four, `constraint` every kind but `property`, and `term` `class` alone.
    */
   readonly termTypes = input<readonly SearchKind[] | undefined, readonly SearchKind[] | undefined>(undefined, {
     transform: plainCopy,
@@ -506,7 +504,7 @@ export class CedarEmbeddableTermPicker {
   });
 
   /** Editable draft; applying emits the whole set and cancellation changes nothing. */
-  readonly constraintSet = input<ControlledTermSet>({ constraints: [], actions: [] });
+  readonly constraintSet = input<ControlledTermSet>({ constraints: [] });
   readonly constraintsSelected = output<ControlledTermSet>();
   readonly constraintsChanged = output<void>();
   /** Non-bubbling configuration and network diagnostic event for the host page. */
@@ -668,7 +666,7 @@ export class CedarEmbeddableTermPicker {
     this.editDraft((d) => ({
       ...d,
       constraints: d.constraints.map((c, i) => {
-        if (i !== index || (c?.sourceType !== 'ontology' && c?.sourceType !== 'value-set')) return c;
+        if (i !== index || c?.sourceType !== 'ontology') return c;
         if (exclusions.length === 0) {
           const rest = { ...c };
           delete rest.exclusions;
@@ -685,11 +683,6 @@ export class CedarEmbeddableTermPicker {
     if (removed !== undefined)
       this.announcement.set([passage(this.localizer.t('table.removed', { label: this.constraintLabel(removed) }))]);
     this.editDraft((d) => ({ ...d, constraints: d.constraints.filter((_, i) => i !== index) }));
-  }
-
-  protected removeAction(index: number): void {
-    this.editDraft((d) => ({ ...d, actions: d.actions.filter((_, i) => i !== index) }));
-    this.announcement.set([passage(this.localizer.t('table.actionRemoved', { number: index + 1 }))]);
   }
 
   private readonly constraintTable = viewChild(ConstraintTableComponent);
@@ -749,9 +742,7 @@ export class CedarEmbeddableTermPicker {
         ? this.sourceName(hit)
         : hit.type === 'class' || hit.type === 'property'
           ? hit.termLabel
-          : hit.type === 'valueSet'
-            ? valueSetName(hit)
-            : hit.termBaseLabel;
+          : hit.termBaseLabel;
     const [before, after] = this.around('table.openNotAdded', 'label', { source: hit.sourceAcronym });
     return { before, label, after };
   });
@@ -782,7 +773,6 @@ export class CedarEmbeddableTermPicker {
       return constraints.length
         ? {
             constraints,
-            actions: set.actions,
             ...(set.includeInactive === true ? { includeInactive: true } : {}),
             ...(set.composed?.values?.length ? { composed: set.composed } : {}),
           }
@@ -793,11 +783,11 @@ export class CedarEmbeddableTermPicker {
 
   private static isConstraintSet(value: unknown): value is ControlledTermSet {
     const entry = (candidate: unknown) => !!candidate && typeof candidate === 'object' && !Array.isArray(candidate);
-    if (!entry(value)) return false;
-    const { constraints, actions } = value as { constraints?: unknown; actions?: unknown };
+    if (!entry(value) || 'actions' in (value as object)) return false;
+    const { constraints } = value as { constraints?: unknown };
     // An entry that is not an object, such as a `null` left by a host's own editing, would fail
     // where the search reads it, so the set is refused as a whole before any search is sent.
-    return Array.isArray(constraints) && Array.isArray(actions) && constraints.every(entry) && actions.every(entry);
+    return Array.isArray(constraints) && constraints.every(entry);
   }
   protected readonly safeSources = computed(
     () =>
@@ -1000,10 +990,6 @@ export class CedarEmbeddableTermPicker {
   private readonly propertyHits = computed<readonly Hit[]>(
     () => this.response()?.results.property?.collection ?? CedarEmbeddableTermPicker.EMPTY_HITS,
   );
-  private readonly valueSetHits = computed<readonly Hit[]>(
-    () => this.response()?.results.valueSet?.collection ?? CedarEmbeddableTermPicker.EMPTY_HITS,
-  );
-
   private readonly pageSeenKeys: Partial<Record<SearchKind, { readonly source: readonly Hit[]; keys: Set<string> }>> =
     {};
 
@@ -1336,7 +1322,7 @@ export class CedarEmbeddableTermPicker {
   /** Whether a release step is currently re-checking a browsed term across releases. */
   private readonly following = signal<string | null>(null);
   /**
-   * The reads a question's rows make of where terms sit: a tree, a value set, a node opened on it.
+   * The reads a question's rows make of where terms sit: a tree, a node opened on it.
    *
    * Their answers were already discarded once the question changed. They are also cancelled now,
    * because each held one of the six connections a browser opens to a server, and a few quick
@@ -1371,7 +1357,14 @@ export class CedarEmbeddableTermPicker {
   }
 
   constructor() {
+    const shadow = this.host.nativeElement.shadowRoot;
+    const onShadowClick = (event: Event) => this.onRowChromeClick(event as MouseEvent);
+    const onShadowDblClick = (event: Event) => this.onRowChromeDblClick(event as MouseEvent);
+    shadow?.addEventListener('click', onShadowClick);
+    shadow?.addEventListener('dblclick', onShadowDblClick);
     inject(DestroyRef).onDestroy(() => {
+      shadow?.removeEventListener('click', onShadowClick);
+      shadow?.removeEventListener('dblclick', onShadowDblClick);
       clearTimeout(this.debounce);
       clearTimeout(this.narrowingTimer);
       clearTimeout(this.topUpTimer);
@@ -1593,7 +1586,6 @@ export class CedarEmbeddableTermPicker {
     delete this.pageSeenKeys.branch;
     delete this.pageSeenKeys.ontology;
     delete this.pageSeenKeys.property;
-    delete this.pageSeenKeys.valueSet;
     this.pinsByGroup.set(new Map());
     this.lastOpened.set({});
     this.histories.set(new Map());
@@ -1793,8 +1785,6 @@ export class CedarEmbeddableTermPicker {
         return this.branchGroups().length ? null : 'results.noBranches';
       case 'ontology':
         return this.ontologies().length ? null : 'results.noOntologies';
-      case 'valueSet':
-        return this.valueSets().length ? null : 'results.noValueSets';
       case 'property':
         // A property search that failed says so in an alert of its own instead.
         return this.propertyGroups().length || this.response()?.errors?.property ? null : 'results.noProperties';
@@ -1897,8 +1887,6 @@ export class CedarEmbeddableTermPicker {
     return [...groups.values()].map((hits) => ({ label: hits[0].termLabel, hits }));
   });
 
-  protected readonly valueSets = computed(() => this.valueSetHits().filter(isValueSetHit));
-
   /** Precomputed view-models for ontology result rows, unaffected by marking/selection/history toggles. */
   protected readonly ontologyRows = computed<readonly OntologyVM[]>(() => {
     const q = this.trimmedText();
@@ -1922,27 +1910,6 @@ export class CedarEmbeddableTermPicker {
             : hit.matchCount === 0
               ? noTermsMatch
               : this.localizer.plural('counts.matchingTerms', hit.matchCount),
-      };
-    });
-  });
-
-  /** Precomputed view-models for value-set result rows, unaffected by marking/selection/history toggles. */
-  protected readonly valueSetRows = computed<readonly ValueSetVM[]>(() => {
-    this.localizer.language();
-    return this.valueSets().map((hit) => {
-      const fullName = valueSetName(hit);
-      const source = this.sourceOf(hit);
-      const authority = providerLabel(source?.authorityLabel ?? source?.authority ?? '');
-      const matched = this.labelsOf(hit.matchedTerms);
-      return {
-        hit,
-        key: this.keyOf(hit),
-        line: CedarEmbeddableTermPicker.line([fullName, hit.sourceAcronym], [authority, matched]),
-        shortName: elideText(fullName, 96, 28),
-        fullName,
-        authority,
-        matched,
-        valuesText: this.localizer.plural('counts.values', hit.termCount),
       };
     });
   });
@@ -1994,7 +1961,7 @@ export class CedarEmbeddableTermPicker {
     );
   }
 
-  /** The key a term's tree, or the check of a value set, is held under at a release. */
+  /** The key a term's tree is held under at a release. */
   private heldKey(hit: Hit, release: string | undefined): string {
     return `${this.subjectKey(hit)}\u0000${release ?? ''}`;
   }
@@ -2052,10 +2019,6 @@ export class CedarEmbeddableTermPicker {
     this.narrowingDraft.update((current) =>
       this.drafted().has(key) ? current.filter((source) => sourceKey(source) !== key) : [...current, chosen],
     );
-  }
-
-  protected isDrafted(candidate: SourceRef): boolean {
-    return this.drafted().has(sourceKey(candidate));
   }
 
   /** What the narrowing list tracks a row by, which is the source it offers. */
@@ -2210,15 +2173,21 @@ export class CedarEmbeddableTermPicker {
     // Each side's room runs from the gap beside the chip to the gap at the frame's edge.
     const below = frame.bottom - anchor.bottom - 2 * gap;
     const above = anchor.top - frame.top - 2 * gap;
-    if (above > below) {
+    // A window zoomed to 400% has too little room on either side, so the panel takes its whole height.
+    const across = window.innerHeight - 2 * gap;
+    const cramped = window.innerHeight <= SHORT_WINDOW && Math.max(above, below) < across;
+    if (above > below && !cramped) {
       popover.style.removeProperty('--_cetp-popover-top');
       popover.style.setProperty('--_cetp-popover-bottom', `${window.innerHeight - anchor.top + gap}px`);
     } else {
       popover.style.removeProperty('--_cetp-popover-bottom');
-      popover.style.setProperty('--_cetp-popover-top', `${anchor.bottom + gap}px`);
+      popover.style.setProperty('--_cetp-popover-top', `${cramped ? gap : anchor.bottom + gap}px`);
     }
     popover.style.setProperty('--_cetp-popover-left', `${left}px`);
-    popover.style.setProperty('--_cetp-popover-available', `${Math.max(0, above > below ? above : below)}px`);
+    popover.style.setProperty(
+      '--_cetp-popover-available',
+      `${Math.max(0, cramped ? across : above > below ? above : below)}px`,
+    );
   }
 
   /**
@@ -2629,10 +2598,10 @@ export class CedarEmbeddableTermPicker {
 
   /**
    * The source of a term the field's own list defines, or null for a term from a vocabulary. The
-   * field's constraint decides, since a hit of either kind can carry the acronym `LOCAL`.
+   * hit and its originating constraint must agree, even for the same IRI and acronym.
    */
   protected listSourceOf(hit: Hit): string | null {
-    if (hit.type !== 'class') return null;
+    if (hit.type !== 'class' || hit.termType !== 'value') return null;
     const listed = this.fieldScope()?.constraints.some(
       (c) => definedByTheList(c) && constraintUri(c) === hit.termIri && constraintAcronym(c) === hit.sourceAcronym,
     );
@@ -2678,13 +2647,6 @@ export class CedarEmbeddableTermPicker {
     const acronym = source.sourceAcronym;
     const name = this.recordedName(source);
     return name === undefined || name === acronym ? '' : name;
-  }
-
-  /** The selection's source as the bar states it: its name with the acronym after it, or the acronym alone. */
-  protected sourceLine(source: SourceRef): string {
-    const acronym = source.sourceAcronym;
-    const name = this.sourceNameIfDistinct(source);
-    return name === '' ? acronym : `${name} (${acronym})`;
   }
 
   /**
@@ -2865,8 +2827,6 @@ export class CedarEmbeddableTermPicker {
           return c.sourceType === 'ontology';
         case 'branch':
           return c.sourceType === 'ontology-branch' && constraintUri(c) === uri;
-        case 'valueSet':
-          return c.sourceType === 'value-set' && constraintUri(c) === uri;
         case 'property':
           return c.sourceType === 'ontology-property' && constraintUri(c) === uri;
         case 'class':
@@ -2879,9 +2839,7 @@ export class CedarEmbeddableTermPicker {
         ? subject.termLabel
         : subject.type === 'branch'
           ? subject.termBaseLabel
-          : subject.type === 'valueSet'
-            ? valueSetName(subject)
-            : (this.sourceOf(subject)?.sourceName ?? subject.sourceAcronym);
+          : (this.sourceOf(subject)?.sourceName ?? subject.sourceAcronym);
     return this.localizer.t('table.added', { label });
   }
 
@@ -2894,13 +2852,13 @@ export class CedarEmbeddableTermPicker {
   }
 
   /**
-   * How many rows of the results grid an ontology or value set result takes: its row, the history
+   * How many rows of the results grid an ontology result takes: its row, the history
    * the row opens, and the detail. The detail is one row in a table, where it draws a grid of its
    * own. Elsewhere it lays its definition list and its button out in the results grid, on a row
    * each. The list items of those two tabs span this many rows, so each row, history and detail
    * takes its own share of a table host's spare height.
    */
-  protected gridRowsOf(hits: readonly (OntologyHit | ValueSetHit)[]): number {
+  protected gridRowsOf(hits: readonly OntologyHit[]): number {
     const detail = this.tableMode() ? 1 : 2;
     return hits.reduce(
       (rows, hit) => rows + 1 + (this.isHistoryOpen(this.keyOf(hit)) ? 1 : 0) + (this.isMarked(hit) ? detail : 0),
@@ -3002,8 +2960,6 @@ export class CedarEmbeddableTermPicker {
       // The two reads are of different terms, so neither waits for the other.
       void this.readHierarchy(marked);
       void this.followPick(acronym);
-    } else if (marked?.type === 'valueSet') {
-      void this.readValueSet(marked);
     }
   }
 
@@ -3036,7 +2992,6 @@ export class CedarEmbeddableTermPicker {
     return elideText(text, max, tail);
   }
 
-  protected readonly valueSetName = valueSetName;
   protected readonly languageTag = languageTag;
   protected readonly messageLanguage = messageLanguage;
 
@@ -3077,13 +3032,6 @@ export class CedarEmbeddableTermPicker {
     return refusal.answered
       ? [this.localizer.passage(refusal.reason)]
       : this.within('tree.unreadable', 'reason', refusal.reason);
-  }
-
-  protected labelsOf(refs: readonly TermRef[] | undefined, limit = 4): string {
-    return (refs ?? [])
-      .slice(0, limit)
-      .map((ref) => ref.termLabel ?? ref.termIri)
-      .join(', ');
   }
 
   protected onInput(event: Event): void {
@@ -3178,7 +3126,7 @@ export class CedarEmbeddableTermPicker {
     }
   }
 
-  /** Identifies a row across the five kinds, which have no one identifier between them. */
+  /** Identifies a row across the four kinds, which have no one identifier between them. */
   protected keyOf(hit: Hit): string {
     const cached = CedarEmbeddableTermPicker.hitKeys.get(hit);
     if (cached !== undefined) return cached;
@@ -3206,22 +3154,6 @@ export class CedarEmbeddableTermPicker {
     return hit.type === 'ontology' ? hit.sourceAcronym : hit.termBaseIri;
   }
 
-  /**
-   * An IRI split where its local name begins, so the bar can hold the two apart.
-   *
-   * The namespace takes most of an IRI's length and the local name identifies the term, so a plain
-   * ellipsis at the end of the line hides the only part worth reading. Split at the last separator,
-   * the layout can collapse the first half and keep the second whole.
-   */
-  protected namespaceOf(iri: string): string {
-    return iri.slice(0, iri.length - this.localNameOf(iri).length);
-  }
-
-  protected localNameOf(iri: string): string {
-    const cut = Math.max(iri.lastIndexOf('/'), iri.lastIndexOf('#'));
-    return cut < 0 ? iri : iri.slice(cut + 1);
-  }
-
   /** The ontology's own IRI, which an ontology constraint records in place of a term's. */
   protected sourceIriOf(hit: Hit): string {
     return this.sourceOf(hit)?.sourceIri ?? '';
@@ -3242,29 +3174,6 @@ export class CedarEmbeddableTermPicker {
   protected moreNames(hit: Hit): number {
     const names = hit.type === 'class' || hit.type === 'branch' ? hit.names : undefined;
     return Math.max((names?.length ?? 0) - NAME_LIMIT, 0);
-  }
-
-  /**
-   * What tells a row apart from its twins, where it has any.
-   *
-   * A fold gathers one label across ontologies, and an ontology can offer that label more than
-   * once: ACESO merges three vocabularies and labels a class "Disease" in each, so two of its rows
-   * carry the same acronym, the same name and the same release. Saying this on every row was noise;
-   * saying it on none left rows an author cannot tell apart. It is said where it distinguishes.
-   *
-   * The parent usually does. Where it does not, the term's own identifier is what is left: GENEPIO
-   * imports "disease" from three upstream vocabularies and files all three under "disposition", so
-   * three rows read identically down to the parent and are told apart only as DOID:4, MONDO:0000001
-   * and OGMS:0000031.
-   */
-  protected distinguisher(hits: readonly Hit[], hit: Hit): string {
-    const twins = CedarEmbeddableTermPicker.twinsOf(hits, hit);
-    if (twins.length < 2) {
-      return '';
-    }
-    return this.byParent(twins)
-      ? this.localizer.t('results.under', { label: this.parentOf(hit) })
-      : CedarEmbeddableTermPicker.shortId(this.termIriOf(hit));
   }
 
   /** The rows of a fold from the hit's own ontology, the hit among them. */
@@ -3507,6 +3416,25 @@ export class CedarEmbeddableTermPicker {
     return hit.type === 'class' ? hit.definition : undefined;
   }
 
+  /** Forward pointer clicks on non-button chrome of a result row to its primary button. */
+  private onRowChromeClick(event: MouseEvent): void {
+    const target = event.composedPath()[0] ?? event.target;
+    if (!(target instanceof Element)) return;
+    if (target.closest('button, a, input, select, textarea, summary')) return;
+    target.closest('.pick')?.querySelector<HTMLButtonElement>('button.opens')?.click();
+  }
+
+  /** Forward double-clicks on non-button chrome of a result row to its primary button. */
+  private onRowChromeDblClick(event: MouseEvent): void {
+    const target = event.composedPath()[0] ?? event.target;
+    if (!(target instanceof Element)) return;
+    if (target.closest('button, a, input, select, textarea, summary')) return;
+    target
+      .closest('.pick')
+      ?.querySelector<HTMLButtonElement>('button.opens')
+      ?.dispatchEvent(new MouseEvent('dblclick', { bubbles: false, cancelable: true }));
+  }
+
   /**
    * Marks a row, or closes the one already marked.
    *
@@ -3529,8 +3457,6 @@ export class CedarEmbeddableTermPicker {
       void this.readHierarchy(hit).then(() => {
         if (this.state.active && this.marked() === hit) this.reveal();
       });
-    } else if (hit.type === 'valueSet') {
-      void this.readValueSet(hit);
     }
   }
 
@@ -3571,40 +3497,6 @@ export class CedarEmbeddableTermPicker {
       },
       { injector: this.injector },
     );
-  }
-
-  /**
-   * Asks whether the pinned release holds a value set, once per value set and release.
-   *
-   * A value-set row shows no tree, so the read is only the check `unrecordable` waits on, and a
-   * row of an unpinned collection needs none: its constraint records no release to disagree with.
-   */
-  private async readValueSet(hit: ValueSetHit): Promise<void> {
-    const version = this.releaseOf(hit);
-    if (!version) return;
-    const key = this.heldKey(hit, version);
-    if (this.hierarchies().has(key) && this.hierarchies().get(key)?.kind !== 'failed') return;
-    const operation = this.state.begin(`valueSet:${key}`, () => this.treeQuestion(hit.sourceAcronym));
-    const signal = this.readSignal(hit.sourceAcronym, version);
-    let outcome: HierarchyOutcome;
-    try {
-      outcome = await this.client.hierarchy(
-        this.treeSource(hit.sourceAcronym, hit.sourceSystem),
-        hit.termBaseIri,
-        version,
-        signal,
-        undefined,
-        'valueSet',
-      );
-    } catch (error) {
-      // As for a tree, a read that failed says nothing about the release, and the bar says so.
-      outcome = { kind: 'failed', reason: messageOf(error, String(error)) };
-    }
-    if (!operation.current() || signal.aborted) return;
-    operation.finish();
-    this.hierarchies.update((held) => boundedSet(held, key, outcome));
-    // A release the field pins that lacks the value set sends the check on to the next one.
-    if (outcome.kind === 'absent' && this.releaseOf(hit) !== version) return this.readValueSet(hit);
   }
 
   /**
@@ -4113,9 +4005,7 @@ export class CedarEmbeddableTermPicker {
    * predates its import of MONDO — so the step is allowed and the recording is not.
    *
    * Only for a release the author pinned. An unpinned constraint records no release and is resolved
-   * at publish time, so there is nothing here to be inconsistent with. A value set is held to its
-   * release as a class or branch is. A value-set constraint pinned to a release without that value
-   * set resolves to no values.
+   * at publish time, so there is nothing here to be inconsistent with.
    */
   protected unrecordable(hit: Hit | null): Message | null {
     if (hit && !this.tabs().includes(hit.type)) return phrase('errors.typeNotEnabled');
@@ -4125,7 +4015,7 @@ export class CedarEmbeddableTermPicker {
     if (hit && hit.type !== 'ontology' && !validIri('termIri' in hit ? hit.termIri : hit.termBaseIri)) {
       return phrase('errors.unusableAddress');
     }
-    if (hit === null || (hit.type !== 'class' && hit.type !== 'branch' && hit.type !== 'valueSet')) {
+    if (hit === null || (hit.type !== 'class' && hit.type !== 'branch')) {
       return null;
     }
     if (this.following() === this.subjectKey(hit)) {

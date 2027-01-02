@@ -10,11 +10,11 @@ import {
   readValueConstraint,
   ValueConstraintDraft,
   valueConstraintToJson,
-  valueConstraintToYaml,
 } from './model/value-constraint-draft';
 import type { CevcdConfig, CevcdJsonObject, CevcdValueConstraintSummary } from '../cevcd-public-api';
 import { cachedReferenceOutcome, clearReferenceIdentities } from './reference-identity';
 import type { BranchConstraint, ClassConstraint } from '../search/constraint-set';
+import { valueConstraintToYaml } from '../../testing/value-constraint-yaml';
 
 describe('CedarEmbeddableValueConstraintDesignerElementComponent', () => {
   // Headless unit tests control worker completion. The browser tests run the model's real worker.
@@ -95,7 +95,6 @@ describe('CedarEmbeddableValueConstraintDesignerElementComponent', () => {
           exclusions: ['http://purl.obolibrary.org/obo/DOID_4', 'http://purl.obolibrary.org/obo/DOID_4'],
         },
       ],
-      actions: [],
     });
     expect(comp.canSave).toBe(true);
     // Per-ontology exclusions are retired on a standalone value constraint: the excluded term moves
@@ -133,21 +132,20 @@ describe('CedarEmbeddableValueConstraintDesignerElementComponent', () => {
       valueConstraintToJson({
         ...newValueConstraintDraft('iri'),
         name: 'Neoplasms',
-        controlledTermSet: { constraints: [branch], actions: [] },
+        controlledTermSet: { constraints: [branch] },
       }),
     );
     expect(comp.isDirty).toBe(false);
     const loaded = comp.draft().controlledTermSet.constraints[0] as BranchConstraint;
     expect(loaded.sourceType).toBe('ontology-branch');
 
-    comp.onControlledTermsSelected({ constraints: [{ ...loaded, operator: 'descendant-leaf' }], actions: [] });
+    comp.onControlledTermsSelected({ constraints: [{ ...loaded, operator: 'descendant-leaf' }] });
     expect(comp.isDirty).toBe(true);
-    comp.onControlledTermsSelected({ constraints: [loaded], actions: [] });
+    comp.onControlledTermsSelected({ constraints: [loaded] });
     expect(comp.isDirty).toBe(false);
 
     comp.onControlledTermsSelected({
       constraints: [{ ...loaded, operator: 'descendant-of' }],
-      actions: [],
       includeInactive: true,
     });
     expect(comp.isDirty).toBe(true);
@@ -163,7 +161,7 @@ describe('CedarEmbeddableValueConstraintDesignerElementComponent', () => {
     expect(comp.draft().controlledTermSet.constraints[0]).toMatchObject({ operator: 'descendant-of' });
 
     // A set that admits inactive terms holds a rule, so leaving the family asks first and resets it.
-    comp.onControlledTermsSelected({ constraints: [], actions: [], includeInactive: true });
+    comp.onControlledTermsSelected({ constraints: [], includeInactive: true });
     comp.requestFamilyChange('text');
     expect(comp.pendingFamilySwitch()).toBe('text');
     comp.confirmFamilySwitch();
@@ -487,7 +485,6 @@ describe('CedarEmbeddableValueConstraintDesignerElementComponent', () => {
               sourceSystem: 'bioportal',
             },
           ],
-          actions: [],
         },
       });
       const shadow = root(fixture);
@@ -519,7 +516,6 @@ describe('CedarEmbeddableValueConstraintDesignerElementComponent', () => {
                 operator: 'descendant-of',
               },
             ],
-            actions: [],
             includeInactive: true,
           },
         });
@@ -680,7 +676,7 @@ describe('CedarEmbeddableValueConstraintDesignerElementComponent', () => {
           ...newValueConstraintDraft('iri'),
           id: SELF,
           name: 'Neoplasms',
-          controlledTermSet: { constraints: [neoplasm], actions: [] },
+          controlledTermSet: { constraints: [neoplasm] },
           ...overrides,
         }),
       );
@@ -781,6 +777,13 @@ describe('CedarEmbeddableValueConstraintDesignerElementComponent', () => {
             { id: BENIGN, version: '0.1.0', name: 'Benign draft', status: 'bibo:draft', datatype: 'iri' },
             { id: BENIGN, version: '1.0.0', name: 'Benign codes', status: 'bibo:published', datatype: 'xsd:string' },
             { id: SELF, version: '1.0.0', name: 'Neoplasms', status: 'bibo:published', datatype: 'iri' },
+            {
+              id: SELF.replace('https://repo', 'https://REPO'),
+              version: '1.1.0',
+              name: 'Neoplasms',
+              status: 'bibo:published',
+              datatype: 'iri',
+            },
           ]);
         },
       };
@@ -799,10 +802,12 @@ describe('CedarEmbeddableValueConstraintDesignerElementComponent', () => {
         'notPublished',
         'notCoded',
         'selfReference',
+        'selfReference',
       ]);
       expect(texts(fixture, '.vc-reference-reason')).toEqual([
         'Only a published revision can be referenced.',
         'Only a controlled-term value constraint can be referenced.',
+        'A value constraint cannot reference itself.',
         'A value constraint cannot reference itself.',
       ]);
       const select = dialog.querySelectorAll<HTMLButtonElement>('.vc-reference-result button');
@@ -978,7 +983,7 @@ describe('CedarEmbeddableValueConstraintDesignerElementComponent', () => {
       expect(text(termDialog.querySelector('h3'))).toBe('Choose excluded terms');
       const dialogPicker = termDialog.querySelector('cetp-term-picker')!;
       expect(dialogPicker.hasAttribute('cetp-inline')).toBe(false);
-      comp.onTermDialogSelected({ constraints: [melanoma], actions: [] });
+      comp.onTermDialogSelected({ constraints: [melanoma] });
       fixture.detectChanges();
       expect(comp.termTarget()).toBeNull();
       expect(comp.draft().exclude.terms).toEqual([melanoma]);
@@ -1093,7 +1098,7 @@ describe('CedarEmbeddableValueConstraintDesignerElementComponent', () => {
         const comp = fixture.componentInstance;
         savedDraft(fixture);
         comp.openTermDialog({ scope: 'exclude', group: null });
-        comp.onTermDialogSelected({ constraints: terms, actions: [] });
+        comp.onTermDialogSelected({ constraints: terms });
         fixture.detectChanges();
       };
 
@@ -1526,7 +1531,7 @@ describe('CedarEmbeddableValueConstraintDesignerElementComponent', () => {
       const comp = fixture.componentInstance;
       savedDraft(fixture);
       comp.openTermDialog({ scope: 'exclude', group: null });
-      comp.onTermDialogSelected({ constraints: [melanoma], actions: [] });
+      comp.onTermDialogSelected({ constraints: [melanoma] });
       const dialog = () => root(fixture).querySelector('dialog.vc-term-dialog');
       const press = (selector: string) => {
         dialog()!.querySelector<HTMLElement>(selector)!.click();
@@ -1574,7 +1579,7 @@ describe('CedarEmbeddableValueConstraintDesignerElementComponent', () => {
       expect(comp.draft().intersections).toEqual([]);
 
       comp.addIntersectionGroup();
-      comp.onTermDialogSelected({ constraints: [melanoma], actions: [] });
+      comp.onTermDialogSelected({ constraints: [melanoma] });
       fixture.detectChanges();
       expect(comp.draft().intersections).toEqual([{ of: [{ kind: 'term', term: melanoma }] }]);
       const card = () => root(fixture).querySelector('.vc-intersection-card')!;
@@ -1603,7 +1608,7 @@ describe('CedarEmbeddableValueConstraintDesignerElementComponent', () => {
       // Choosing the group's terms again keeps its references.
       comp.openTermDialog({ scope: 'include', group: 0 });
       expect(comp.termDialogSet().constraints).toEqual([melanoma]);
-      comp.onTermDialogSelected({ constraints: [melanoma, neoplasm], actions: [] });
+      comp.onTermDialogSelected({ constraints: [melanoma, neoplasm] });
       fixture.detectChanges();
       expect(comp.draft().intersections[0]!.of.map((operand) => operand.kind)).toEqual(['term', 'term', 'reference']);
 
@@ -1622,7 +1627,7 @@ describe('CedarEmbeddableValueConstraintDesignerElementComponent', () => {
       const fixture = createComponent();
       const comp = fixture.componentInstance;
       savedDraft(fixture, {
-        controlledTermSet: { constraints: [], actions: [] },
+        controlledTermSet: { constraints: [] },
         references: [{ id: TUMOURS, version: '1.0.0' }],
         exclude: { terms: [melanoma], references: [], intersections: [] },
       });
@@ -1777,7 +1782,7 @@ describe('CedarEmbeddableValueConstraintDesignerElementComponent', () => {
         valueConstraintToJson({
           ...newValueConstraintDraft('iri'),
           name: 'Neoplasms',
-          controlledTermSet: { constraints: [branch], actions: [] },
+          controlledTermSet: { constraints: [branch] },
         }),
       );
       fixture.detectChanges();
@@ -1788,7 +1793,7 @@ describe('CedarEmbeddableValueConstraintDesignerElementComponent', () => {
 
       // The inline picker reports a cleared depth as NaN, which a JSON copy refuses.
       expect(() =>
-        comp.onControlledTermsSelected({ constraints: [{ ...loaded, searchDepth: Number.NaN }], actions: [] }),
+        comp.onControlledTermsSelected({ constraints: [{ ...loaded, searchDepth: Number.NaN }] }),
       ).not.toThrow();
       fixture.detectChanges();
       expect(comp.isDirty).toBe(true);
@@ -1804,7 +1809,6 @@ describe('CedarEmbeddableValueConstraintDesignerElementComponent', () => {
       // A scope chosen while the depth is still empty is kept, and the edit outlives a change of tab.
       comp.onControlledTermsSelected({
         constraints: [{ ...loaded, searchDepth: Number.NaN, operator: 'descendant-leaf' }],
-        actions: [],
       });
       comp.selectTab('metadata');
       fixture.detectChanges();
@@ -1816,7 +1820,6 @@ describe('CedarEmbeddableValueConstraintDesignerElementComponent', () => {
 
       comp.onControlledTermsSelected({
         constraints: [{ ...loaded, searchDepth: 3, operator: 'descendant-leaf' }],
-        actions: [],
       });
       fixture.detectChanges();
       expect(comp.canSave).toBe(true);
@@ -1828,7 +1831,7 @@ describe('CedarEmbeddableValueConstraintDesignerElementComponent', () => {
       });
 
       // Put back as it was loaded, the draft is clean again.
-      comp.onControlledTermsSelected({ constraints: [loaded], actions: [] });
+      comp.onControlledTermsSelected({ constraints: [loaded] });
       expect(comp.isDirty).toBe(false);
       expect(comp.currentArtifact).toEqual(saved);
     });
@@ -1877,16 +1880,17 @@ describe('CedarEmbeddableValueConstraintDesignerElementComponent', () => {
         'modelVersion: 1.7.0',
         'datatype: iri',
         'values:',
-        '  - type: class',
-        '    sourceSystem: "bioportal"',
-        '    sourceAcronym: "DOID"',
+        '  - type: term',
+        '    vocabulary:',
+        '      system: "bioportal"',
+        '      acronym: "DOID"',
         '    termIri: "http://purl.obolibrary.org/obo/DOID_4"',
-        '    termType: class',
         '    termLabel: "disease"',
         '  - type: branch',
-        '    sourceSystem: "bioportal"',
-        '    sourceAcronym: "DOID"',
-        '    sourceName: "DOID"',
+        '    vocabulary:',
+        '      system: "bioportal"',
+        '      acronym: "DOID"',
+        '      name: "DOID"',
         '    termBaseIri: "http://purl.obolibrary.org/obo/DOID_162"',
         '    termBaseLabel: "cancer"',
         '    termMaxDepth: 0',
@@ -1903,7 +1907,6 @@ describe('CedarEmbeddableValueConstraintDesignerElementComponent', () => {
       const [term, cancer] = comp.draft().controlledTermSet.constraints;
       comp.onControlledTermsSelected({
         constraints: [term!, { ...(cancer as BranchConstraint), operator: 'descendant-of' }],
-        actions: [],
       });
       expect(written()).toEqual(['class', 'branch']);
       comp.loadArtifact(comp.currentArtifact!);
@@ -2376,7 +2379,7 @@ describe('CedarEmbeddableValueConstraintDesignerElementComponent', () => {
           ...newValueConstraintDraft('iri'),
           id: SELF,
           name: 'Melanomas',
-          controlledTermSet: { constraints: [melanoma], actions: [], includeInactive: true },
+          controlledTermSet: { constraints: [melanoma], includeInactive: true },
           exclude: { terms: [retired], references: [], intersections: [] },
           ...overrides,
         }),
@@ -2542,7 +2545,7 @@ describe('CedarEmbeddableValueConstraintDesignerElementComponent', () => {
           ...newValueConstraintDraft('iri'),
           id: SELF,
           name: 'Melanomas',
-          controlledTermSet: { constraints: [melanoma, retired], actions: [] },
+          controlledTermSet: { constraints: [melanoma, retired] },
         }),
         { preserveView: true },
       );
@@ -3085,7 +3088,6 @@ describe('CedarEmbeddableValueConstraintDesignerElementComponent', () => {
               sourceSystem: 'bioportal',
             },
           ],
-          actions: [],
         });
         fixture.detectChanges();
 
@@ -3140,7 +3142,7 @@ describe('CedarEmbeddableValueConstraintDesignerElementComponent', () => {
         expect(source && 'query' in source ? source.query.unsavedChanges : null).toBe(false);
 
         comp.addIntersectionGroup();
-        comp.onTermDialogSelected({ constraints: [], actions: [] });
+        comp.onTermDialogSelected({ constraints: [] });
         expect(comp.draft().intersections).toHaveLength(0);
 
         const t1 = {
@@ -3169,7 +3171,7 @@ describe('CedarEmbeddableValueConstraintDesignerElementComponent', () => {
           ],
         }));
         comp.openTermDialog({ scope: 'include', group: 0 });
-        comp.onTermDialogSelected({ constraints: [t1, t2], actions: [] });
+        comp.onTermDialogSelected({ constraints: [t1, t2] });
         expect(comp.draft().intersections[0]?.of.map((o) => o.kind)).toEqual(['reference', 'term', 'term']);
 
         comp.openReferenceDialog({ scope: 'include', group: null });

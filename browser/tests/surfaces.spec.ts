@@ -200,7 +200,6 @@ const scenarios: Record<string, (page: Page) => Promise<void>> = {
             version: { id: 'sha256:original', declaredVersion: '2026-06' },
           },
         ],
-        actions: [],
       };
     });
     await expect(picker(page).locator('.constraint-table tbody tr:not(.constraint-details)').first()).toBeVisible();
@@ -235,6 +234,8 @@ const scenarios: Record<string, (page: Page) => Promise<void>> = {
     });
     const host = page.locator('cedar-embeddable-value-constraint-designer');
     const name = host.getByLabel('Name', { exact: true });
+    // Before the loaded draft renders, clearing the still-empty input fires no input event.
+    await expect(name).toHaveValue('Specimen code');
     await name.fill('');
     await name.blur();
     await host.locator('.validation-summary').waitFor();

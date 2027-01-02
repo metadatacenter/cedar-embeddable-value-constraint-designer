@@ -49,37 +49,18 @@ export interface PickedOntology extends HitBase {
   readonly termCount?: number | undefined;
 }
 
-export interface PickedValueSet extends HitBase {
-  readonly type: 'valueSet';
-  readonly termBaseIri: string;
-  readonly termBaseLabel?: string;
-  readonly termCount?: number | undefined;
-}
-
-/**
- * What a value set is called: its label, or the IRI that identifies it where it has none.
- *
- * The label is optional in the contract, and the server offers value sets whose label the store does
- * not hold. A row, a selection or a constraint without a name gave an author nothing to go by.
- */
-export function valueSetName(set: { readonly termBaseIri: string; readonly termBaseLabel?: string }): string {
-  return set.termBaseLabel !== undefined && !TextPolicy.isBlank(set.termBaseLabel)
-    ? set.termBaseLabel
-    : set.termBaseIri;
-}
-
 export interface PickedProperty extends HitBase {
   readonly type: 'property';
   readonly termIri: string;
   readonly termLabel: string;
   readonly propertyKind: 'object' | 'datatype' | 'annotation';
 }
-export type PickedConstraint = PickedClass | PickedBranch | PickedOntology | PickedValueSet | PickedProperty;
+export type PickedConstraint = PickedClass | PickedBranch | PickedOntology | PickedProperty;
 
 import { ControlledTermConfig } from './constraint-set';
 
 /**
- * Converts a picked hit of any of the five searchable kinds (class, branch, ontology, valueSet,
+ * Converts a picked hit of any of the four searchable kinds (class, branch, ontology,
  * property) into the `ControlledTermConfig` shape the constraint table and host contract store.
  */
 export function toControlledTermConfig(picked: PickedConstraint): ControlledTermConfig {
@@ -162,18 +143,6 @@ export function toControlledTermConfig(picked: PickedConstraint): ControlledTerm
       return {
         sourceType: 'ontology',
         sourceId: picked.sourceAcronym,
-        ontologyId: picked.sourceAcronym,
-        ontologyName: sourceName,
-        ...(picked.termCount === undefined ? {} : { numTerms: picked.termCount }),
-        ...recorded,
-      };
-    case 'valueSet':
-      return {
-        sourceType: 'value-set',
-        sourceId: picked.termBaseIri,
-        // A name, always, for the same reason as the source's: the model library refuses a
-        // value-set constraint with no name, so the designer could not add it.
-        sourceName: valueSetName(picked),
         ontologyId: picked.sourceAcronym,
         ontologyName: sourceName,
         ...(picked.termCount === undefined ? {} : { numTerms: picked.termCount }),

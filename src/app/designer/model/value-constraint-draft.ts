@@ -4,7 +4,7 @@ import {
   Annotations,
   BioportalTermType,
   CedarValueConstraintId,
-  CedarWriters,
+  SchemaJsonWriters,
   ControlledTermBranchBuilder,
   ControlledTermClassBuilder,
   ControlledTermOntologyBuilder,
@@ -19,6 +19,7 @@ import {
   ModelDrafts,
   NumberType,
   NumericPolicy,
+  sameIri,
   SchemaVersion,
   TemporalDefaultPolicy,
   TemporalGranularityUnit,
@@ -32,6 +33,7 @@ import {
   ValueConstraintFamily,
   ValueConstraintReference,
   ValueConstraintRules,
+  YamlSourcePolicy,
   YamlValueConstraintReader,
 } from 'cedar-model-typescript-library';
 import en from '../../../assets/i18n/en.json';
@@ -521,7 +523,7 @@ export function newValueConstraintDraft(family: ValueConstraintFamilyId = 'iri')
     finestGranularity: null,
     durationMin: null,
     durationMax: null,
-    controlledTermSet: { constraints: [], actions: [] },
+    controlledTermSet: { constraints: [] },
     references: [],
     intersections: [],
     exclude: emptyExclude(),
@@ -594,7 +596,7 @@ export function referenceError(reference: { id: string; version: string }, selfI
   } catch {
     return 'valueConstraint.composition.errors.invalidId';
   }
-  if (selfId !== null && id === selfId) return 'valueConstraint.composition.errors.selfReference';
+  if (selfId !== null && sameIri(id, selfId)) return 'valueConstraint.composition.errors.selfReference';
   if (version === 'latest') return 'valueConstraint.composition.errors.invalidVersion';
   try {
     ValueConstraintReference.of(id, version);
@@ -930,15 +932,89 @@ function draftToCodedEntries({
   );
 }
 
-function parseValueConstraintModel(source: object | string): ValueConstraint {
-  if (typeof source === 'string') {
-    const trimmed = source.trimStart();
-    if (trimmed.startsWith('{')) {
-      return JsonValueConstraintReader.getStrict().readFromString(source).valueConstraint;
-    }
-    return YamlValueConstraintReader.getStrict().readFromString(source).valueConstraint;
+const isJsonObject = (value: unknown): value is Record<string, unknown> =>
+  value !== null && typeof value === 'object' && !Array.isArray(value);
+
+/**
+ * The JSON Pointer of every reference in a document's coded rules that names the document itself, in
+ * whichever spelling the model's readers hold equal to its own.
+ */
+function selfReferencePaths(rules: unknown, selfId: unknown, base: string): string[] {
+  if (!isJsonObject(rules) || typeof selfId !== 'string') return [];
+  const isSelf = (entry: unknown): boolean =>
+    isJsonObject(entry) &&
+    entry['type'] === 'reference' &&
+    typeof entry['id'] === 'string' &&
+    sameIri(entry['id'], selfId);
+  const paths: string[] = [];
+  for (const list of ['values', 'exclude']) {
+    const entries = rules[list];
+    if (!Array.isArray(entries)) continue;
+    entries.forEach((entry: unknown, index) => {
+      if (isSelf(entry)) paths.push(`${base}/${list}/${index}`);
+      if (!isJsonObject(entry) || !Array.isArray(entry['of'])) return;
+      entry['of'].forEach((operand: unknown, position) => {
+        if (isSelf(operand)) paths.push(`${base}/${list}/${index}/of/${position}`);
+      });
+    });
   }
-  return JsonValueConstraintReader.getStrict().readFromObject(source as JsonNode).valueConstraint;
+  return paths;
+}
+
+/** A value constraint as the model reads it, with the identifier it states and its references to itself. */
+interface ReadValueConstraint {
+  vc: ValueConstraint;
+  id: string | null;
+  selfReferences: string[];
+}
+
+/**
+ * Read a document with `read`. The model's readers refuse a value constraint that refers to itself,
+ * which would leave its author nothing to correct. Such a document is read without its identifier, and
+ * the references are returned for the designer to report. The document's own identifier is checked here
+ * instead, as the reader checks it.
+ */
+function readReportingSelfReferences(
+  source: JsonNode,
+  idKey: '@id' | 'id',
+  selfReferences: string[],
+  read: (node: JsonNode) => ValueConstraint,
+): ReadValueConstraint {
+  if (selfReferences.length === 0) {
+    const vc = read(source);
+    return { vc, id: vc.at_id.getValue(), selfReferences };
+  }
+  const { [idKey]: id, ...unidentified } = source;
+  CedarValueConstraintId.forValue(id as string, idKey);
+  return { vc: read(unidentified), id: id as string, selfReferences };
+}
+
+function readJsonModel(source: JsonNode): ReadValueConstraint {
+  const paths = isJsonObject(source)
+    ? selfReferencePaths(source['_valueConstraints'], source['@id'], '/_valueConstraints')
+    : [];
+  return readReportingSelfReferences(
+    source,
+    '@id',
+    paths,
+    (node) => JsonValueConstraintReader.getStrict().readFromObject(node).valueConstraint,
+  );
+}
+
+function readYamlModel(source: string): ReadValueConstraint {
+  const document = YamlSourcePolicy.parse(source) as JsonNode;
+  const paths = isJsonObject(document) ? selfReferencePaths(document, document['id'], '') : [];
+  return readReportingSelfReferences(
+    document,
+    'id',
+    paths,
+    (node) => YamlValueConstraintReader.getStrict().readFromObject(node).valueConstraint,
+  );
+}
+
+function parseValueConstraintModel(source: object | string): ReadValueConstraint {
+  if (typeof source !== 'string') return readJsonModel(source as JsonNode);
+  return source.trimStart().startsWith('{') ? readJsonModel(JsonSourcePolicy.parse(source)) : readYamlModel(source);
 }
 
 function annotationsOf(vc: ValueConstraint): ValueConstraintAnnotation[] {
@@ -957,7 +1033,7 @@ function annotationsOf(vc: ValueConstraint): ValueConstraintAnnotation[] {
 }
 
 export function readValueConstraint(source: object | string): ValueConstraintDraft {
-  const vc = parseValueConstraintModel(source);
+  const { vc, id } = parseValueConstraintModel(source);
   const rules = vc.rules;
   const dt = rules.datatype;
   const family = dt.family;
@@ -969,7 +1045,7 @@ export function readValueConstraint(source: object | string): ValueConstraintDra
   const granularity = (rules.granularity as TemporalGranularity | null) ?? defaultGranularityForTemporal(datatype);
 
   return {
-    id: vc.at_id.getValue(),
+    id,
     name: vc.schema_name ?? '',
     description: vc.schema_description ?? '',
     version: vc.pav_version.getValue(),
@@ -1009,7 +1085,7 @@ function codedDraftOf(
 ): Pick<ValueConstraintDraft, 'controlledTermSet' | 'references' | 'intersections' | 'exclude' | 'valueOrder'> {
   if (!rules.datatype.isIri()) {
     return {
-      controlledTermSet: { constraints: [], actions: [] },
+      controlledTermSet: { constraints: [] },
       references: [],
       intersections: [],
       exclude: emptyExclude(),
@@ -1020,7 +1096,6 @@ function codedDraftOf(
   return {
     controlledTermSet: {
       constraints: values.terms,
-      actions: [],
       ...(rules.includeInactive ? { includeInactive: true } : {}),
     },
     valueOrder: values.order ?? [],
@@ -1116,7 +1191,7 @@ export function buildValueConstraint(draft: ValueConstraintDraft): ValueConstrai
 export function valueConstraintToJson(draft: ValueConstraintDraft): CevcdJsonObject {
   const model = buildValueConstraint(draft);
   return JsonSourcePolicy.clone(
-    CedarWriters.json().getStrict().getValueConstraintWriter().getAsJsonNode(model),
+    SchemaJsonWriters.getStrict().getValueConstraintWriter().getAsJsonNode(model),
   ) as CevcdJsonObject;
 }
 
@@ -1136,31 +1211,6 @@ export function codedRulesArtifact(draft: ValueConstraintDraft): CevcdJsonObject
     valueOrder: draft.valueOrder,
   });
 }
-
-export function valueConstraintToYaml(draft: ValueConstraintDraft): string {
-  const model = buildValueConstraint(draft);
-  return CedarWriters.yaml().getStrict().getValueConstraintWriter().getAsYamlString(model, false);
-}
-
-function selfReferencePaths(entries: ReadonlyArray<ValueConstraintCodedEntry>, selfId: string, base: string): string[] {
-  const paths: string[] = [];
-  entries.forEach((entry, index) => {
-    const pointer = `${base}/${index}`;
-    if (entry instanceof ValueConstraintCodedReference) {
-      if (entry.id === selfId) paths.push(pointer);
-    } else if (entry instanceof ValueConstraintCodedIntersection) {
-      entry.of.forEach((operand, opIndex) => {
-        if (operand instanceof ValueConstraintCodedReference && operand.id === selfId) {
-          paths.push(`${pointer}/of/${opIndex}`);
-        }
-      });
-    }
-  });
-  return paths;
-}
-
-const isJsonObject = (value: unknown): value is Record<string, unknown> =>
-  value !== null && typeof value === 'object' && !Array.isArray(value);
 
 /** The JSON Pointer of one annotation in an artifact. */
 const annotationPointer = (name: string): string => `/_annotations/${name.replace(/~/g, '~0').replace(/\//g, '~1')}`;
@@ -1205,7 +1255,7 @@ export function validateValueConstraintArtifact(artifact: CevcdJsonObject): Cevc
   if (malformed.length)
     return { findings: malformed, structurallyValid: false, canSave: false, valid: false, isValid: false };
   try {
-    const vc = JsonValueConstraintReader.getStrict().readFromObject(artifact as JsonNode).valueConstraint;
+    const { vc, selfReferences } = readJsonModel(artifact as JsonNode);
     ValueConstraintRules.assertValid(vc.rules);
     const findings: CevcdArtifactVerdict['findings'] = [];
     if (!vc.schema_name || TextPolicy.isBlank(vc.schema_name)) {
@@ -1216,19 +1266,13 @@ export function validateValueConstraintArtifact(artifact: CevcdJsonObject): Cevc
         message: en.valueConstraint.errors.nameRequired,
       });
     }
-    const selfId = vc.at_id.getValue();
-    if (selfId !== null && vc.rules.datatype.isIri()) {
-      for (const path of [
-        ...selfReferencePaths(vc.rules.values, selfId, '/_valueConstraints/values'),
-        ...selfReferencePaths(vc.rules.exclude, selfId, '/_valueConstraints/exclude'),
-      ]) {
-        findings.push({
-          code: 'selfReference',
-          category: 'constraint',
-          path,
-          message: en.valueConstraint.composition.errors.selfReference,
-        });
-      }
+    for (const path of selfReferences) {
+      findings.push({
+        code: 'selfReference',
+        category: 'constraint',
+        path,
+        message: en.valueConstraint.composition.errors.selfReference,
+      });
     }
     const annotations = annotationsOf(vc);
     for (const problem of annotationProblems(annotations)) {

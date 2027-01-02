@@ -176,7 +176,7 @@ describe('CedarEmbeddableTermPicker', () => {
     await fixture.whenStable();
     expect(picker['picked']()).toBe(term);
 
-    for (const tab of ['branch', 'ontology', 'valueSet', 'property'] as const) {
+    for (const tab of ['branch', 'ontology', 'property'] as const) {
       picker['showTab'](tab);
       await fixture.whenStable();
       expect(picker['picked']()).toBeNull();
@@ -237,13 +237,13 @@ describe('CedarEmbeddableTermPicker', () => {
     expect(selected).toHaveBeenCalledOnce();
   });
 
-  it('names the five kinds a query answers', async () => {
+  it('names the four kinds a query answers', async () => {
     const fixture = createPicker();
     await fixture.whenStable();
     const tabs = [...shadow(fixture).querySelectorAll('.tab')].map(
       (tab) => (tab.textContent ?? '').trim().split(/\s+/)[0],
     );
-    expect(tabs).toEqual(TAB_ORDER.map((kind) => (kind === 'valueSet' ? 'Value' : tabsLabel(kind))));
+    expect(tabs).toEqual(TAB_ORDER.map((kind) => tabsLabel(kind)));
   });
 
   it('collapses identical labels into one row, counting the ontologies that offer it', async () => {
@@ -339,75 +339,6 @@ describe('CedarEmbeddableTermPicker', () => {
     // One release is nothing to open, so that row shows its version and no way in.
     expect(shadow(fixture).querySelectorAll('button.of').length).toBe(1);
     expect(shadow(fixture).querySelectorAll('.version').length).toBe(2);
-  });
-
-  it("states a value set's line and the selection's source in full, as titles", async () => {
-    client.response = {
-      ...client.response,
-      sources: [{ ...at(client.response.sources, 0), authorityLabel: 'BioPortal' }, at(client.response.sources, 1)],
-      results: {
-        valueSet: {
-          totalCount: 3,
-          countCapped: false,
-          page: 1,
-          pageSize: 25,
-          collection: [
-            {
-              type: 'valueSet',
-              sourceSystem: 'bioportal',
-              sourceAcronym: 'NCIT',
-              termBaseIri: 'http://ncit/C-melanoma-stage',
-              termBaseLabel: 'Melanoma Clinical Stage Value Set',
-              termCount: 12,
-              matchedTerms: [
-                { termIri: 'http://ncit/C-stage-1', termLabel: 'Stage I Cutaneous Melanoma' },
-                { termIri: 'http://ncit/C-stage-2' },
-              ],
-            },
-            // No name, no authority and no matched term: the IRI stands for the name, and the line is
-            // what is left. A blank name is no name.
-            { type: 'valueSet', sourceSystem: 'bioportal', sourceAcronym: 'DOID', termBaseIri: 'http://doid/vs' },
-            {
-              type: 'valueSet',
-              sourceSystem: 'bioportal',
-              sourceAcronym: 'DOID',
-              termBaseIri: 'http://doid/vs-blank',
-              termBaseLabel: '  ',
-            },
-          ],
-        },
-      },
-    };
-    const fixture = createPicker();
-    fixture.componentRef.setInput('selectionMode', 'constraint');
-    fixture.componentRef.setInput('query', 'melanoma');
-    await fixture.whenStable();
-    await settle();
-    await fixture.whenStable();
-
-    const tabs = [...shadow(fixture).querySelectorAll<HTMLButtonElement>('.tab')];
-    at(tabs, TAB_ORDER.indexOf('valueSet')).click();
-    await fixture.whenStable();
-
-    // The name and the source, whose copy it is, then the terms that matched, an IRI where a term has no label.
-    const lines = [...shadow(fixture).querySelectorAll<HTMLElement>('.row.pick > .grow.ellipsis')];
-    expect(lines.map((line) => line.title)).toEqual([
-      'Melanoma Clinical Stage Value Set NCIT · BioPortal · Stage I Cutaneous Melanoma, http://ncit/C-stage-2',
-      'http://doid/vs DOID',
-      'http://doid/vs-blank DOID',
-    ]);
-    // The name keeps its own title inside the line.
-    const names = lines.map((line) => line.querySelector<HTMLElement>('.title'));
-    expect(names.map((name) => name?.title)).toEqual([
-      'Melanoma Clinical Stage Value Set',
-      'http://doid/vs',
-      'http://doid/vs-blank',
-    ]);
-    expect(names.map((name) => name?.textContent?.trim())).toEqual([
-      'Melanoma Clinical Stage Value Set',
-      'http://doid/vs',
-      'http://doid/vs-blank',
-    ]);
   });
 
   it('lists the results, each with its name as the button that opens it', async () => {
@@ -983,7 +914,6 @@ describe('CedarEmbeddableTermPicker', () => {
       constraints: [
         { sourceType: 'ontology-branch', sourceId: 'NCIT', branchRootId: 'urn:root', branchRootName: 'Root' },
       ],
-      actions: [],
     });
     await fixture.whenStable();
     let cancelled = 0;
@@ -1009,7 +939,6 @@ describe('CedarEmbeddableTermPicker', () => {
       constraints: [
         { sourceType: 'ontology-branch', sourceId: 'NCIT', branchRootId: 'urn:root', branchRootName: 'Root' },
       ],
-      actions: [],
     };
     const hostClosed = vi.fn();
     /** Closes on an Escape nothing has used, as the designer's dialogs do. */
@@ -1082,7 +1011,7 @@ describe('CedarEmbeddableTermPicker', () => {
     it('leaves once the host replaces the set the edits were made to', async () => {
       const { fixture, picker, cancelled, press } = await openTable();
       picker['choose'](ONTOLOGY);
-      fixture.componentRef.setInput('constraintSet', { constraints: [], actions: [] });
+      fixture.componentRef.setInput('constraintSet', { constraints: [] });
       await fixture.whenStable();
       press('input[type=search]');
       expect(cancelled).toHaveBeenCalledOnce();
@@ -1140,7 +1069,6 @@ describe('CedarEmbeddableTermPicker', () => {
     fixture.componentRef.setInput('selectionMode', 'constraints');
     fixture.componentRef.setInput('constraintSet', {
       constraints: [branch, { ...branch, branchRootId: 'urn:other', searchDepth: -1 }],
-      actions: [],
     });
     await fixture.whenStable();
     shadow(fixture)
@@ -1163,13 +1091,11 @@ describe('CedarEmbeddableTermPicker', () => {
     fixture.componentRef.setInput('selectionMode', 'constraints');
     fixture.componentRef.setInput('constraintSet', {
       constraints: [],
-      actions: [{ action: 'delete', termUri: 'urn:old', sourceUri: 'urn:root', source: 'NCIT', type: 'OntologyClass' }],
     });
     await fixture.whenStable();
     const picker = fixture.componentInstance as unknown as {
       choose(hit: unknown): void;
       removeConstraint(i: number): void;
-      removeAction(i: number): void;
       announcement(): readonly { text: string }[];
     };
     const said = () =>
@@ -1187,8 +1113,6 @@ describe('CedarEmbeddableTermPicker', () => {
     expect(said()).toBe('Added Melanoma.');
     picker.removeConstraint(0);
     expect(said()).toBe('Removed Melanoma.');
-    picker.removeAction(0);
-    expect(said()).toBe('Removed action 1.');
   });
 
   it('sets each term name the server wrote in its own direction', async () => {
@@ -1231,7 +1155,6 @@ describe('CedarEmbeddableTermPicker', () => {
     fixture.componentRef.setInput('selectionMode', 'constraints');
     fixture.componentRef.setInput('constraintSet', {
       constraints: [branch, { ...branch, branchRootId: 'urn:other', branchRootName: 'Other' }],
-      actions: [],
     });
     await fixture.whenStable();
     const details = () => [...shadow(fixture).querySelectorAll<HTMLButtonElement>('.constraint-toggle')];
@@ -1261,7 +1184,6 @@ describe('CedarEmbeddableTermPicker', () => {
         { ...branch, searchDepth: 1 },
         { ...branch, searchDepth: 3 },
       ],
-      actions: [],
     });
     await fixture.whenStable();
     const details = () => [...shadow(fixture).querySelectorAll<HTMLButtonElement>('.constraint-toggle')];
@@ -1297,10 +1219,10 @@ describe('CedarEmbeddableTermPicker', () => {
     const object = { ...property, propertyKind: 'object' };
     const annotation = { ...property, propertyKind: 'annotation' };
     fixture.componentRef.setInput('selectionMode', 'constraints');
-    fixture.componentRef.setInput('constraintSet', { constraints: [object, annotation], actions: [] });
+    fixture.componentRef.setInput('constraintSet', { constraints: [object, annotation] });
     await fixture.whenStable();
     // Angular checks the keys when it matches a list against the rows it shows, so the set changes.
-    fixture.componentRef.setInput('constraintSet', { constraints: [annotation, object], actions: [] });
+    fixture.componentRef.setInput('constraintSet', { constraints: [annotation, object] });
     await fixture.whenStable();
     expect(shadow(fixture).querySelectorAll('cetp-constraint-table .constraint-toggle')).toHaveLength(2);
     expect(warnings.mock.calls.flat().join(' ')).not.toContain('NG0955');
@@ -1311,7 +1233,6 @@ describe('CedarEmbeddableTermPicker', () => {
     fixture.componentRef.setInput('selectionMode', 'constraints');
     fixture.componentRef.setInput('constraintSet', {
       constraints: [{ sourceType: 'ontology', ontologyId: 'NCIT', version: 'latest' }],
-      actions: [],
     });
     await fixture.whenStable();
     const cell = shadow(fixture).querySelector('cetp-constraint-table td:nth-child(2) small');
@@ -1336,15 +1257,8 @@ describe('CedarEmbeddableTermPicker', () => {
     expect(panel()?.hasAttribute('aria-labelledby')).toBe(false);
   });
 
-  it('assembles and applies a set while targeted changes preserve unrelated entries and actions', async () => {
+  it('assembles and applies a set while targeted changes preserve unrelated entries', async () => {
     const fixture = createPicker();
-    const action = {
-      action: 'delete',
-      termUri: 'urn:old',
-      sourceUri: 'urn:branch',
-      source: 'DOID',
-      type: 'OntologyClass' as const,
-    };
     const seed = {
       constraints: [
         {
@@ -1355,7 +1269,6 @@ describe('CedarEmbeddableTermPicker', () => {
           version: { id: 'old' },
         },
       ],
-      actions: [action],
     };
     fixture.componentRef.setInput('selectionMode', 'constraints');
     fixture.componentRef.setInput('constraintSet', seed);
@@ -1382,7 +1295,6 @@ describe('CedarEmbeddableTermPicker', () => {
     expect(picker.draft().constraints[0]).toEqual(seed.constraints[0]);
     picker.removeConstraint(2);
     expect(picker.draft().constraints).toHaveLength(2);
-    expect(picker.draft().actions).toEqual([action]);
     expect(seed.constraints).toHaveLength(1);
     expect(single).not.toHaveBeenCalled();
     expect(emitted).not.toHaveBeenCalled();
@@ -1393,7 +1305,6 @@ describe('CedarEmbeddableTermPicker', () => {
   it('takes a constraint set a framework wrapped in a reactive Proxy, and applies a plain one', async () => {
     const seed = {
       constraints: [{ sourceType: 'ontology' as const, ontologyId: 'DOID', ontologyName: 'Disease' }],
-      actions: [],
     };
     // As Vue's reactive() and Svelte's $state wrap a host's data: every object read through one.
     const reactive = <T extends object>(target: T): T =>
@@ -1423,7 +1334,7 @@ describe('CedarEmbeddableTermPicker', () => {
     };
     const fixture = createPicker();
     fixture.componentRef.setInput('selectionMode', 'constraints');
-    fixture.componentRef.setInput('constraintSet', { constraints: [stored], actions: [] });
+    fixture.componentRef.setInput('constraintSet', { constraints: [stored] });
     await fixture.whenStable();
     const emitted = vi.fn();
     fixture.componentInstance.constraintsSelected.subscribe(emitted);
@@ -1441,14 +1352,13 @@ describe('CedarEmbeddableTermPicker', () => {
           sourceSystem: 'bioportal',
         },
       ],
-      actions: [],
     });
   });
 
   it('keeps a browsed term’s own links without inheriting the parent’s links', async () => {
     const fixture = createPicker();
     fixture.componentRef.setInput('selectionMode', 'constraints');
-    fixture.componentRef.setInput('constraintSet', { constraints: [], actions: [] });
+    fixture.componentRef.setInput('constraintSet', { constraints: [] });
     await fixture.whenStable();
     const links = { landingPage: 'https://example.org/child', icon: 'https://example.org/child.svg' };
     const tree = {
@@ -1474,49 +1384,6 @@ describe('CedarEmbeddableTermPicker', () => {
     expect(picker.draft().constraints[0]).toMatchObject({ sourceId: 'urn:child', links });
     expect(at(picker.draft().constraints, 1).sourceId).toBe('urn:other');
     expect(at(picker.draft().constraints, 1).links).toBeUndefined();
-  });
-
-  it('authors exclusions and term positions separately from constraint order', async () => {
-    const fixture = createPicker();
-    const seed = {
-      constraints: [
-        {
-          sourceType: 'ontology-branch' as const,
-          sourceId: 'NCIT',
-          branchRootId: 'urn:root',
-          branchRootName: 'Root',
-          searchDepth: 0,
-        },
-      ],
-      actions: [
-        {
-          action: 'delete' as const,
-          termUri: 'urn:term',
-          sourceUri: 'urn:root',
-          source: 'NCIT',
-          type: 'OntologyClass' as const,
-        },
-        {
-          action: 'delete' as const,
-          termUri: 'urn:another',
-          sourceUri: 'urn:root',
-          source: 'NCIT',
-          type: 'OntologyClass' as const,
-        },
-      ],
-    };
-    fixture.componentRef.setInput('selectionMode', 'constraints');
-    fixture.componentRef.setInput('constraintSet', seed);
-    await fixture.whenStable();
-    const picker = fixture.componentInstance as unknown as {
-      removeAction(i: number): void;
-      draft(): { constraints: unknown[]; actions: unknown[] };
-    };
-    picker.removeAction(0);
-    expect(picker.draft().actions).toEqual([
-      { action: 'delete', termUri: 'urn:another', sourceUri: 'urn:root', source: 'NCIT', type: 'OntologyClass' },
-    ]);
-    expect(picker.draft().constraints).toEqual(seed.constraints);
   });
 
   it('searches distinct version pins of the same vocabulary without conflating them', async () => {
@@ -1635,7 +1502,6 @@ describe('CedarEmbeddableTermPicker', () => {
     const fixture = createPicker();
     fixture.componentRef.setInput('constraintSet', {
       constraints: [{ sourceType: 'ontology', ontologyId: 'DOID', links: { icon: 'bioportal' } }],
-      actions: [],
     });
     await fixture.whenStable();
     const picker = fixture.componentInstance;
@@ -1721,10 +1587,9 @@ describe('CedarEmbeddableTermPicker', () => {
     picker.constraintsChanged.subscribe(changed);
     fixture.componentRef.setInput('constraintSet', {
       constraints: [{ sourceType: 'ontology', ontologyId: 'DOID' }],
-      actions: [],
     });
     await fixture.whenStable();
-    fixture.componentRef.setInput('constraintSet', { constraints: [], actions: [] });
+    fixture.componentRef.setInput('constraintSet', { constraints: [] });
     await fixture.whenStable();
     expect(changed).not.toHaveBeenCalled();
     picker['choose']({ type: 'ontology', sourceAcronym: 'OBI', sourceSystem: 'bioportal' });
@@ -1756,7 +1621,6 @@ describe('CedarEmbeddableTermPicker', () => {
     const fixture = createPicker();
     fixture.componentRef.setInput('constraintSet', {
       constraints: [{ sourceType: 'ontology', ontologyId: 'DOID' }],
-      actions: [],
     });
     fixture.componentRef.setInput('maximumTerms', 0);
     await fixture.whenStable();
@@ -1997,7 +1861,6 @@ describe('CedarEmbeddableTermPicker', () => {
           sourceSystem: 'bioportal',
         },
       ],
-      actions: [],
     });
     fixture.detectChanges();
 
@@ -2034,7 +1897,6 @@ describe('CedarEmbeddableTermPicker', () => {
           exclusions: ['https://example.org/excluded/1'],
         },
       ],
-      actions: [],
     });
     fixture.detectChanges();
 
@@ -2067,7 +1929,6 @@ describe('CedarEmbeddableTermPicker', () => {
           sourceSystem: 'bioportal',
         },
       ],
-      actions: [],
     });
     fixture.detectChanges();
 
@@ -2121,7 +1982,6 @@ describe('CedarEmbeddableTermPicker', () => {
             exclusions: ['https://example.org/term/first'],
           },
         ],
-        actions: [],
       });
       fixture.detectChanges();
       const root = fixture.nativeElement.shadowRoot as ShadowRoot;
@@ -2321,7 +2181,6 @@ describe('CedarEmbeddableTermPicker', () => {
     fixture.componentRef.setInput('selectionMode', 'constraints');
     fixture.componentRef.setInput('constraintSet', {
       constraints: [pinnedOld, pinnedNew, otherOntology],
-      actions: [],
     });
     client.response = {
       query: 'melanoma',
@@ -2365,7 +2224,7 @@ describe('CedarEmbeddableTermPicker', () => {
     expect(warning?.textContent).not.toContain('Melanoma (MONDO)');
 
     // Duplicate object reference [pinnedOld, pinnedOld] renders without NG0955 duplicate track errors.
-    fixture.componentRef.setInput('constraintSet', { constraints: [pinnedOld, pinnedOld], actions: [] });
+    fixture.componentRef.setInput('constraintSet', { constraints: [pinnedOld, pinnedOld] });
     expect(() => fixture.detectChanges()).not.toThrow();
     const rows = (fixture.nativeElement.shadowRoot as ShadowRoot).querySelectorAll(
       'cetp-constraint-table tbody button.constraint-toggle',

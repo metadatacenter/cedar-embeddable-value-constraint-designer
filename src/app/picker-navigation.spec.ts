@@ -11,7 +11,6 @@ import type {
   PropertyHit,
   SearchResponse,
   TreeRow,
-  ValueSetHit,
 } from './search/search-types';
 import { at } from '../testing/at';
 
@@ -136,15 +135,6 @@ describe('picker selection and browsing', () => {
       expect(picker['keyOf']({ ...melanoma, sourceSystem: 'agroportal' })).not.toBe(picker['keyOf'](melanoma));
       expect(
         picker['keyOf']({
-          type: 'valueSet',
-          sourceSystem: 'bioportal',
-          sourceAcronym: 'CEDARVS',
-          termBaseIri: 'urn:sex',
-          termBaseLabel: 'Sex',
-        }),
-      ).toBe(JSON.stringify(['valueSet', JSON.stringify(['bioportal', 'CEDARVS']), 'urn:sex']));
-      expect(
-        picker['keyOf']({
           type: 'property',
           sourceSystem: 'bioportal',
           sourceAcronym: 'RO',
@@ -164,17 +154,6 @@ describe('picker selection and browsing', () => {
       expect(picker['termIriOf'](disease)).toBe(`${DOID}4`);
       expect(picker['termIriOf'](ontology)).toBe('DOID');
       expect(picker['termIriOf'](part)).toBe('urn:part');
-    });
-
-    it('splits an IRI where its local name begins', () => {
-      const { picker } = setup();
-      expect(picker['localNameOf'](`${DOID}1909`)).toBe('DOID_1909');
-      expect(picker['namespaceOf'](`${DOID}1909`)).toBe('http://purl.obolibrary.org/obo/');
-      expect(picker['localNameOf']('http://www.w3.org/2002/07/owl#Thing')).toBe('Thing');
-      expect(picker['namespaceOf']('http://www.w3.org/2002/07/owl#Thing')).toBe('http://www.w3.org/2002/07/owl#');
-      expect(picker['localNameOf']('urn:x')).toBe('urn:x');
-      expect(picker['localNameOf']('#Thing')).toBe('Thing');
-      expect(picker['namespaceOf']('urn:x')).toBe('');
     });
   });
 
@@ -696,7 +675,7 @@ describe('picker selection and browsing', () => {
       const { picker } = setup();
       picker['toggleCandidate'](bp('NCIT'));
       picker['toggleCandidate'](bp('DOID'));
-      expect(picker['isDrafted'](bp('NCIT'))).toBe(true);
+      expect(picker['narrowingDraft']()).toEqual([bp('NCIT'), bp('DOID')]);
       expect(picker['narrowedTo']()).toEqual([]);
       picker['applyNarrowing']();
       expect(picker['narrowedTo']()).toEqual([bp('NCIT'), bp('DOID')]);
@@ -745,8 +724,7 @@ describe('picker selection and browsing', () => {
     it('drafts a source of one system without drafting its namesake in another', () => {
       const { picker } = setup();
       picker['toggleCandidate']({ sourceSystem: 'AgroPortal', sourceAcronym: 'DOID' });
-      expect(picker['isDrafted']({ sourceAcronym: 'DOID' })).toBe(false);
-      expect(picker['isDrafted']({ sourceSystem: 'agroportal', sourceAcronym: 'DOID' })).toBe(true);
+      expect(picker['narrowingDraft']()).toEqual([{ sourceSystem: 'agroportal', sourceAcronym: 'DOID' }]);
       picker['toggleCandidate'](bp('DOID'));
       picker['applyNarrowing']();
       expect(picker['narrowedTo']()).toEqual([{ sourceSystem: 'agroportal', sourceAcronym: 'DOID' }, bp('DOID')]);
@@ -766,7 +744,7 @@ describe('picker selection and browsing', () => {
       picker['draft']().constraints.map((c) => (c.sourceType === 'ontology-branch' ? c.branchRootId : c.ontologyId));
 
     it('changes the depth of the branch at a row and of nothing else', () => {
-      const { picker } = setup({ constraintSet: { constraints, actions: [] } });
+      const { picker } = setup({ constraintSet: { constraints } });
       picker['updateBranchDepth'](2, 4);
       picker['updateBranchDepth'](1, 4);
       expect(picker['draft']().constraints[1]).not.toHaveProperty('searchDepth');
@@ -776,37 +754,19 @@ describe('picker selection and browsing', () => {
     });
 
     it('removes a row and clears any prior selection problem', () => {
-      const { picker } = setup({ constraintSet: { constraints, actions: [] } });
+      const { picker } = setup({ constraintSet: { constraints } });
       picker['selectionProblem'].set('full');
       picker['removeConstraint'](0);
       expect(picker['selectionProblem']()).toBeNull();
       expect(roots(picker)).toEqual(['DOID', 'urn:b', 'urn:c']);
     });
 
-    it('keeps a stored move as it was saved, and removes one by its row', () => {
-      const action = {
-        action: 'move',
-        termUri: 'urn:t',
-        sourceUri: 'urn:a',
-        source: 'DOID',
-        type: 'OntologyClass',
-        to: 1,
-      } as const;
-      const stored = [action, { ...action, termUri: 'urn:u' }];
-      const { picker } = setup({ constraintSet: { constraints, actions: stored } });
-      expect(picker['draftError']()).toBeNull();
-      expect(picker['draft']().actions).toEqual(stored);
-      expect(picker).not.toHaveProperty('updateAction');
-      picker['removeAction'](0);
-      expect(picker['draft']().actions).toEqual([{ ...action, termUri: 'urn:u' }]);
-    });
-
     it('applies a copy of the draft, and only a valid one', () => {
-      const { fixture, picker } = setup({ constraintSet: { constraints, actions: [] } });
+      const { fixture, picker } = setup({ constraintSet: { constraints } });
       const emitted = vi.fn();
       picker.constraintsSelected.subscribe(emitted);
       picker['applyConstraints']();
-      expect(emitted).toHaveBeenCalledWith({ constraints, actions: [] });
+      expect(emitted).toHaveBeenCalledWith({ constraints });
       expect(at(emitted.mock.calls, 0)[0]).not.toBe(picker['draft']());
       fixture.componentRef.setInput('maximumTerms', 0);
       fixture.detectChanges();
@@ -831,7 +791,7 @@ describe('picker selection and browsing', () => {
     });
 
     it('refuses to add past the maximum', async () => {
-      const { picker } = setup({ constraintSet: { constraints: [constraints[1]], actions: [] }, maximumTerms: 1 });
+      const { picker } = setup({ constraintSet: { constraints: [constraints[1]] }, maximumTerms: 1 });
       await picker['run']('melanoma');
       picker['choose'](melanoma);
       expect(picker['draft']().constraints).toHaveLength(1);
@@ -839,7 +799,7 @@ describe('picker selection and browsing', () => {
     });
 
     it('has no legacy action-authoring or row-reordering mode', () => {
-      const { picker } = setup({ constraintSet: { constraints, actions: [] } });
+      const { picker } = setup({ constraintSet: { constraints } });
       expect(picker).not.toHaveProperty('actionPosition');
       expect(picker).not.toHaveProperty('actionMode');
       expect(picker).not.toHaveProperty('moveConstraint');
@@ -907,7 +867,6 @@ describe('picker selection and browsing', () => {
     it('blocks both the visible pick and tree choices when a field changes terms within one ontology', async () => {
       const scope = (sourceId: string) => ({
         constraints: [{ sourceType: 'ontology-term', sourceId, sourceName: 'Melanoma', ontologyId: 'DOID' }],
-        actions: [],
       });
       client.searchWithin.mockResolvedValue(answer);
       const { fixture, picker } = setup({ selectionMode: 'term', fieldConstraints: scope(melanoma.termIri) });
@@ -959,14 +918,6 @@ describe('picker selection and browsing', () => {
   });
 
   describe('more of what a step leaves behind', () => {
-    const values: ValueSetHit = {
-      type: 'valueSet',
-      sourceSystem: 'bioportal',
-      sourceAcronym: 'CEDARVS',
-      termBaseIri: 'urn:sex',
-      termBaseLabel: 'Sex',
-    };
-
     it('reads a typed number, and nothing typed as no number', () => {
       const { picker } = setup();
       const typed = (value: string) => picker['numberOf']({ target: { value } } as unknown as Event);
@@ -1011,19 +962,6 @@ describe('picker selection and browsing', () => {
       client.hierarchy.mockResolvedValueOnce({ kind: 'absent', reason: 'not held' });
       await picker['readHierarchy'](melanoma);
       expect(picker['hierarchyRefusal'](melanoma)).toEqual({ answered: true, reason: 'not held' });
-    });
-
-    it('holds a pinned value set whose release check could not be read as unchecked', async () => {
-      const { picker } = setup();
-      picker['setPins'](new Map([['CEDARVS', { id: 'old' }]]));
-      client.hierarchy.mockRejectedValueOnce(new Error('offline'));
-      await picker['readValueSet'](values);
-      expect(picker['unrecordable'](values)).toBe('offline');
-      client.hierarchy.mockResolvedValueOnce({ kind: 'found', hierarchy: tree('urn:sex', 'Sex') });
-      await picker['readValueSet'](values);
-      await picker['readValueSet'](values);
-      expect(client.hierarchy).toHaveBeenCalledTimes(2);
-      expect(picker['unrecordable'](values)).toBeNull();
     });
 
     it('reads a marked branch again at the release chosen for it', () => {
@@ -1275,7 +1213,6 @@ describe('picker selection and browsing', () => {
           { sourceType: 'ontology', ontologyId: 'DOID' },
           { sourceType: 'ontology', ontologyId: 'HP' },
         ],
-        actions: [],
       });
       fixture.detectChanges();
       expect(picker['constraintVersions']().map((version) => version?.id)).toEqual(['current-hash', undefined]);
@@ -1308,11 +1245,11 @@ describe('picker selection and browsing', () => {
       const emitted = vi.fn();
       const { fixture, picker } = setup({ selectionMode: 'constraint' });
       picker.selected.subscribe(emitted);
-      fixture.componentRef.setInput('constraintSet', { constraints: null, actions: [] });
+      fixture.componentRef.setInput('constraintSet', { constraints: null });
       fixture.detectChanges();
       picker['choose'](ontology);
       expect(emitted).not.toHaveBeenCalled();
-      fixture.componentRef.setInput('constraintSet', { constraints: [], actions: [] });
+      fixture.componentRef.setInput('constraintSet', { constraints: [] });
       fixture.detectChanges();
       fixture.destroy();
       picker['choose'](ontology);

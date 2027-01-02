@@ -184,7 +184,6 @@ describe('what an open result offers', () => {
               ...DOID,
             },
           ],
-          actions: [],
         },
       });
       picker['applyConstraints']();
@@ -196,7 +195,6 @@ describe('what an open result offers', () => {
         maximumTerms: 1,
         constraintSet: {
           constraints: [{ sourceType: 'ontology', ontologyId: 'NCIT', ontologyName: 'NCIT', uri: 'urn:ncit' }],
-          actions: [],
         },
       });
       full.picker['applyConstraints']();

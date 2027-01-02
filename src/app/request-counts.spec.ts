@@ -162,7 +162,7 @@ describe('requests the picker sends', () => {
     vi.useRealTimers();
   });
 
-  /** Opens a picker for one constraint, which searches four kinds with one request. */
+  /** Opens a picker for one constraint, which searches three kinds with one request. */
   function open(inputs: Record<string, unknown> = {}) {
     const fixture = TestBed.createComponent(CedarEmbeddableTermPicker);
     const settings = {
@@ -297,7 +297,7 @@ describe('requests the picker sends', () => {
     await wait();
     server.take();
 
-    for (const kind of ['branch', 'ontology', 'valueSet', 'class'] as const) {
+    for (const kind of ['branch', 'ontology', 'class'] as const) {
       picker['showTab'](kind);
       await wait();
     }

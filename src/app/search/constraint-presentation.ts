@@ -7,7 +7,6 @@ export function constraintKind(c: ControlledTermConfig): string {
     'ontology-term': 'table.kind.ontologyTerm',
     'ontology-branch': 'table.kind.ontologyBranch',
     ontology: 'table.kind.ontology',
-    'value-set': 'table.kind.valueSet',
     'ontology-property': 'table.kind.ontologyProperty',
   };
   return Object.hasOwn(kinds, c.sourceType) ? (kinds[c.sourceType] ?? '') : '';
@@ -34,14 +33,12 @@ export function constraintLabel(c: ControlledTermConfig): string {
     case 'ontology-property':
     case 'ontology-term':
       return c.label || c.sourceName || c.sourceId || c.sourceType;
-    case 'value-set':
-      return c.sourceName || c.sourceId || c.sourceType;
     default:
       return '';
   }
 }
 
-/** The identifier the constraint names: an ontology, branch root, term, property, or value set. */
+/** The identifier the constraint names: an ontology, branch root, term, or property. */
 export function constraintUri(c: ControlledTermConfig): string {
   switch (c.sourceType) {
     case 'ontology-branch':
@@ -51,7 +48,6 @@ export function constraintUri(c: ControlledTermConfig): string {
       return c.uri || c.iri || c.ontologyId;
     case 'ontology-property':
     case 'ontology-term':
-    case 'value-set':
       return c.sourceId;
     default:
       return '';
@@ -61,9 +57,7 @@ export function constraintUri(c: ControlledTermConfig): string {
 /**
  * The acronym a source is served under, from however a constraint or an arrangement names it.
  *
- * The server names a term's source by the address of its ontology, which ends in the acronym. A
- * stored constraint may name its source the same way: 11 value sets in the 2026-11-16 production
- * snapshot name their collection by its address, and legacy class constraints may store a display
+ * The server names a term's source by the address of its ontology, which ends in the acronym. Stored constraints can also use a display
  * string such as `"Human Disease Ontology (DOID)"`.
  */
 export function servedAcronym(source: string): string {
@@ -84,16 +78,10 @@ export function constraintAcronym(c: ControlledTermConfig): string {
     case 'ontology-property':
     case 'ontology-term':
       return c.ontologyId || c.source || '';
-    case 'value-set':
-      // A value set names the collection it belongs to and carries no `source`.
-      return c.ontologyId || '';
     default:
       return '';
   }
 }
-
-/** The source of an answer that a list defines itself, such as a caDSR permissible value. */
-export const LIST_SOURCE = 'LOCAL';
 
 /** Where CEDAR mints the IRI of an answer a caDSR value domain defines. */
 const CADSR_ANSWER_PATH = '/cadsr/value-domains/';
@@ -106,7 +94,7 @@ const CADSR_ANSWER_PATH = '/cadsr/value-domains/';
 export function definedByTheList(c: ControlledTermConfig): boolean {
   return (
     c.sourceType === 'ontology-term' &&
-    constraintAcronym(c) === LIST_SOURCE &&
+    c.termType === 'Value' &&
     systemOf(c.sourceSystem) === DEFAULT_SOURCE_SYSTEM &&
     !c.iri &&
     !c.version?.id

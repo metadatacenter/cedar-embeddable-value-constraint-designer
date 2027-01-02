@@ -87,7 +87,7 @@ code {
   background: transparent;
   text-align: left;
   color: inherit;
-  @include spacing.apply(padding, inline-mark);
+  padding: 0 var(--cedar-space-0-5);
   overflow-wrap: anywhere;
 }
 button.term:hover {

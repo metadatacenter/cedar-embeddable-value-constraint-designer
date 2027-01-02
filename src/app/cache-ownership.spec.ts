@@ -82,7 +82,6 @@ it.each([false, true])(
         sourceUri: 'https://example.org/ontology',
         version: { id },
       })),
-      actions: [],
     });
     fixture.detectChanges();
     const picker = fixture.componentInstance;

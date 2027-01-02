@@ -294,7 +294,6 @@ async function replay(history: Command[]) {
           constraints: [
             { sourceType: 'ontology-term', ontologyId: source, sourceId: `urn:host:${command.b}`, label: 'Host term' },
           ],
-          actions: [],
         };
         choices = value.constraints.map(choiceOf);
         inputs.push({ value, snapshot: JSON.stringify(value) });

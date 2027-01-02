@@ -1,5 +1,7 @@
 # CEDAR Embeddable Value Constraint Designer (CEVCD)
 
+[![Test](https://github.com/metadatacenter/cedar-embeddable-value-constraint-designer/actions/workflows/test.yml/badge.svg?branch=develop)](https://github.com/metadatacenter/cedar-embeddable-value-constraint-designer/actions/workflows/test.yml)
+
 Reusable Web Components for authoring CEDAR value-constraint artifacts (`<cedar-embeddable-value-constraint-designer>`) and picking controlled-term constraints (`<cedar-embeddable-term-picker>`).
 
 Both custom elements are registered from one self-contained, zoneless Angular bundle (following the same dual-element packaging pattern as `cedar-embeddable-editor` / `<cedar-embeddable-field>`).

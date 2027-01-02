@@ -25,22 +25,12 @@ const field: ControlledTermSet = {
       ontologyId: 'NCIT',
     },
     { sourceType: 'ontology', ontologyId: 'HP', ontologyName: 'Human Phenotype Ontology', sourceSystem: 'bioportal' },
-    { sourceType: 'value-set', sourceId: 'http://vs/sex', sourceName: 'Sex', ontologyId: 'CEDARVS', numTerms: 3 },
     {
       sourceType: 'ontology-property',
       sourceId: 'http://ro/part_of',
       sourceName: 'part of',
       ontologyId: 'RO',
       propertyKind: 'object',
-    },
-  ],
-  actions: [
-    {
-      action: 'delete',
-      termUri: `${DOID}DOID_2841`,
-      sourceUri: `${DOID}DOID_4`,
-      source: 'DOID',
-      type: 'OntologyClass',
     },
   ],
 };
@@ -63,28 +53,18 @@ describe('searching within a field', () => {
         ],
         classes: [{ uri: 'http://ncit/C2926', prefLabel: 'Lung Carcinoma', type: 'OntologyClass', source: 'NCIT' }],
         ontologies: [{ acronym: 'HP', name: 'Human Phenotype Ontology', sourceSystem: 'bioportal' }],
-        valueSets: [{ uri: 'http://vs/sex', vsCollection: 'CEDARVS', name: 'Sex', numTerms: 3 }],
-        actions: [
-          {
-            action: 'delete',
-            termUri: `${DOID}DOID_2841`,
-            type: 'OntologyClass',
-            source: 'DOID',
-            sourceUri: `${DOID}DOID_4`,
-          },
-        ],
       },
       limit: 20,
       offset: 20,
     });
-    expect(searchableConstraints(field)).toHaveLength(4);
+    expect(searchableConstraints(field)).toHaveLength(3);
   });
 
   it('leaves a branch depth to the server when the field records none', () => {
     const branch = at(field.constraints, 0);
     if (branch.sourceType !== 'ontology-branch') throw new Error('the fixture leads with its branch');
     const { searchDepth: _depth, ...withoutDepth } = branch;
-    const body = integratedSearchRequest('x', { constraints: [withoutDepth], actions: [] }, 20, 0);
+    const body = integratedSearchRequest('x', { constraints: [withoutDepth] }, 20, 0);
     expect(body.valueConstraints.branches[0]).not.toHaveProperty('maxDepth');
   });
 
@@ -105,28 +85,16 @@ describe('searching within a field', () => {
     expect(excluding.valueConstraints).not.toHaveProperty('includeInactive');
   });
 
-  it('forwards per-source exclusions on ontologies and value sets when present', () => {
+  it('forwards per-source exclusions on ontologies when present', () => {
     const body = integratedSearchRequest(
       'a',
       {
-        constraints: [
-          { sourceType: 'ontology', ontologyId: 'DOID', exclusions: [`${DOID}DOID_4`] },
-          {
-            sourceType: 'value-set',
-            sourceId: 'http://vs/sex',
-            ontologyId: 'CEDARVS',
-            exclusions: ['http://vs/other'],
-          },
-        ],
-        actions: [],
+        constraints: [{ sourceType: 'ontology', ontologyId: 'DOID', exclusions: [`${DOID}DOID_4`] }],
       },
       10,
       0,
     );
     expect(body.valueConstraints.ontologies).toEqual([{ acronym: 'DOID', exclusions: [`${DOID}DOID_4`] }]);
-    expect(body.valueConstraints.valueSets).toEqual([
-      { uri: 'http://vs/sex', vsCollection: 'CEDARVS', exclusions: ['http://vs/other'] },
-    ]);
   });
 
   it('reads the answer as terms, keeping each one the picker can use', () => {
@@ -213,8 +181,8 @@ describe('searching within a field', () => {
 });
 
 describe('stating a constraint as the integrated search takes it', () => {
-  const request = (constraints: ControlledTermSet['constraints'], actions: ControlledTermSet['actions'] = []) =>
-    integratedSearchRequest('q', { constraints, actions }, 20, 0).valueConstraints;
+  const request = (constraints: ControlledTermSet['constraints']) =>
+    integratedSearchRequest('q', { constraints }, 20, 0).valueConstraints;
 
   it('carries the identity, system and release every kind shares, and leaves out what is empty', () => {
     const links = { landingPage: 'https://example.org/hp' };
@@ -268,17 +236,14 @@ describe('stating a constraint as the integrated search takes it', () => {
       { sourceType: 'ontology-branch', branchRootId: 'urn:root' },
       { sourceType: 'ontology-term', sourceId: 'urn:term' },
       { sourceType: 'ontology-term', sourceId: '', ontologyId: 'NCIT' },
-      { sourceType: 'value-set', sourceId: 'urn:set' },
-      { sourceType: 'value-set', sourceId: '', ontologyId: 'CEDARVS' },
     ]);
-    expect(empty).toEqual({ ontologies: [], branches: [], classes: [], valueSets: [], actions: [] });
+    expect(empty).toEqual({ ontologies: [], branches: [], classes: [] });
     expect(
       searchableConstraints({
         constraints: [
           { sourceType: 'ontology', ontologyId: '' },
           { sourceType: 'ontology', ontologyId: 'HP' },
         ],
-        actions: [],
       }),
     ).toEqual([{ sourceType: 'ontology', ontologyId: 'HP' }]);
     expect(searchableConstraints(undefined)).toEqual([]);
@@ -304,24 +269,6 @@ describe('stating a constraint as the integrated search takes it', () => {
     ]);
   });
 
-  it('sends a value set without a name or count it does not have', () => {
-    expect(
-      request([{ sourceType: 'value-set', sourceId: 'urn:set', ontologyId: 'CEDARVS', numTerms: null }]).valueSets,
-    ).toEqual([{ uri: 'urn:set', vsCollection: 'CEDARVS' }]);
-  });
-
-  it('sends no stored move, and an action without a source IRI without one', () => {
-    expect(
-      request(
-        [],
-        [
-          { action: 'move', termUri: 'urn:t', sourceUri: 'urn:s', source: 'DOID', type: 'Value', to: 0 },
-          { action: 'delete', termUri: 'urn:t', sourceUri: '', source: 'DOID', type: 'OntologyClass' },
-        ],
-      ).actions,
-    ).toEqual([{ action: 'delete', termUri: 'urn:t', type: 'OntologyClass', source: 'DOID' }]);
-  });
-
   it('prefers ontologyId over a legacy display string in source for class constraints', () => {
     const request = integratedSearchRequest(
       'melanoma',
@@ -335,7 +282,6 @@ describe('stating a constraint as the integrated search takes it', () => {
             source: 'Human Disease Ontology (DOID)',
           },
         ],
-        actions: [],
       },
       25,
       0,
@@ -398,7 +344,6 @@ describe('reading the integrated search answer', () => {
   it("names a term's system after the constraint it was found within", () => {
     const set: ControlledTermSet = {
       constraints: [{ sourceType: 'ontology', ontologyId: 'DOID', sourceSystem: 'ols', ontologyName: 'Disease' }],
-      actions: [],
     };
     const answer = read({ collection: [term({}), term({ '@id': 'http://example.org/u' })] }, set);
     expect(answer?.results.class?.collection.map((hit) => hit.sourceSystem)).toEqual(['ols', 'ols']);
@@ -450,7 +395,7 @@ it('preserves a positive current-only response to a legacy field query', () => {
       ],
     },
     'place',
-    { constraints: [{ sourceType: 'ontology', ontologyId: 'GAZ' }], actions: [] },
+    { constraints: [{ sourceType: 'ontology', ontologyId: 'GAZ' }] },
     20,
     0,
   );
@@ -499,7 +444,7 @@ describe('two sources that share an acronym', () => {
     const answer = integratedSearchResponse(
       { totalCount: collection.length, collection },
       'place',
-      { constraints, actions: [] },
+      { constraints },
       20,
       0,
     );
@@ -524,7 +469,7 @@ describe('two sources that share an acronym', () => {
     });
 
     it(`sends the release with the pinned source alone, with ${order}`, () => {
-      const body = integratedSearchRequest('place', { constraints: [...constraints], actions: [] }, 20, 0);
+      const body = integratedSearchRequest('place', { constraints: [...constraints] }, 20, 0);
       const { ontologies } = body.valueConstraints;
       expect(ontologies).toHaveLength(2);
       expect(ontologies).toContainEqual({
@@ -571,7 +516,7 @@ describe('two sources that share an acronym', () => {
     const result = integratedSearchResponse(
       { totalCount: 2, collection: [pinnedHit, currentHit] },
       'place',
-      { constraints: [pinned, current], actions: [] },
+      { constraints: [pinned, current] },
       20,
       0,
     );
@@ -591,7 +536,6 @@ describe('two sources that share an acronym', () => {
 describe('searching within a field bound to a composed value constraint', () => {
   const composedSet: ControlledTermSet = {
     constraints: [],
-    actions: [],
     includeInactive: true,
     composed: {
       values: [
@@ -655,8 +599,6 @@ describe('searching within a field bound to a composed value constraint', () => 
         ontologies: [],
         branches: [],
         classes: [],
-        valueSets: [],
-        actions: [],
         includeInactive: true,
         values: composedSet.composed!.values,
         exclude: composedSet.composed!.exclude,

@@ -29,7 +29,6 @@
   [single]="maximumTerms() === 1"
   errorId="cetp-draft-error"
   (removed)="removeConstraint($event)"
-  (actionRemoved)="removeAction($event)"
   (depthChanged)="updateBranchDepth($event.index, $event.depth)"
   (operatorChanged)="updateBranchOperator($event.index, $event.operator)"
   (includeInactiveChanged)="updateIncludeInactive($event)"
@@ -93,11 +92,9 @@
     -->
   <div class="selection-detail">
     <dl class="detail">
-      @if (hit.type === 'ontology' || hit.type === 'valueSet') {
-      <dt>{{ (hit.type === 'ontology' ? 'detail.ontologyIri' : 'detail.valueSetIri') | translate }}</dt>
-      <dd class="iri" [title]="hit.type === 'ontology' ? sourceIriOf(hit) : termIriOf(hit)">
-        {{ hit.type === 'ontology' ? sourceIriOf(hit) : termIriOf(hit) }}
-      </dd>
+      @if (hit.type === 'ontology') {
+      <dt>{{ 'detail.ontologyIri' | translate }}</dt>
+      <dd class="iri" [title]="sourceIriOf(hit)">{{ sourceIriOf(hit) }}</dd>
       } @if (hit.type === 'class' || hit.type === 'branch') {
       <!--
           Unlabelled on screen, unlike the sections around it: a tree of terms under the row it
@@ -379,13 +376,7 @@
     <ul class="hits">
       @for (row of childGroup.rows; track row.key + '\u0000' + $index) {
       <li class="hit">
-        <!-- eslint-disable-next-line @angular-eslint/template/click-events-have-key-events, @angular-eslint/template/interactive-supports-focus -- the row's name is its keyboard route, and a click on the row does what a click on the name does -->
-        <div
-          class="child oneline pick"
-          [class.marked]="pickedKey() === row.key"
-          (click)="mark(row.hit); opens.focus({ preventScroll: true })"
-          (dblclick)="choose(row.hit)"
-        >
+        <div class="child oneline pick" [class.marked]="pickedKey() === row.key">
           <button
             #opens
             type="button"
@@ -394,6 +385,8 @@
             [title]="row.line"
             [attr.aria-expanded]="markedKey() === row.key"
             [attr.aria-description]="selectedWords(row.hit, row.key)"
+            (click)="mark(row.hit); opens.focus({ preventScroll: true })"
+            (dblclick)="choose(row.hit)"
           >
             <span class="opener" [class.open]="markedKey() === row.key" aria-hidden="true"
               ><cetp-icon size="small" name="chevron-right"
@@ -471,7 +464,7 @@
     <!--
     What a chosen term has to satisfy, one chip a constraint. Each says what kind of constraint it
     is, what it names, which source it is in and, where it pins one, which release, so a field
-    constrained to a branch, two classes and a value set reads as those four rather than as the
+    constrained to a branch and two classes reads as those four rather than as the
     ontologies they come from.
   -->
     <div class="narrowing">
@@ -826,13 +819,7 @@
           (markedKey() === row.key ? 1 : 0)
         "
       >
-        <!-- eslint-disable-next-line @angular-eslint/template/click-events-have-key-events, @angular-eslint/template/interactive-supports-focus -- the row's name is its keyboard route, and a click on the row does what a click on the name does -->
-        <div
-          class="row oneline pick ontology-result"
-          [class.marked]="pickedKey() === row.key"
-          (click)="mark(row.hit); opens.focus({ preventScroll: true })"
-          (dblclick)="choose(row.hit)"
-        >
+        <div class="row oneline pick ontology-result" [class.marked]="pickedKey() === row.key">
           <!-- Keep the ontology identity complete, including on narrow surfaces. -->
           <button
             #opens
@@ -841,6 +828,8 @@
             [title]="row.line"
             [attr.aria-expanded]="markedKey() === row.key"
             [attr.aria-description]="selectedWords(row.hit, row.key)"
+            (click)="mark(row.hit); opens.focus({ preventScroll: true })"
+            (dblclick)="choose(row.hit)"
           >
             <span class="title"
               >{{ row.nameParts[0] }}@if (row.nameParts[1]) {<mark>{{ row.nameParts[1] }}</mark>}{{ row.nameParts[2]
@@ -892,13 +881,7 @@
         <ul class="hits">
           @for (hit of group.hits; track keyOf(hit) + '\u0000' + $index) { @let hitKey = keyOf(hit);
           <li class="hit">
-            <!-- eslint-disable-next-line @angular-eslint/template/click-events-have-key-events, @angular-eslint/template/interactive-supports-focus -- the row's name is its keyboard route, and a click on the row does what a click on the name does -->
-            <div
-              class="child oneline pick"
-              [class.marked]="pickedKey() === hitKey"
-              (click)="mark(hit); opens.focus({ preventScroll: true })"
-              (dblclick)="choosePropertyRow(hit)"
-            >
+            <div class="child oneline pick" [class.marked]="pickedKey() === hitKey">
               <!-- As on the terms tab, the button's title holds the whole line and the name keeps its own. -->
               <button
                 #opens
@@ -908,6 +891,8 @@
                 [attr.aria-label]="propertyRowName(hit)"
                 [attr.aria-expanded]="markedKey() === hitKey"
                 [attr.aria-description]="selectedWords(hit, hitKey)"
+                (click)="mark(hit); opens.focus({ preventScroll: true })"
+                (dblclick)="choosePropertyRow(hit)"
               >
                 <span class="opener" [class.open]="markedKey() === hitKey" aria-hidden="true"
                   ><cetp-icon size="small" name="chevron-right"
@@ -949,62 +934,7 @@
     </div>
     } @empty { @if (response()) { @if (!response()?.errors?.property) {
     <p class="empty">{{ 'results.noProperties' | translate }}</p>
-    } } } } @case ('valueSet') { @if (valueSetRows().length) {
-    <ul class="hits" [style.--_cetp-grid-rows]="gridRowsOf(valueSets())">
-      @for (row of valueSetRows(); track row.key + '\u0000' + $index) {
-      <li
-        class="hit"
-        [style.--_cetp-grid-rows]="
-          1 +
-          (isHistoryOpen(row.key) ? 1 : 0) +
-          (markedKey() === row.key ? 1 : 0)
-        "
-      >
-        <!-- eslint-disable-next-line @angular-eslint/template/click-events-have-key-events, @angular-eslint/template/interactive-supports-focus -- the row's name is its keyboard route, and a click on the row does what a click on the name does -->
-        <div
-          class="row oneline pick valueset-result"
-          [class.marked]="pickedKey() === row.key"
-          (click)="mark(row.hit); opens.focus({ preventScroll: true })"
-          (dblclick)="choose(row.hit)"
-        >
-          <!--
-            The line gives way to an ellipsis, which can take the terms that matched, so its title holds
-            the whole of it. The name keeps its own title, since a long one is elided.
-          -->
-          <button
-            #opens
-            type="button"
-            class="grow ellipsis opens"
-            [title]="row.line"
-            [attr.aria-expanded]="markedKey() === row.key"
-            [attr.aria-description]="selectedWords(row.hit, row.key)"
-          >
-            <span class="title" [title]="row.fullName">{{ row.shortName }}</span>
-            <!-- As on an ontology row, an unseen space sets the acronym apart in the row's name. -->
-            <span class="sr-only">&ngsp;</span>
-            <span class="who">{{ row.hit.sourceAcronym }}</span>
-            @if (row.authority) {
-            <span class="meta inline dim from">· {{ row.authority }}</span>
-            } @if (row.matched) {
-            <span class="meta inline dim">· {{ row.matched }}</span>
-            }
-          </button>
-          <span class="meta inline">{{ row.valuesText }}</span>
-          <ng-container
-            *ngTemplateOutlet="stepper; context: { $implicit: row.hit.sourceAcronym, system: row.hit.sourceSystem, rowKey: row.key }"
-          />
-        </div>
-        @if (isHistoryOpen(row.key)) {
-        <ng-container *ngTemplateOutlet="history; context: { $implicit: row.hit }" />
-        } @if (markedKey() === row.key) {
-        <ng-container *ngTemplateOutlet="detail; context: { $implicit: row.hit }" />
-        }
-      </li>
-      }
-    </ul>
-    } @else if (response()) {
-    <p class="empty">{{ 'results.noValueSets' | translate }}</p>
-    } } }
+    } } } } }
     <!--
       What the bottom of the list is doing. Only while it is growing: a first search has nothing yet
       to be more of, and the status line above the list already says that one is running. Inside the

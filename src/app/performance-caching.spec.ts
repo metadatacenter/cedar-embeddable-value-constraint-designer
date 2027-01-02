@@ -151,7 +151,7 @@ describe('performance caching and invalidation invariants', () => {
     });
     const fixture = TestBed.createComponent(ConstraintTableComponent);
     const initial: ControlledTermConfig[] = Array.from({ length: 300 }, (_, i) => makeBranchConstraint(i));
-    fixture.componentRef.setInput('set', { constraints: initial, actions: [] } satisfies ControlledTermSet);
+    fixture.componentRef.setInput('set', { constraints: initial } satisfies ControlledTermSet);
     fixture.detectChanges();
 
     const comp = fixture.componentInstance;
@@ -162,7 +162,7 @@ describe('performance caching and invalidation invariants', () => {
     const editedRow = makeBranchConstraint(120, 3);
     const updated = [...initial];
     updated[120] = editedRow;
-    fixture.componentRef.setInput('set', { constraints: updated, actions: [] } satisfies ControlledTermSet);
+    fixture.componentRef.setInput('set', { constraints: updated } satisfies ControlledTermSet);
     fixture.detectChanges();
 
     expect(comp['rowKey'](editedRow)).toBe(originalIds[120]);
@@ -172,7 +172,7 @@ describe('performance caching and invalidation invariants', () => {
     // Add a genuinely new row at the end and remove an earlier row.
     const addedRow = makeBranchConstraint(999);
     const shrunk = [...updated.slice(1), addedRow];
-    fixture.componentRef.setInput('set', { constraints: shrunk, actions: [] } satisfies ControlledTermSet);
+    fixture.componentRef.setInput('set', { constraints: shrunk } satisfies ControlledTermSet);
     fixture.detectChanges();
 
     expect(comp['rowKey'](at(shrunk, 0))).toBe(originalIds[1]);
@@ -222,7 +222,7 @@ describe('performance caching and invalidation invariants', () => {
     ];
     fixture.componentRef.setInput('terminologyBaseUrl', 'https://terminology.example.org/api');
     fixture.componentRef.setInput('selectionMode', 'term');
-    fixture.componentRef.setInput('fieldConstraints', { constraints, actions: [] } satisfies ControlledTermSet);
+    fixture.componentRef.setInput('fieldConstraints', { constraints } satisfies ControlledTermSet);
     fixture.detectChanges();
 
     expect(picker['versionOf']('DOID')).toBe('2026-01-01');
@@ -549,7 +549,7 @@ describe('performance caching and invalidation invariants', () => {
 
   it('guards plainCopy __proto__, constraintKind prototype keys, Localizer -0, and label language validation', () => {
     const malicious = JSON.parse(
-      '{"constraints":[{"sourceType":"ontology","ontologyId":"DOID","version":{"id":"v1","__proto__":{"extra":1}}}],"actions":[]}',
+      '{"constraints":[{"sourceType":"ontology","ontologyId":"DOID","version":{"id":"v1","__proto__":{"extra":1}}}]}',
     ) as ControlledTermSet;
     const copied = plainCopy(malicious);
     expect(Object.hasOwn(at(copied.constraints, 0).version!, '__proto__')).toBe(true);

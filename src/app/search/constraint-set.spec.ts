@@ -16,7 +16,6 @@ import {
   ControlledTermConfig,
   ControlledTermSet,
   OntologyConstraint,
-  ValueSetConstraint,
 } from './constraint-set';
 
 describe('the published constraint contract', () => {
@@ -27,20 +26,12 @@ describe('the published constraint contract', () => {
     const ontology: OntologyConstraint = { sourceType: 'ontology', ontologyName: 'Human Disease Ontology' };
     // @ts-expect-error a term constraint is the term's IRI
     const term: ClassConstraint = { sourceType: 'ontology-term', label: 'melanoma' };
-    // @ts-expect-error a value-set constraint is the value set's IRI
-    const valueSet: ValueSetConstraint = { sourceType: 'value-set', sourceName: 'A list' };
 
-    expect([branch, ontology, term, valueSet].map((c) => c.sourceType)).toEqual([
-      'ontology-branch',
-      'ontology',
-      'ontology-term',
-      'value-set',
-    ]);
+    expect([branch, ontology, term].map((c) => c.sourceType)).toEqual(['ontology-branch', 'ontology', 'ontology-term']);
   });
 
   /**
-   * `sourceId` is the term's or property's IRI on a term or property, the value set's IRI on a
-   * value set, and the ontology's acronym on a branch, so cross-variant field access must fail to
+   * `sourceId` is the term's or property's IRI on a term or property, and the ontology's acronym on a branch, so cross-variant field access must fail to
    * compile without narrowing on `sourceType`.
    */
   it('will not let one kind be read as another', () => {
@@ -61,9 +52,7 @@ describe('the published constraint contract', () => {
         { sourceType: 'ontology', ontologyId: 'DOID', ontologyName: 'Human Disease Ontology' },
         { sourceType: 'ontology-branch', branchRootId: 'urn:disease', sourceId: 'DOID', searchDepth: 3 },
         { sourceType: 'ontology-term', sourceId: 'urn:melanoma', label: 'melanoma' },
-        { sourceType: 'value-set', sourceId: 'urn:list', sourceName: 'A list' },
       ],
-      actions: [],
     };
 
     const depths = set.constraints.flatMap((c) => (c.sourceType === 'ontology-branch' ? [c.searchDepth] : []));
@@ -105,14 +94,6 @@ describe('the published constraint contract', () => {
         ontologyName: 'Human Disease Ontology',
         source: 'DOID',
         termType: 'OntologyClass',
-      },
-      {
-        sourceType: 'value-set',
-        sourceId: 'urn:list',
-        sourceName: 'A list',
-        ontologyId: 'CEDARVS',
-        ontologyName: 'CEDAR value sets',
-        numTerms: 4,
       },
     ];
     const published = new Set([

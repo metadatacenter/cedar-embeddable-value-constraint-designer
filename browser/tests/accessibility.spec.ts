@@ -56,7 +56,6 @@ const ANSWER = {
       distinctLabelCount: 1,
     }),
     ontology: results([ontologyHit('MELO', 38, true), ontologyHit('NCIT', 950, false)]),
-    valueSet: results([]),
   },
 };
 
@@ -339,7 +338,7 @@ test('the picker opened is accessible', async ({ page }) => {
   await expectAccessible(page, 'opened');
 });
 
-const answerTabs = ['Terms', 'Branches', 'Ontologies', 'Value sets'];
+const answerTabs = ['Terms', 'Branches', 'Ontologies'];
 for (const [index, label] of answerTabs.entries()) {
   test(`the ${label} tab of an answer is accessible`, async ({ page }) => {
     await stubSearch(page, () => ANSWER);
@@ -440,7 +439,6 @@ test('a constraint set in its tables', async ({ page }) => {
           version: { id: 'sha256:original', declaredVersion: '2026-06' },
         },
       ],
-      actions: [],
     };
   });
   await search(page, 'melanoma');
@@ -482,14 +480,16 @@ test("a branch's scope, the inactive-term toggle and the obsolete-term warning",
           sourceSystem: 'bioportal',
         },
       ],
-      actions: [],
     };
   });
   const table = picker(page).locator('cetp-constraint-table');
+  // Resolving the releases after expansion reloads the metadata and moves the select during the screenshot.
+  await expect(table.locator('.source-release .hash')).toHaveCount(2);
   await table.getByRole('button', { name: /cancer/ }).click();
   await table.getByRole('button', { name: /retired disease/ }).click();
   await expect(table.locator('.obsolete-warning')).toBeVisible();
   await expect(table.getByLabel('Branch scope')).toHaveValue('descendant-of');
+  await expect(table.getByText('Descendants', { exact: true })).toHaveCount(2);
   await expectAccessible(page, 'branch scope and inactive terms');
 });
 
@@ -855,7 +855,7 @@ test('property detail: the hierarchy', async ({ page }) => {
 
 for (const [language, name] of Object.entries({
   en: 'part of in RO · Relation Ontology, object property',
-  hu: 'part of (RO · Relation Ontology), objektumtulajdonság',
+  hu: 'part of – RO · Relation Ontology, objektumtulajdonság',
 }))
   test(`a property row is named by the words it shows, in ${language}`, async ({ page }) => {
     await propertyDetail(page);
@@ -933,11 +933,11 @@ test("the value constraint designer's composition, its Exclude section, its dial
           '    version: "1.0.0"',
           '  - type: intersection',
           '    of:',
-          '      - type: class',
-          '        sourceSystem: "bioportal"',
-          '        sourceAcronym: "DOID"',
+          '      - type: term',
+          '        vocabulary:',
+          '          system: "bioportal"',
+          '          acronym: "DOID"',
           `        termIri: "${melanoma.sourceId}"`,
-          '        termType: class',
           '        termLabel: "melanoma"',
           '      - type: reference',
           `        id: "${tumours}"`,
@@ -1069,11 +1069,11 @@ test("the value constraint designer's term preview and its comparison with the p
         'datatype: iri',
         'includeInactive: true',
         'values:',
-        '  - type: class',
-        '    sourceSystem: "bioportal"',
-        '    sourceAcronym: "DOID"',
+        '  - type: term',
+        '    vocabulary:',
+        '      system: "bioportal"',
+        '      acronym: "DOID"',
         '    termIri: "http://purl.obolibrary.org/obo/DOID_1909"',
-        '    termType: class',
         '    termLabel: "melanoma"',
         '',
       ].join('\n'),

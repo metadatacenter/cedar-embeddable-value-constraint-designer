@@ -1,6 +1,5 @@
 import {
   isBranchOperator,
-  type ControlledTermAction,
   type ControlledTermConfig,
   type ControlledTermSet,
   type ControlledTermVersionRef,
@@ -16,8 +15,7 @@ import { DEFAULT_SOURCE_SYSTEM, isUnversioned, sameSystem, sourceKey } from './s
  * The route the metadata editor offers a field's values through. A picker choosing one term for a
  * field, such as its default, asks the same question, so an author is offered exactly what an
  * instance of the field may hold: the terms under each branch to its depth, each listed class, the
- * values of each value set and the terms of each ontology, at the release each constraint pins,
- * less the terms the field's actions remove. Searching the constraints' ontologies instead offered
+ * terms of each ontology, at the release each constraint pins. Searching the constraints' ontologies instead offered
  * all 1,569 DOID terms for "disease" to a field constrained to one of them, and refused the choice
  * only after it was made.
  *
@@ -42,8 +40,6 @@ export function integratedSearchRequest(query: string, set: ControlledTermSet, l
       ontologies: [] as object[],
       branches: [] as object[],
       classes: [] as object[],
-      valueSets: [] as object[],
-      actions: set.actions.filter((action) => action.action === 'delete').map(wireAction),
       values: set.composed.values,
       ...(set.composed.exclude?.length ? { exclude: set.composed.exclude } : {}),
       ...(set.includeInactive === true ? { includeInactive: true } : {}),
@@ -54,10 +50,6 @@ export function integratedSearchRequest(query: string, set: ControlledTermSet, l
     ontologies: [] as object[],
     branches: [] as object[],
     classes: [] as object[],
-    valueSets: [] as object[],
-    // Only exclusions. A stored move is kept in the set and written back with it, but the server no
-    // longer applies one, so it is not sent.
-    actions: set.actions.filter((action) => action.action === 'delete').map(wireAction),
     // Stated only where it admits inactive terms: absent and false read the same to the server.
     ...(set.includeInactive === true ? { includeInactive: true } : {}),
   };
@@ -132,21 +124,12 @@ function composedAtomicConstraints(entries: readonly Record<string, unknown>[]):
         ...(sourceName ? { ontologyName: sourceName } : {}),
         ...common,
       });
-    } else if (type === 'valueSet' && text(entry['valueSetIri']) && acronym) {
-      result.push({
-        sourceType: 'value-set',
-        sourceId: entry['valueSetIri'],
-        ...(text(entry['valueSetLabel']) ? { sourceName: entry['valueSetLabel'] } : {}),
-        ontologyId: acronym,
-        ...(sourceName ? { ontologyName: sourceName } : {}),
-        ...common,
-      });
     }
   }
   return result;
 }
 
-type WireList = 'ontologies' | 'branches' | 'classes' | 'valueSets';
+type WireList = 'ontologies' | 'branches' | 'classes';
 
 /**
  * One constraint as the server's request model takes it, or null where it cannot take it.
@@ -209,20 +192,6 @@ function wireConstraint(c: ControlledTermConfig): { list: WireList; entry: objec
           }
         : null;
     }
-    case 'value-set':
-      return c.sourceId && c.ontologyId
-        ? {
-            list: 'valueSets',
-            entry: {
-              uri: c.sourceId,
-              vsCollection: c.ontologyId,
-              ...(c.sourceName ? { name: c.sourceName } : {}),
-              ...(typeof c.numTerms === 'number' ? { numTerms: c.numTerms } : {}),
-              ...(c.exclusions?.length ? { exclusions: [...c.exclusions] } : {}),
-              ...common,
-            },
-          }
-        : null;
     case 'ontology-property':
       return null;
   }
@@ -233,16 +202,6 @@ function wireVersion(version: ControlledTermVersionRef) {
     id: version.id,
     ...(version.effectiveDate ? { effectiveDate: version.effectiveDate } : {}),
     ...(version.declaredVersion ? { declaredVersion: version.declaredVersion } : {}),
-  };
-}
-
-function wireAction(action: ControlledTermAction) {
-  return {
-    action: action.action,
-    termUri: action.termUri,
-    type: action.type,
-    source: action.source,
-    ...(action.sourceUri ? { sourceUri: action.sourceUri } : {}),
   };
 }
 

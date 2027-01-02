@@ -211,13 +211,7 @@ export function validSearchResponse(value: unknown): value is SearchResponse {
           return false;
         continue;
       }
-      if (
-        !checkIri(hit['termBaseIri']) ||
-        (kind === 'valueSet'
-          ? hit['termBaseLabel'] !== undefined && !text(hit['termBaseLabel'])
-          : !text(hit['termBaseLabel']))
-      )
-        return false;
+      if (!checkIri(hit['termBaseIri']) || !text(hit['termBaseLabel'])) return false;
     }
   }
   return true;

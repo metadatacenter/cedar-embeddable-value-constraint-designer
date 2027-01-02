@@ -131,7 +131,6 @@ export class ConstraintTableComponent {
   /** The accessible name of each row's remove control, by row, where the host states one. */
   readonly removeLabels = input<readonly string[]>([]);
   readonly removed = output<number>();
-  readonly actionRemoved = output<number>();
   readonly depthChanged = output<{ index: number; depth: number }>();
   readonly exclusionsChanged = output<{ index: number; exclusions: string[] }>();
   readonly operatorChanged = output<{ index: number; operator: BranchOperator }>();
@@ -151,7 +150,7 @@ export class ConstraintTableComponent {
   }
 
   protected constraintSourceName(c: ControlledTermConfig): string {
-    // sourceName is the label of the term or value set. ontologyName names the vocabulary.
+    // sourceName is the label of the term. ontologyName names the vocabulary.
     const name = typeof c.ontologyName === 'string' ? c.ontologyName.trim() : '';
     const acronym = constraintAcronym(c);
     if (name && name !== acronym) return name;
@@ -317,7 +316,7 @@ export class ConstraintTableComponent {
    */
   protected releaseWanted(c: ControlledTermConfig, index: number): boolean {
     return (
-      (c.sourceType === 'ontology' || c.sourceType === 'value-set') &&
+      c.sourceType === 'ontology' &&
       !isUnversioned(c.sourceSystem) &&
       !(this.versions()[index]?.effectiveDate ?? c.version?.effectiveDate)
     );
@@ -388,7 +387,7 @@ export class ConstraintTableComponent {
 
   protected exclusionsOf(c: ControlledTermConfig): readonly string[] {
     if (c.sourceType === 'ontology' && !this.ontologyExclusions()) return [];
-    if ((c.sourceType === 'ontology' || c.sourceType === 'value-set') && Array.isArray(c.exclusions)) {
+    if (c.sourceType === 'ontology' && Array.isArray(c.exclusions)) {
       return c.exclusions;
     }
     return [];
@@ -459,7 +458,7 @@ export class ConstraintTableComponent {
   /** Excludes the term at an address from a row, saying whether it could. */
   protected addExclusion(index: number, key: number, raw: string): boolean {
     const row = this.set().constraints[index];
-    if (this.readOnly() || !row || (row.sourceType !== 'ontology' && row.sourceType !== 'value-set')) return false;
+    if (this.readOnly() || !row || row.sourceType !== 'ontology') return false;
     if (!validIri(raw)) {
       this.setExclusionError(
         key,
@@ -481,7 +480,7 @@ export class ConstraintTableComponent {
   protected removeExclusion(index: number, key: number, iri: string): void {
     if (this.readOnly()) return;
     const row = this.set().constraints[index];
-    if (!row || (row.sourceType !== 'ontology' && row.sourceType !== 'value-set')) return;
+    if (!row || row.sourceType !== 'ontology') return;
     this.setExclusionError(key, null);
     this.exclusionsChanged.emit({ index, exclusions: this.exclusionsOf(row).filter((entry) => entry !== iri) });
   }
@@ -510,20 +509,6 @@ export class ConstraintTableComponent {
       const table = this.host.nativeElement.querySelector('table');
       return this.nearest('.constraint-row-actions button', index) ?? (table ? this.firstAfter(table) : null);
     });
-  }
-
-  /**
-   * Removes a saved action, and gives focus somewhere to go, by the same rule. The last action takes
-   * the list with it, and the control above the list is the last constraint's remove button.
-   */
-  protected removeAction(index: number): void {
-    this.actionRemoved.emit(index);
-    this.focusAfterRender(
-      () =>
-        this.nearest('.saved-actions button', index) ??
-        this.nearest('.constraint-row-actions button', Infinity) ??
-        this.firstAfter(this.host.nativeElement),
-    );
   }
 
   private focusAfterRender(target: () => HTMLElement | null): void {

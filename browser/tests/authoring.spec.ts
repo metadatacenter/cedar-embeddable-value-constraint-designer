@@ -62,7 +62,6 @@ async function openConstraints(page: Page, constraints: object[] = []): Promise<
   await picker(page).locator('.picker').waitFor();
   await picker(page).evaluate((element, set) => Object.assign(element, { constraintSet: set }), {
     constraints,
-    actions: [],
   });
 }
 
@@ -457,7 +456,7 @@ for (const [subject, kinds, words] of [
     if (find) await expect(picker(page).getByRole('searchbox', { name: find, exact: true })).toBeVisible();
     // The policy on retired terms is about a field's constraints alone.
     await picker(page).evaluate((element, constraint) => {
-      Object.assign(element, { constraintSet: { constraints: [constraint], actions: [] } });
+      Object.assign(element, { constraintSet: { constraints: [constraint] } });
     }, DOID);
     await expect(picker(page).locator('.constraint-toggle')).toHaveCount(1);
     await expect(picker(page).getByRole('checkbox')).toHaveCount(heading === 'Constraints' ? 1 : 0);

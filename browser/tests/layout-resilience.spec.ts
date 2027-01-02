@@ -75,17 +75,6 @@ const ANSWER = {
       distinctLabelCount: 1,
     }),
     ontology: results([ontologyHit('MELO', 38, true), ontologyHit('NCIT', 950, false)]),
-    valueSet: results([
-      {
-        type: 'valueSet',
-        sourceSystem: 'bioportal',
-        sourceAcronym: 'NCIT',
-        termBaseIri: 'http://ncit/C-melanoma-stage',
-        termBaseLabel: 'Melanoma Clinical Stage Value Set',
-        termCount: 12,
-        matchedTerms: [{ termIri: 'http://ncit/C-stage-1', termLabel: 'Stage I Cutaneous Melanoma' }],
-      },
-    ]),
   },
 };
 
@@ -125,16 +114,6 @@ const LONG_ANSWER = {
       { totalCount: 2, distinctLabelCount: 1 },
     ),
     ontology: results([ontologyHit(LONG_ACRONYM, 950, false), ontologyHit('DOID', 0, false)]),
-    valueSet: results([
-      {
-        type: 'valueSet',
-        sourceSystem: 'bioportal',
-        sourceAcronym: LONG_ACRONYM,
-        termBaseIri: 'http://long/C-melanoma-stage',
-        termBaseLabel: 'Melanoma Clinical Stage Value Set',
-        termCount: 12,
-      },
-    ]),
   },
 };
 
@@ -166,7 +145,6 @@ const TWIN_ANSWER = {
       { totalCount: 3, distinctLabelCount: 1 },
     ),
     ontology: results([ontologyHit('NCIT', 950, false)]),
-    valueSet: results([]),
   },
 };
 
@@ -274,23 +252,23 @@ async function answered(page: Page, mode = 'constraints'): Promise<void> {
   await search(page, 'melanoma');
 }
 
-/** A tab by its position: Terms, Branches, Ontologies, Value sets, Properties. */
+/** A tab by its position: Terms, Branches, Ontologies, Properties. */
 async function showTab(page: Page, index: number): Promise<void> {
   await picker(page).locator('.tab').nth(index).click();
   await expect(picker(page).locator('.tab').nth(index)).toHaveAttribute('aria-selected', 'true');
 }
 
 /**
- * The five kinds, set before the query is typed. Setting them after a search starts a second one, and
+ * The four kinds, set before the query is typed. Setting them after a search starts a second one, and
  * a reply that arrives late replaces the results a test has already opened.
  */
 async function withProperties(page: Page): Promise<void> {
   await open(page, 'constraints');
   await picker(page).evaluate((element) =>
-    Object.assign(element, { termTypes: ['class', 'branch', 'ontology', 'valueSet', 'property'] }),
+    Object.assign(element, { termTypes: ['class', 'branch', 'ontology', 'property'] }),
   );
   await search(page, 'melanoma');
-  await expect(picker(page).locator('.tab')).toHaveCount(5);
+  await expect(picker(page).locator('.tab')).toHaveCount(4);
 }
 
 /** The states, each reached from a fresh page. */
@@ -309,13 +287,9 @@ const STATES: Readonly<Record<string, (page: Page) => Promise<void>>> = {
     await answered(page);
     await showTab(page, 2);
   },
-  'the value sets tab': async (page) => {
-    await answered(page);
-    await showTab(page, 3);
-  },
   'the properties tab': async (page) => {
     await withProperties(page);
-    await showTab(page, 4);
+    await showTab(page, 3);
     await picker(page).locator('.rowhead').first().click();
   },
   'a marked and opened row': async (page) => {
@@ -339,7 +313,7 @@ const STATES: Readonly<Record<string, (page: Page) => Promise<void>>> = {
   },
   "a property's detail": async (page) => {
     await withProperties(page);
-    await showTab(page, 4);
+    await showTab(page, 3);
     await picker(page).locator('.rowhead').first().click();
     await picker(page).locator('.child.pick').first().click();
     await expect(picker(page).locator('cetp-property-detail .tree')).toBeVisible();
@@ -371,15 +345,6 @@ const STATES: Readonly<Record<string, (page: Page) => Promise<void>>> = {
               searchDepth: 2,
             },
           ],
-          actions: [
-            {
-              action: 'move',
-              termUri: 'http://ncicb.nci.nih.gov/xml/owl/EVS/Thesaurus.owl#C3224',
-              sourceUri: 'http://ncicb.nci.nih.gov/xml/owl/EVS/Thesaurus.owl',
-              type: 'OntologyClass',
-              to: 2,
-            },
-          ],
         },
       }),
     );
@@ -391,6 +356,36 @@ const STATES: Readonly<Record<string, (page: Page) => Promise<void>>> = {
 
 /** The pointer rests off the picker, so no hover state is measured as the picker's own. */
 const park = (page: Page): Promise<void> => page.mouse.move(0, 0);
+
+/**
+ * The window 400% zoom leaves of a 1280 by 900 one. `VIEWPORTS.reflow` is as narrow but 640 px tall, and a
+ * panel that keeps its header and buttons in view fits there while leaving no room for its content here.
+ */
+const SHORT_WINDOW = { width: 320, height: 225 };
+
+/** `page` as the shared reflow check reads it, which measures the window as it stands but asks for its own height. */
+const asReflow = (page: Page): Page =>
+  new Proxy(page, {
+    get: (target, name) => {
+      if (name === 'viewportSize') return () => VIEWPORTS.reflow;
+      const member = Reflect.get(target, name);
+      return typeof member === 'function' ? member.bind(target) : member;
+    },
+  });
+
+test('the narrowing panel reflows in the window 400% zoom leaves', async ({ page }) => {
+  await page.setViewportSize(SHORT_WINDOW);
+  const state = 'the narrowing panel';
+  await STATES[state](page);
+  await park(page);
+  await check(asReflow(page), expect, {
+    check: 'reflow',
+    state,
+    exceptions: EXCEPTIONS,
+    scrollsInPlace: SCROLLS_IN_PLACE,
+  });
+  await picker(page).getByRole('button', { name: 'Apply', exact: true }).click({ trial: true });
+});
 
 for (const [state, reach] of Object.entries(STATES)) {
   test(`reflow at 320 CSS px: ${state}`, async ({ page }) => {
@@ -429,10 +424,10 @@ async function answeredLong(page: Page): Promise<void> {
   await page.goto('/?mode=constraints');
   await picker(page).locator('.picker').waitFor();
   await picker(page).evaluate((element) =>
-    Object.assign(element, { termTypes: ['class', 'branch', 'ontology', 'valueSet', 'property'] }),
+    Object.assign(element, { termTypes: ['class', 'branch', 'ontology', 'property'] }),
   );
   await search(page, 'melanoma');
-  await expect(picker(page).locator('.tab')).toHaveCount(5);
+  await expect(picker(page).locator('.tab')).toHaveCount(4);
 }
 
 /**
@@ -449,10 +444,9 @@ const LONG_STATES: Readonly<Record<string, { reach: (page: Page) => Promise<void
     release: 'whole',
   },
   'the ontologies tab': { reach: (page) => showTab(page, 2), release: 'whole' },
-  'the value sets tab': { reach: (page) => showTab(page, 3), release: 'whole' },
   'the properties tab': {
     reach: async (page) => {
-      await showTab(page, 4);
+      await showTab(page, 3);
       await picker(page).locator('.rowhead').first().click();
     },
     release: 'absent',
@@ -493,7 +487,7 @@ async function longRow(page: Page) {
 /**
  * Every kind of result row fits at 320 CSS px however long its source's acronym and release. Each
  * keeps its complete identity within the row; terms and branches wrap their metadata at phone
- * width. Value-set and property rows retain their compact treatment.
+ * width. Property rows retain their compact treatment.
  */
 for (const [state, { reach, release }] of Object.entries(LONG_STATES)) {
   test(`reflow at 320 CSS px with a long acronym and release: ${state}`, async ({ page }) => {
@@ -519,7 +513,7 @@ for (const [state, { reach, release }] of Object.entries(LONG_STATES)) {
     const narrow = await longRow(page);
     expect(narrow.within, 'every cell within its row').toBe(true);
     expect(narrow.acronym?.cut, 'term, branch and ontology identities remain readable').toBe(
-      ['the value sets tab', 'the properties tab'].includes(state),
+      ['the properties tab'].includes(state),
     );
     expect(narrow.acronym?.title).toContain(LONG_ACRONYM);
     if (release === 'absent') {
