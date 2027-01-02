@@ -277,7 +277,8 @@ describe('picker state transition matrix', () => {
     picker['activeTab'].set('branch');
     picker['toggle']('Term', [a, b]);
     TestBed.tick();
-    expect(picker['distinguisher']([a, b], a)).toBe('under Thoracic');
+    const apart = () => picker['childGroupOf']([a, b]).rows.map((row) => row.apart);
+    expect(apart()).toEqual(['under Thoracic', 'under Abdominal']);
 
     client.hierarchy.mockImplementation(async (_acronym: string, iri: string): Promise<HierarchyOutcome> => {
       const parent = iri === 'urn:a' ? 'Cardiovascular' : 'Digestive';
@@ -288,8 +289,7 @@ describe('picker state transition matrix', () => {
     });
     picker['setPins'](new Map([['TEST', { id: 'older' }]]));
     TestBed.tick();
-    await vi.waitFor(() => expect(picker['distinguisher']([a, b], a)).toBe('under Cardiovascular'));
-    expect(picker['distinguisher']([a, b], b)).toBe('under Digestive');
+    await vi.waitFor(() => expect(apart()).toEqual(['under Cardiovascular', 'under Digestive']));
     fixture.destroy();
   });
 

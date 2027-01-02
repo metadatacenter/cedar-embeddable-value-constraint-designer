@@ -271,6 +271,15 @@ interface ChildVM {
   readonly who: string;
   readonly sourceName: string;
   readonly authority: string;
+  /**
+   * What tells a row apart from its twins, where it has any.
+   *
+   * A fold gathers one label across ontologies, and an ontology can offer that label more than once:
+   * ACESO merges three vocabularies and labels a class "Disease" in each, so two of its rows carry
+   * the same acronym, name and release. The parent usually distinguishes them. Where it does not, the
+   * term's own identifier does: GENEPIO imports "disease" from three vocabularies and files all three
+   * under "disposition", so only DOID:4, MONDO:0000001 and OGMS:0000031 differ.
+   */
   readonly apart: string;
   readonly byId: boolean;
   readonly parent: string;
@@ -2018,10 +2027,6 @@ export class CedarEmbeddableTermPicker {
     );
   }
 
-  protected isDrafted(candidate: SourceRef): boolean {
-    return this.drafted().has(sourceKey(candidate));
-  }
-
   /** What the narrowing list tracks a row by, which is the source it offers. */
   protected sourceKeyOf(source: SourceRef): string {
     return sourceKey(source);
@@ -3155,22 +3160,6 @@ export class CedarEmbeddableTermPicker {
     return hit.type === 'ontology' ? hit.sourceAcronym : hit.termBaseIri;
   }
 
-  /**
-   * An IRI split where its local name begins, so the bar can hold the two apart.
-   *
-   * The namespace takes most of an IRI's length and the local name identifies the term, so a plain
-   * ellipsis at the end of the line hides the only part worth reading. Split at the last separator,
-   * the layout can collapse the first half and keep the second whole.
-   */
-  protected namespaceOf(iri: string): string {
-    return iri.slice(0, iri.length - this.localNameOf(iri).length);
-  }
-
-  protected localNameOf(iri: string): string {
-    const cut = Math.max(iri.lastIndexOf('/'), iri.lastIndexOf('#'));
-    return cut < 0 ? iri : iri.slice(cut + 1);
-  }
-
   /** The ontology's own IRI, which an ontology constraint records in place of a term's. */
   protected sourceIriOf(hit: Hit): string {
     return this.sourceOf(hit)?.sourceIri ?? '';
@@ -3191,29 +3180,6 @@ export class CedarEmbeddableTermPicker {
   protected moreNames(hit: Hit): number {
     const names = hit.type === 'class' || hit.type === 'branch' ? hit.names : undefined;
     return Math.max((names?.length ?? 0) - NAME_LIMIT, 0);
-  }
-
-  /**
-   * What tells a row apart from its twins, where it has any.
-   *
-   * A fold gathers one label across ontologies, and an ontology can offer that label more than
-   * once: ACESO merges three vocabularies and labels a class "Disease" in each, so two of its rows
-   * carry the same acronym, the same name and the same release. Saying this on every row was noise;
-   * saying it on none left rows an author cannot tell apart. It is said where it distinguishes.
-   *
-   * The parent usually does. Where it does not, the term's own identifier is what is left: GENEPIO
-   * imports "disease" from three upstream vocabularies and files all three under "disposition", so
-   * three rows read identically down to the parent and are told apart only as DOID:4, MONDO:0000001
-   * and OGMS:0000031.
-   */
-  protected distinguisher(hits: readonly Hit[], hit: Hit): string {
-    const twins = CedarEmbeddableTermPicker.twinsOf(hits, hit);
-    if (twins.length < 2) {
-      return '';
-    }
-    return this.byParent(twins)
-      ? this.localizer.t('results.under', { label: this.parentOf(hit) })
-      : CedarEmbeddableTermPicker.shortId(this.termIriOf(hit));
   }
 
   /** The rows of a fold from the hit's own ontology, the hit among them. */

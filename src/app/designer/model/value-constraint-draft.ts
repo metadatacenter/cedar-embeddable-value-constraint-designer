@@ -1213,11 +1213,6 @@ export function codedRulesArtifact(draft: ValueConstraintDraft): CevcdJsonObject
   });
 }
 
-export function valueConstraintToYaml(draft: ValueConstraintDraft): string {
-  const model = buildValueConstraint(draft);
-  return CedarWriters.yaml().getStrict().getValueConstraintWriter().getAsYamlString(model, false);
-}
-
 /** The JSON Pointer of one annotation in an artifact. */
 const annotationPointer = (name: string): string => `/_annotations/${name.replace(/~/g, '~0').replace(/\//g, '~1')}`;
 

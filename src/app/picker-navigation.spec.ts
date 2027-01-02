@@ -155,17 +155,6 @@ describe('picker selection and browsing', () => {
       expect(picker['termIriOf'](ontology)).toBe('DOID');
       expect(picker['termIriOf'](part)).toBe('urn:part');
     });
-
-    it('splits an IRI where its local name begins', () => {
-      const { picker } = setup();
-      expect(picker['localNameOf'](`${DOID}1909`)).toBe('DOID_1909');
-      expect(picker['namespaceOf'](`${DOID}1909`)).toBe('http://purl.obolibrary.org/obo/');
-      expect(picker['localNameOf']('http://www.w3.org/2002/07/owl#Thing')).toBe('Thing');
-      expect(picker['namespaceOf']('http://www.w3.org/2002/07/owl#Thing')).toBe('http://www.w3.org/2002/07/owl#');
-      expect(picker['localNameOf']('urn:x')).toBe('urn:x');
-      expect(picker['localNameOf']('#Thing')).toBe('Thing');
-      expect(picker['namespaceOf']('urn:x')).toBe('');
-    });
   });
 
   describe('marking and picking', () => {
@@ -686,7 +675,7 @@ describe('picker selection and browsing', () => {
       const { picker } = setup();
       picker['toggleCandidate'](bp('NCIT'));
       picker['toggleCandidate'](bp('DOID'));
-      expect(picker['isDrafted'](bp('NCIT'))).toBe(true);
+      expect(picker['narrowingDraft']()).toEqual([bp('NCIT'), bp('DOID')]);
       expect(picker['narrowedTo']()).toEqual([]);
       picker['applyNarrowing']();
       expect(picker['narrowedTo']()).toEqual([bp('NCIT'), bp('DOID')]);
@@ -735,8 +724,7 @@ describe('picker selection and browsing', () => {
     it('drafts a source of one system without drafting its namesake in another', () => {
       const { picker } = setup();
       picker['toggleCandidate']({ sourceSystem: 'AgroPortal', sourceAcronym: 'DOID' });
-      expect(picker['isDrafted']({ sourceAcronym: 'DOID' })).toBe(false);
-      expect(picker['isDrafted']({ sourceSystem: 'agroportal', sourceAcronym: 'DOID' })).toBe(true);
+      expect(picker['narrowingDraft']()).toEqual([{ sourceSystem: 'agroportal', sourceAcronym: 'DOID' }]);
       picker['toggleCandidate'](bp('DOID'));
       picker['applyNarrowing']();
       expect(picker['narrowedTo']()).toEqual([{ sourceSystem: 'agroportal', sourceAcronym: 'DOID' }, bp('DOID')]);

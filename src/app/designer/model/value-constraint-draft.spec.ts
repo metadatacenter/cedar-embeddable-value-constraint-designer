@@ -1,4 +1,5 @@
 import { commands, historySeeds } from '../../../testing/seeded-history';
+import { valueConstraintToYaml } from '../../../testing/value-constraint-yaml';
 import { JsonSourcePolicy } from 'cedar-model-typescript-library';
 import { SchemaArtifactValidator } from 'cedar-model-typescript-library/schema';
 import {
@@ -21,7 +22,6 @@ import {
   ruleFailure,
   ruleProblems,
   valueConstraintToJson,
-  valueConstraintToYaml,
   type IntersectionGroupDraft,
   type ValueConstraintDraft,
 } from './value-constraint-draft';

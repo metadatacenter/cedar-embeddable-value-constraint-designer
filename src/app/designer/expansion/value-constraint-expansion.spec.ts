@@ -9,7 +9,6 @@ import {
   expansionRequestBody,
   expansionRules,
   exportToJson,
-  failureDetail,
   fileStem,
   saveFile,
   membersToCsv,
@@ -505,8 +504,6 @@ describe('export resources and host failure details', () => {
     controller.abort(reason);
     expect(sent?.aborted).toBe(true);
     await expect(answer).rejects.toBe(reason);
-    expect(failureDetail(reason)).toBeNull();
-    expect(failureDetail(new ExpansionFailure(403, 'Forbidden'))).toBe('Forbidden');
   });
 
   it('retains valid metadata and term changes alongside malformed rows', () => {

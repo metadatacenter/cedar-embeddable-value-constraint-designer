@@ -10,11 +10,11 @@ import {
   readValueConstraint,
   ValueConstraintDraft,
   valueConstraintToJson,
-  valueConstraintToYaml,
 } from './model/value-constraint-draft';
 import type { CevcdConfig, CevcdJsonObject, CevcdValueConstraintSummary } from '../cevcd-public-api';
 import { cachedReferenceOutcome, clearReferenceIdentities } from './reference-identity';
 import type { BranchConstraint, ClassConstraint } from '../search/constraint-set';
+import { valueConstraintToYaml } from '../../testing/value-constraint-yaml';
 
 describe('CedarEmbeddableValueConstraintDesignerElementComponent', () => {
   // Headless unit tests control worker completion. The browser tests run the model's real worker.
